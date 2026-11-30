@@ -125,8 +125,13 @@ export const CHAIN_SWEEP_TICKS = 5;
 export const LOB_SPACING = 0.7;
 /** 지대 최소 거리 */
 export const ZONE_MIN_DIST = 1;
-/** 지대 피해를 모아서 주는 간격(틱). 30틱/초 기준 초당 5번 */
-export const ZONE_HIT_TICKS = 6;
+/** 지대 피해를 모아서 주는 간격(틱). 패치 1.0.1: 0.5초(15틱)마다 한 번에(초당 피해 ÷ 2) */
+export const ZONE_HIT_TICKS = 15;
+
+/** 패치 1.0.1(잠수함): 11레벨 기준 체력이 이 값 이상인 파이터(탱커)는 피해를 입을 때마다 궁극기 게이지가 조금씩 찬다 */
+export const TANK_SUPER_HP = 10000;
+/** 위 탱커가 피해를 입을 때 차는 게이지: 자기 기본 공격이 적중할 때 차는 양(superChargePerHit)의 이 비율 */
+export const TANK_SUPER_RATIO = 0.3;
 
 // ── FIGHTER BALL ──
 /** 이 골 수에 먼저 닿는 팀이 이긴다 */

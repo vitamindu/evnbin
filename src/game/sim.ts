@@ -1,4 +1,4 @@
-import { powerMult } from '../data/power';
+import { MAX_POWER, powerMult } from '../data/power';
 import { getFighter, type FighterDef, type FighterId, type SuperKind } from '../data/fighters';
 import { resolveAim, resolveLeapAim } from './aim';
 import { angleDiff, lerpVec, segmentCircle, segmentCircleT } from './geom';
@@ -45,6 +45,8 @@ import {
   CHAIN_SWEEP_TICKS,
   LOB_SPACING,
   ZONE_HIT_TICKS,
+  TANK_SUPER_HP,
+  TANK_SUPER_RATIO,
   ZONE_MIN_DIST,
   BALL_BOUNCE_DAMP,
   BALL_CARRY_OFFSET,
@@ -241,6 +243,11 @@ export function distanceDamage(p: Pick<Projectile, 'damage' | 'damageFar' | 'ran
   if (p.damageFar === undefined || !p.range || p.range <= 0) return p.damage;
   const k = Math.max(0, Math.min(1, traveled / p.range));
   return Math.round(p.damage + (p.damageFar - p.damage) * k);
+}
+
+/** 11레벨 기준 체력이 TANK_SUPER_HP 이상인가(BOULDER, GRIZZLE). 실제 레벨과 상관없이 데이터로 정해진다 */
+export function isTankByHp(id: FighterId): boolean {
+  return getFighter(id).hp * powerMult(MAX_POWER) >= TANK_SUPER_HP;
 }
 
 /** 넉백 상태(파이터는 action 'knockback'과 같은 값) */
@@ -1636,8 +1643,12 @@ export class Sim implements SimView {
 
   /** 피해 적중 1회분 궁극기 충전(기본 공격·궁극기 모두). 1이 되는 순간 superReady */
   private chargeFromHit(f: Fighter) {
+    this.addSuperCharge(f, getFighter(f.fighterId).attack.superChargePerHit);
+  }
+
+  private addSuperCharge(f: Fighter, amount: number) {
     if (f.superCharge >= 1 || this.over) return;
-    f.superCharge = Math.min(1, f.superCharge + getFighter(f.fighterId).attack.superChargePerHit);
+    f.superCharge = Math.min(1, f.superCharge + amount);
     if (f.superCharge >= 1 - EPS) {
       f.superCharge = 1;
       this.events.push({ type: 'superReady', unitId: f.id });
@@ -1654,6 +1665,8 @@ export class Sim implements SimView {
     u.hp = Math.max(0, u.hp - amount);
     u.lastCombatTick = this.tick;
     if (dealt > 0 && src?.type === 'fighter') this.chargeFromHit(src);
+    // 패치 1.0.1: 탱커(11레벨 기준 체력 10000 이상)는 피해를 입을 때마다 궁극기 게이지가 조금 찬다(자기 평타 적중 충전의 30%)
+    if (dealt > 0 && u.type === 'fighter' && u.hp > 0 && isTankByHp(u.fighterId)) this.addSuperCharge(u, getFighter(u.fighterId).attack.superChargePerHit * TANK_SUPER_RATIO);
     // 흡혈: 실제로 깎은 체력의 비율만큼 공격한 파이터 회복
     if (src?.type === 'fighter' && src.alive) {
       const sdef = getFighter(superSourceId ?? src.fighterId);

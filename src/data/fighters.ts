@@ -273,7 +273,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Rock Buster',
       description: '돌 파편 5개를 짧고 넓게 날린다. 붙으면 무시무시하다.',
       kind: 'spread',
-      damage: 420,
+      damage: 336, // 패치 1.0.1: 420 → 336(-20%)
       count: 5,
       spreadDeg: 34,
       burstInterval: 0,
@@ -336,7 +336,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 0,
       aoeRadius: 1.3,
       leapTime: 1.25,
-      fuse: 2,
+      fuse: 1, // 패치 1.0.1: 2초 → 1초(폭발 시간 절반)
     },
   },
   {
@@ -363,7 +363,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       reload: 1.9,
       superChargePerHit: 0.12,
       aoeRadius: 0.9,
-      fuse: 0.5,
+      fuse: 0.25, // 패치 1.0.1: 0.5초 → 0.25초
     },
     super: {
       name: 'Grand Finale',
@@ -378,7 +378,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: true,
       knockback: 1.5,
       aoeRadius: 2,
-      fuse: 0.5,
+      fuse: 0.25, // 패치 1.0.1: 0.5초 → 0.25초
     },
   },
   {
@@ -403,12 +403,12 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 8.5,
       ammo: 3,
       reload: 1.6,
-      superChargePerHit: 0.06,
+      superChargePerHit: 0.09, // 패치 1.0.1: 0.06 → 0.09(+50%)
       split: { count: 6, damage: 390, range: 2.2, speed: 8 },
     },
     super: {
       name: 'Frost Field',
-      description: '조준한 곳에 서리 지대를 깔아요. 안에 있는 적은 4초 동안 느려지고 계속 피해를 받아요.',
+      description: '조준한 곳에 서리 지대를 깔아요. 안에 있는 적은 4초 동안 느려지고 0.5초마다 피해를 받아요.',
       kind: 'zone',
       damage: 0,
       count: 1,
@@ -638,7 +638,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       stunDuration: 1,
       wRange: 1.5,
       wDash: 0.8,
-      wFlatDamage: 500, // 11레벨(×2) 기준 1000
+      wFlatDamage: 625, // 11레벨(×2) 기준 1250
       wLostHpDamage: 0.25,
       wHealFraction: 1,
       stealRange: 7,
