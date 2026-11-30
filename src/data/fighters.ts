@@ -5,6 +5,11 @@
  */
 
 export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer';
+/** 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터. 세부 역할(role)과 별개로 한눈에 구분하는 용도 */
+export type FighterGroup = 'tank' | 'dealer' | 'fighter' | 'support';
+
+export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터' };
+
 export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
@@ -140,6 +145,8 @@ export interface FighterDef {
   name: string;
   role: Role;
   roleLabel: string;
+  /** 큰 분류(탱커·딜러·인파이터·서포터) */
+  group: FighterGroup;
   tagline: string;
   palette: FighterPalette;
   hp: number;
@@ -186,6 +193,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'RIVET',
     role: 'scatter',
     roleLabel: '산탄형',
+    group: 'fighter',
     tagline: '고물상 정비공. 모든 문제를 리벳 대포로 해결한다.',
     palette: { primary: '#ff8a2a', secondary: '#1aa39a', accent: '#ffd23f', skin: '#f2b48a', dark: '#6b2f0e' },
     hp: 3800,
@@ -225,6 +233,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'VOLLEY',
     role: 'marksman',
     roleLabel: '연사형',
+    group: 'dealer',
     tagline: '신호탑의 명사수. 박자 한 번 놓치는 법이 없다.',
     palette: { primary: '#2fb8e8', secondary: '#1d2a52', accent: '#7cf3ff', skin: '#c98a5e', dark: '#0e1a3a' },
     hp: 2800,
@@ -265,6 +274,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'BOULDER',
     role: 'tank',
     roleLabel: '탱커',
+    group: 'tank',
     tagline: '채석장 일꾼. 돌주먹에 브레이크는 없다.',
     palette: { primary: '#5cb847', secondary: '#8d909c', accent: '#ffcf4a', skin: '#e8a46f', dark: '#24461b' },
     hp: 5600,
@@ -303,6 +313,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'HINAKO',
     role: 'sniper',
     roleLabel: '저격수',
+    group: 'dealer',
     tagline: '벚꽃 신사의 조용한 저격수. 거리가 곧 무기다.',
     palette: { primary: '#f29ac0', secondary: '#7a2e45', accent: '#ffd6e8', skin: '#f6dcd2', dark: '#3a1824' },
     hp: 2400,
@@ -345,6 +356,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'FUSE',
     role: 'thrower',
     roleLabel: '투척형',
+    group: 'dealer',
     tagline: '축제 불꽃놀이를 만드는 장인. 벽 뒤에 숨어도 소용없어요.',
     palette: { primary: '#ff5d73', secondary: '#2b2f6b', accent: '#ffd23f', skin: '#f2c19a', dark: '#5a1d2a' },
     hp: 2600,
@@ -387,6 +399,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'SHARD',
     role: 'control',
     roleLabel: '견제형',
+    group: 'dealer',
     tagline: '얼음 수정에서 태어난 아이. 닿는 것마다 산산조각 내요.',
     palette: { primary: '#5fd6ff', secondary: '#2a4a9a', accent: '#e6fbff', skin: '#bfefff', dark: '#173062' },
     hp: 2700,
@@ -427,6 +440,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'GRIZZLE',
     role: 'brawler',
     roleLabel: '근접형',
+    group: 'tank',
     tagline: '곰 탈을 쓴 산골 씨름꾼. 일단 붙으면 놓아주지 않아요.',
     palette: { primary: '#8a5a32', secondary: '#e8483a', accent: '#ffd23f', skin: '#e9a777', dark: '#3e2414' },
     hp: 5800,
@@ -469,6 +483,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'PRISM',
     role: 'bouncer',
     roleLabel: '반사형',
+    group: 'dealer',
     tagline: '거울 갑옷을 입은 빛의 곡예사. 벽 뒤도 안전하지 않아요.',
     palette: { primary: '#b38cff', secondary: '#f4f1ff', accent: '#5ff0d0', skin: '#f3c9a6', dark: '#3a2670' },
     hp: 2500,
@@ -509,6 +524,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'REAPER',
     role: 'assassin',
     roleLabel: '암살자형',
+    group: 'fighter',
     tagline: '밤의 장의사. 그림자처럼 파고들어 숨을 거둬 간다.',
     palette: { primary: '#3b2a5c', secondary: '#b8a6ff', accent: '#7cffc4', skin: '#d9c8b8', dark: '#160f24' },
     hp: 3800,
@@ -550,6 +566,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'FISTER',
     role: 'assassin',
     roleLabel: '암살자형',
+    group: 'fighter',
     tagline: '거리의 싸움꾼. 때릴수록 살아나는 주먹.',
     palette: { primary: '#2d2d34', secondary: '#ff5a3c', accent: '#ffd23f', skin: '#f1c19c', dark: '#121216' },
     hp: 3600,
@@ -592,6 +609,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'CHAINER',
     role: 'brawler',
     roleLabel: '난투형',
+    group: 'fighter',
     tagline: '쇠사슬과 족쇄를 끊고 탈출한 도주범.',
     palette: { primary: '#8f492d', secondary: '#3b4554', accent: '#ffc45b', skin: '#d6a782', dark: '#25232a' },
     hp: 4200,
