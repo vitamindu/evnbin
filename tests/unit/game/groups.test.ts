@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGHTERS, GROUP_LABEL } from '../../../src/data/fighters';
+import { FIGHTERS, GROUP_LABEL, hasMobilitySkill } from '../../../src/data/fighters';
 import { isTankByHp } from '../../../src/game/sim';
 
 describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)', () => {
@@ -12,5 +12,11 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
 
   it('탱커 분류는 11레벨 기준 체력 10000 이상(잠수함 패치의 탱커 게이지 규칙)과 같다', () => {
     for (const f of FIGHTERS) expect(f.group === 'tank', f.id).toBe(isTankByHp(f.id));
+  });
+
+  it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·CHAINER)', () => {
+    const ids = FIGHTERS.filter((f) => f.group === 'assassin').map((f) => f.id);
+    expect(ids).toEqual(['reaper', 'fister', 'chainer']);
+    for (const f of FIGHTERS) if (f.group === 'assassin') expect(hasMobilitySkill(f), f.id).toBe(true);
   });
 });

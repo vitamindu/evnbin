@@ -5,8 +5,16 @@
  */
 
 export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer';
-/** 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자(짧은 시간에 한 명에게 폭딜). 세부 역할(role)과 별개로 한눈에 구분하는 용도 */
+/**
+ * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
+ * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
+ */
 export type FighterGroup = 'tank' | 'dealer' | 'fighter' | 'support' | 'assassin';
+
+/** 이동기가 있는가: 돌진(dash)·점프(leap) 기본 공격/궁극기, 또는 Chainer 콤보(E1 돌진·E2 날아가기) */
+export function hasMobilitySkill(def: FighterDef): boolean {
+  return def.attack.kind === 'dash' || def.super.kind === 'dash' || def.super.kind === 'leap' || !!def.chainKit;
+}
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
@@ -609,7 +617,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'CHAINER',
     role: 'brawler',
     roleLabel: '난투형',
-    group: 'fighter',
+    group: 'assassin',
     tagline: '쇠사슬과 족쇄를 끊고 탈출한 도주범.',
     palette: { primary: '#8f492d', secondary: '#3b4554', accent: '#ffc45b', skin: '#d6a782', dark: '#25232a' },
     hp: 4200,
