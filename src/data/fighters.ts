@@ -5,10 +5,10 @@
  */
 
 export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer';
-/** 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터. 세부 역할(role)과 별개로 한눈에 구분하는 용도 */
-export type FighterGroup = 'tank' | 'dealer' | 'fighter' | 'support';
+/** 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자(짧은 시간에 한 명에게 폭딜). 세부 역할(role)과 별개로 한눈에 구분하는 용도 */
+export type FighterGroup = 'tank' | 'dealer' | 'fighter' | 'support' | 'assassin';
 
-export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터' };
+export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
 export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin';
 
@@ -524,7 +524,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'REAPER',
     role: 'assassin',
     roleLabel: '암살자형',
-    group: 'fighter',
+    group: 'assassin',
     tagline: '밤의 장의사. 그림자처럼 파고들어 숨을 거둬 간다.',
     palette: { primary: '#3b2a5c', secondary: '#b8a6ff', accent: '#7cffc4', skin: '#d9c8b8', dark: '#160f24' },
     hp: 3800,
@@ -566,7 +566,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'FISTER',
     role: 'assassin',
     roleLabel: '암살자형',
-    group: 'fighter',
+    group: 'assassin',
     tagline: '거리의 싸움꾼. 때릴수록 살아나는 주먹.',
     palette: { primary: '#2d2d34', secondary: '#ff5a3c', accent: '#ffd23f', skin: '#f1c19c', dark: '#121216' },
     hp: 3600,
