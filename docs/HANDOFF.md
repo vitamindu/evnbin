@@ -58,6 +58,7 @@ npx playwright test tests/shop.spec.ts --trace off      E2E 일부만 (먼저 np
 - 스킨: SAKURA HINAKO(서사), TRUE FORM REAPER(전설). 둘 다 사용자가 준 glb.
 - 모드: 연습장, TEAM FIGHT, 크리스탈 러시, FIGHTER BALL. 맵 3개(blossom-arena, frost-hollow, meadow-pitch).
 - 계정/경제: 코인·다이아, 파이터 상자, 상점, 시즌 패스, 길드, 파티, 전적, 랭크·랭킹, 관리자(`mineack991`).
+- **장기 계획:** 파이터 13명 추가(`docs/10-fighter-roadmap.md`). 번호·한 줄 디자인이 정해져 있다.
 - **할 일:**
   - FISTER 전설 스킨은 **취소됨**(계획 없음). 기본 도형 모델만 쓴다.
   - 남의 스킨 초상화: 서버가 상대가 입은 스킨을 화면에 안 보내서 방·결과·랭킹의 남 칸은 기본 모습이다(필요하면 서버+프로토콜 수정).
