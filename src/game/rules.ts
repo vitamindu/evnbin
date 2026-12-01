@@ -158,3 +158,12 @@ export const BALL_BOUNCE_DAMP = 0.6;
 export const BALL_WATER_MIN_SPEED = 1.5;
 /** 찬 사람은 이 시간 동안 공을 다시 줍지 못한다 */
 export const BALL_REPICK_TICKS = secToTicks(0.3);
+/**
+ * 줍는 거리: 공 **중심**이 파이터 몸 가장자리에서 이만큼 안으로 들어와야 줍는다(= 파이터 반지름 + 이 값).
+ * 예전에는 공 반지름(0.3)을 통째로 더해 몸에서 0.3 떨어져도 잡혔다. 작을수록 잘 안 잡힌다.
+ */
+export const BALL_PICKUP_REACH = 0.05;
+/** 공을 들고 있다가 하드 CC(기절·넉백)를 맞아 놓칠 때, 바라보던 방향으로 굴러 나가는 초속(타일/초). 약 0.7타일 구른다 */
+export const BALL_FUMBLE_SPEED = 3.4;
+/** 놓친 사람은 이 시간 동안 그 공을 다시 줍지 못한다(바로 다시 잡는 것 방지) */
+export const BALL_FUMBLE_NO_PICKUP_TICKS = secToTicks(0.8);

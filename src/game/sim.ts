@@ -57,6 +57,9 @@ import {
   BALL_POWER_KICK_SPEED,
   BALL_RADIUS,
   BALL_REPICK_TICKS,
+  BALL_PICKUP_REACH,
+  BALL_FUMBLE_SPEED,
+  BALL_FUMBLE_NO_PICKUP_TICKS,
   BALL_STOP_SPEED,
   BALL_TARGET_SCORE,
   BALL_WATER_MIN_SPEED,
@@ -564,7 +567,8 @@ export class Sim implements SimView {
       for (const u of this.units) {
         if (u.type !== 'fighter' || !isHittable(u)) continue;
         if (u.id === b.kickerId && this.tick < b.noPickupUntil) continue;
-        const r = u.radius + BALL_RADIUS;
+        if (this.ballBlocked(u)) continue; // 돌진 중이거나 하드 CC(기절·넉백) 중에는 못 줍는다
+        const r = u.radius + BALL_PICKUP_REACH;
         const dx = b.pos.x - u.pos.x;
         const dy = b.pos.y - u.pos.y;
         if (dx * dx + dy * dy > r * r) continue;
@@ -574,6 +578,12 @@ export class Sim implements SimView {
         this.events.push({ type: 'ballPickup', unitId: u.id });
         break;
       }
+    }
+
+    // 들고 있다가 하드 CC(기절·넉백)를 맞으면 공을 놓친다: 바라보던 방향으로 조금 굴러 나가고, 놓친 사람은 잠시 못 줍는다
+    if (b.carrierId !== null) {
+      const c = this.getUnit(b.carrierId);
+      if (c && c.type === 'fighter' && this.hardCc(c)) this.fumbleBall(c);
     }
 
     const carrier = b.carrierId !== null ? this.getUnit(b.carrierId) : undefined;
@@ -586,6 +596,27 @@ export class Sim implements SimView {
       // 자책골은 없다: 찬 사람 팀의 골대에는 공이 들어가지 않는다(rollBall에서 튕겨 나간다)
       if (g !== null && g !== this.kickerTeam(b)) this.scoreGoal(g, b.kickerId);
     }
+  }
+
+  /** 하드 CC(기절·넉백)가 걸려 있는가 */
+  private hardCc(f: Fighter): boolean {
+    return (f.stunnedUntilTick ?? 0) > this.tick || f.action?.kind === 'knockback';
+  }
+
+  /** 공을 못 줍는 상태인가: 하드 CC 중이거나 돌진 중(기본 돌진·Chainer 돌진/날아가기) */
+  private ballBlocked(f: Fighter): boolean {
+    return this.hardCc(f) || f.action?.kind === 'dash' || f.action?.kind === 'chainDash';
+  }
+
+  /** 하드 CC로 공을 놓침: 몸 앞에서 바라보던 방향으로 굴러 나간다 */
+  private fumbleBall(f: Fighter) {
+    const b = this.ball!;
+    b.carrierId = null;
+    b.pos = { x: f.pos.x + Math.cos(f.facing) * BALL_CARRY_OFFSET, y: f.pos.y + Math.sin(f.facing) * BALL_CARRY_OFFSET };
+    b.vel = fromAngle(f.facing, BALL_FUMBLE_SPEED);
+    b.kickerId = f.id;
+    b.noPickupUntil = this.tick + BALL_FUMBLE_NO_PICKUP_TICKS;
+    this.events.push({ type: 'ballDrop', unitId: f.id, pos: { ...b.pos } });
   }
 
   /** 마지막으로 찬 사람의 팀(없으면 null) */

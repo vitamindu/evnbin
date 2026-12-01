@@ -3,6 +3,9 @@ import { MEADOW_PITCH } from '../../../src/data/maps/pitch';
 import { botInput } from '../../../src/game/bot';
 import {
   BALL_FRICTION,
+  BALL_FUMBLE_NO_PICKUP_TICKS,
+  BALL_FUMBLE_SPEED,
+  BALL_PICKUP_REACH,
   BALL_KICKOFF_TICKS,
   BALL_KICK_SPEED,
   BALL_MATCH_TICKS,
@@ -315,5 +318,102 @@ describe('ids', () => {
     });
     expect(sim.units.map((u) => u.id)).toEqual([1, 2]);
     expect(sim.ball!.id).toBe(3);
+  });
+});
+
+describe('공 줍기 패치: 작은 줍기 거리, 돌진·하드 CC 중 못 줍기, 놓치기', () => {
+  const setup = () => {
+    const sim = ballSim();
+    const [me, foe] = fighters(sim);
+    // 기본 위치에서 멀리 떼어 놓고 시험한다
+    me!.pos = { x: 5.5, y: 12.5 };
+    foe!.pos = { x: 1.5, y: 2.5 };
+    return { sim, me: me!, foe: foe! };
+  };
+  const putBall = (sim: Sim, x: number, y: number) => {
+    const b = sim.ball!;
+    b.pos = { x, y };
+    b.vel = { x: 0, y: 0 };
+    b.carrierId = null;
+    b.kickerId = null;
+    b.noPickupUntil = 0;
+  };
+
+  it('줍는 거리는 몸 가장자리 + BALL_PICKUP_REACH: 예전(+공 반지름 0.3)처럼 멀리서는 안 잡힌다', () => {
+    const { sim, me } = setup();
+    const far = me.radius + 0.2; // 예전에는 잡혔고(0.3 이내) 지금은 안 잡힌다
+    putBall(sim, me.pos.x + far, me.pos.y);
+    tick(sim);
+    expect(sim.ball!.carrierId).toBeNull();
+    const near = me.radius + BALL_PICKUP_REACH - 0.01;
+    putBall(sim, me.pos.x + near, me.pos.y);
+    tick(sim);
+    expect(sim.ball!.carrierId).toBe(me.id);
+  });
+
+  it('하드 CC(기절·넉백) 중이거나 돌진 중에는 공을 못 줍고, 풀리면 줍는다', () => {
+    const { sim, me } = setup();
+    putBall(sim, me.pos.x, me.pos.y);
+    me.stunnedUntilTick = sim.tick + 10;
+    tick(sim);
+    expect(sim.ball!.carrierId).toBeNull();
+    run(sim, 12);
+    expect(sim.ball!.carrierId).toBe(me.id); // 기절이 풀린 뒤 줍는다
+
+    const t = setup();
+    putBall(t.sim, t.me.pos.x, t.me.pos.y);
+    t.me.action = { kind: 'knockback', vx: 0, vy: 0, untilTick: t.sim.tick + 3 };
+    tick(t.sim);
+    expect(t.sim.ball!.carrierId).toBeNull();
+
+    const d = setup();
+    putBall(d.sim, d.me.pos.x, d.me.pos.y);
+    d.me.action = { kind: 'chainDash', dir: 0, remaining: 1, speed: 9 };
+    tick(d.sim);
+    expect(d.sim.ball!.carrierId).toBeNull();
+    const d2 = setup();
+    putBall(d2.sim, d2.me.pos.x, d2.me.pos.y);
+    d2.me.action = { kind: 'dash', dir: 0, remaining: 1, speed: 9, hitIds: [] };
+    tick(d2.sim);
+    expect(d2.sim.ball!.carrierId).toBeNull();
+  });
+
+  it('공을 든 채 기절하면 놓치고, 바라보던 방향으로 조금 굴러가며, 놓친 사람은 잠시 못 줍는다', () => {
+    const { sim, me } = setup();
+    me.facing = 0; // +x 방향
+    putBall(sim, me.pos.x, me.pos.y);
+    tick(sim);
+    expect(sim.ball!.carrierId).toBe(me.id);
+    const events = [...(me.stunnedUntilTick = sim.tick + 40, tick(sim))];
+    const b = sim.ball!;
+    expect(b.carrierId).toBeNull();
+    expect(ofType(events, 'ballDrop')).toHaveLength(1);
+    expect(b.vel.x).toBeCloseTo(BALL_FUMBLE_SPEED * (1 - 0), 0); // 바라보던 방향(+x)
+    expect(Math.abs(b.vel.y)).toBeLessThan(0.01);
+    const x0 = me.pos.x;
+    run(sim, 20);
+    expect(b.pos.x).toBeGreaterThan(x0 + 0.4); // 앞으로 굴러 나갔다
+    expect(b.pos.x - x0).toBeLessThan(1.6); // 하지만 조금만
+    // 기절이 풀려도 놓친 사람은 BALL_FUMBLE_NO_PICKUP_TICKS 동안 못 줍는다
+    me.stunnedUntilTick = 0;
+    me.pos = { x: b.pos.x, y: b.pos.y };
+    b.vel = { x: 0, y: 0 };
+    b.noPickupUntil = sim.tick + BALL_FUMBLE_NO_PICKUP_TICKS;
+    tick(sim);
+    expect(b.carrierId).toBeNull();
+    run(sim, BALL_FUMBLE_NO_PICKUP_TICKS + 1);
+    expect(b.carrierId).toBe(me.id);
+  });
+
+  it('공을 든 채 넉백을 맞아도 놓친다(돌진 중인 것만으로는 놓치지 않는다)', () => {
+    const { sim, me } = setup();
+    me.facing = Math.PI / 2;
+    putBall(sim, me.pos.x, me.pos.y);
+    tick(sim);
+    expect(sim.ball!.carrierId).toBe(me.id);
+    me.action = { kind: 'knockback', vx: 0, vy: 0, untilTick: sim.tick + 5 };
+    tick(sim);
+    expect(sim.ball!.carrierId).toBeNull();
+    expect(sim.ball!.vel.y).toBeGreaterThan(1); // 아래(+y)로 굴러 나간다
   });
 });
