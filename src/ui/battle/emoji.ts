@@ -16,6 +16,10 @@ import { txt } from '../widgets';
 
 /** 머리 위 기준점 높이(월드 유닛)에서 위로 띄우는 거리(px): 닉네임·체력 막대 위 */
 const LIFT = 52;
+/** 풍선 크기·기준점에서의 오프셋(battle.css .emoji-pop과 맞춘다) */
+const BUBBLE_W = 54;
+const BUBBLE_DX = 8;
+const BUBBLE_UP = 64;
 
 interface Shown {
   root: HTMLElement;
@@ -146,7 +150,14 @@ export class BattleEmoji {
         continue;
       }
       sh.root.hidden = !p.onScreen;
-      sh.root.style.transform = `translate3d(${p.x.toFixed(1)}px, ${(p.y - LIFT).toFixed(1)}px, 0)`;
+      // 풍선이 화면 밖으로 잘리지 않게: 위·아래는 안으로 밀고, 오른쪽 끝에서는 왼쪽으로 뒤집는다
+      const w = this.layer.offsetWidth || 1280;
+      const h = this.layer.offsetHeight || 800;
+      const flip = p.x + BUBBLE_DX + BUBBLE_W + 6 > w;
+      const x = flip ? Math.max(p.x, BUBBLE_DX + BUBBLE_W + 6) : Math.max(p.x, 6 - BUBBLE_DX);
+      const y = Math.min(h - 28, Math.max(p.y - LIFT, BUBBLE_UP + 6));
+      sh.root.classList.toggle('is-flip', flip);
+      sh.root.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
     }
   }
 }

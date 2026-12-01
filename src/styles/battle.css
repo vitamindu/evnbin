@@ -1132,7 +1132,6 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  overflow: hidden;
 }
 /* 머리 위 이모지: 하얀 말풍선 안에 작게(게임을 가리지 않게). 기준점은 머리 위, 풍선은 오른쪽 위에 놓이고 꼬리가 캐릭터를 향한다 */
 .emoji-pop {
@@ -1165,6 +1164,16 @@
   border-bottom: 3px solid var(--ink);
   border-bottom-right-radius: 4px;
   transform: skewX(28deg) rotate(45deg);
+}
+/* 오른쪽 끝에서는 풍선을 캐릭터 왼쪽 위에 놓고 꼬리도 뒤집는다 */
+.emoji-pop.is-flip {
+  left: -62px;
+  transform-origin: 90% 100%;
+}
+.emoji-pop.is-flip::after {
+  left: auto;
+  right: 7px;
+  transform: skewX(-28deg) rotate(45deg);
 }
 .emoji-pop img {
   width: 34px;
