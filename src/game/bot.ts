@@ -304,6 +304,65 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
   }
 }
 
+const aimAt = (from: Vec2, to: Vec2): Aim => dirTo(from, to);
+
+/** KARIA R: 앞(표적 방향) SHOCKWAVE_WALL_DIST 안에 벽이 있고 그 사이 충격파 길(폭)에 보이는 적이 있는가 */
+function kariaShockwaveReady(sim: Sim, f: Fighter, target: Unit, width: number, range: number): boolean {
+  const dir = dirTo(f.pos, target.pos);
+  if (dir.x === 0 && dir.y === 0) return false;
+  let wall = Infinity;
+  for (let t = 0.25; t <= range + 1e-9; t += 0.25) {
+    const side = [0, 1, -1].some((o) => {
+      const off = (o * width) / 2;
+      const x = f.pos.x + dir.x * t - dir.y * off;
+      const y = f.pos.y + dir.y * t + dir.x * off;
+      return sim.grid.blocksProjectile(Math.floor(x), Math.floor(y));
+    });
+    if (side) {
+      wall = t;
+      break;
+    }
+  }
+  if (wall === Infinity) return false;
+  for (const u of sim.units) {
+    if (u.team === f.team || !isHittable(u) || !isVisibleTo(sim, u, f.team)) continue;
+    const rx = u.pos.x - f.pos.x;
+    const ry = u.pos.y - f.pos.y;
+    const along = rx * dir.x + ry * dir.y;
+    const side = Math.abs(-rx * dir.y + ry * dir.x);
+    if (along > 0 && along <= wall && side <= width / 2 + u.radius) return true;
+  }
+  return false;
+}
+
+/**
+ * KARIA 전투(단순): R(벽 앞 일직선 적) > 처형 창 안 Q > 적이 E 사거리 안이고 쿨 끝났으면 스킬(E) > 사거리 안이면 Q.
+ * W는 쓰지 않는다. input을 채우면 true.
+ */
+function kariaCombat(sim: Sim, f: Fighter, def: ReturnType<typeof getFighter>, m: BotMemory, target: Unit, d: number, los: boolean, input: FighterInput): boolean {
+  const kit = def.elementKit!;
+  const tick = sim.tick;
+  const sw = def.super.shockwave;
+  if (f.superCharge >= 1 && sw && kariaShockwaveReady(sim, f, target, sw.width, def.super.range)) {
+    input.super = { aim: aimAt(f.pos, target.pos) };
+    return true;
+  }
+  if (f.ammo >= 1 && f.dashPath && f.execUntilTick !== undefined && tick <= f.execUntilTick) {
+    input.attack = { aim: aimAt(f.pos, target.pos) };
+    return true;
+  }
+  if (los && tick >= (f.skillReadyTick ?? 0) && (f.rootedUntilTick ?? 0) <= tick && d - target.radius <= kit.targetSearchRange) {
+    input.skill = { aim: aimAt(f.pos, target.pos) };
+    return true;
+  }
+  if (f.ammo >= 1 && tick >= m.nextAttackTick && los && d - target.radius <= def.attack.range * 0.95) {
+    input.attack = { aim: jitteredAim(sim, f.pos, target.pos) };
+    m.nextAttackTick = tick + randInt(sim, ATTACK_GAP_MIN_TICKS, ATTACK_GAP_MAX_TICKS);
+    return true;
+  }
+  return false;
+}
+
 /** 봇 파이터 id가 이번 틱에 낼 입력 */
 export function botInput(sim: Sim, id: EntityId): FighterInput {
   const u = sim.getUnit(id);
@@ -319,6 +378,16 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   if (f.action === null && m.lastMoveLen > 0.5 && dist(f.pos, m.lastPos) < expected * STUCK_RATIO) m.stuck++;
   else m.stuck = 0;
   m.lastPos = { ...f.pos };
+
+  // KARIA 돌진 중: 가까운 적이 있으면 Q를 눌러 둔다(돌진이 끝나면 바로 처형)
+  if (def.elementKit && f.action?.kind === 'queenDash') {
+    m.lastMoveLen = 0;
+    const foe = nearestVisibleEnemy(sim, f);
+    if (foe && f.ammo >= 1 && dist(f.pos, foe.pos) <= def.elementKit.dashRange + def.attack.range) {
+      return { move: { x: 0, y: 0 }, attack: { aim: aimAt(f.pos, foe.pos) } };
+    }
+    return IDLE;
+  }
 
   // 돌진·점프·넉백 중에는 입력이 무시된다
   if (f.action && f.action.kind !== 'burst') {
@@ -407,6 +476,8 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
 
   const input: FighterInput = { move };
   if (!target || f.action !== null || tick < m.reactTick) return input;
+
+  if (def.elementKit && kariaCombat(sim, f, def, m, target, d, los, input)) return input;
 
   // ── 궁극기 ──
   if (f.superCharge >= 1) {
