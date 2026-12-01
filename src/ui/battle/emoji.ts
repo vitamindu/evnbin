@@ -15,7 +15,7 @@ import { txt } from '../widgets';
  */
 
 /** 머리 위 기준점 높이(월드 유닛)에서 위로 띄우는 거리(px): 닉네임·체력 막대 위 */
-const LIFT = 62;
+const LIFT = 52;
 
 interface Shown {
   root: HTMLElement;

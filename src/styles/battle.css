@@ -1134,25 +1134,43 @@
   pointer-events: none;
   overflow: hidden;
 }
-/* 머리 위 이모지: 작게(게임을 가리지 않게). transform으로 위치를 옮기고, 가운데 아래가 기준점 */
+/* 머리 위 이모지: 하얀 말풍선 안에 작게(게임을 가리지 않게). 기준점은 머리 위, 풍선은 오른쪽 위에 놓이고 꼬리가 캐릭터를 향한다 */
 .emoji-pop {
   position: absolute;
-  left: -19px;
-  top: -38px;
-  width: 38px;
-  height: 38px;
+  left: 8px;
+  top: -64px;
+  width: 54px;
+  height: 46px;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(18, 16, 42, 0.35);
   font-size: 28px;
   line-height: 1;
+  transform-origin: 10% 100%;
   will-change: transform;
 }
+.emoji-pop::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  bottom: -10px;
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border-right: 3px solid var(--ink);
+  border-bottom: 3px solid var(--ink);
+  border-bottom-right-radius: 4px;
+  transform: skewX(28deg) rotate(45deg);
+}
 .emoji-pop img {
-  width: 100%;
-  height: 100%;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
   pointer-events: none;
-  filter: drop-shadow(0 2px 0 rgba(18, 16, 42, 0.5));
 }
 .emoji-pop.is-in {
   animation: emoji-pop-in 0.22s ease-out;
