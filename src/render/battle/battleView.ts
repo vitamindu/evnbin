@@ -300,7 +300,10 @@ export class BattleView {
         const skinChain = isChainShot && !!this.skinFx(p.ownerId)?.chain;
         // KARIA Q: 세로로 선 속 빈 링. 원소가 있으면 원소 색(탄환 색 규칙의 예외), 없으면 팀 색
         const ringShot = !p.isSuper && owner?.type === 'fighter' && !!getFighter(owner.fighterId).elementKit;
-        const obj = ringShot
+        // 수풀·은신으로 숨은 KARIA의 Q는 링 대신 옅은 회색 선만 보인다(피해는 그대로)
+        const obj = ringShot && this.units.get(p.ownerId)?.hidden
+          ? this.karia.buildGhostShot()
+          : ringShot
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
           : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper);
         obj.rotation.y = -Math.atan2(p.vel.y, p.vel.x);
@@ -568,17 +571,19 @@ export class BattleView {
           break;
         }
         case 'execution':
-          this.karia.executionBand(e.from, e.to, e.element);
+          if (this.units.get(e.unitId)?.hidden) this.karia.ghostLine(e.from, e.to);
+          else this.karia.executionBand(e.from, e.to, e.element);
           break;
         case 'queenDash':
-          this.karia.dashAfterimage(e.from, e.to, -Math.atan2(e.to.y - e.from.y, e.to.x - e.from.x));
+          if (this.units.get(e.unitId)?.hidden) this.karia.ghostLine(e.from, e.to);
+          else this.karia.dashAfterimage(e.from, e.to, -Math.atan2(e.to.y - e.from.y, e.to.x - e.from.x));
           break;
         case 'shockwaveBlast':
           this.karia.blast(e.pos, e.faces);
           break;
         case 'elementAbsorbed': {
           const v = this.units.get(e.unitId);
-          if (v) this.ring({ x: v.model.root.position.x, y: v.model.root.position.z }, 1.3, ELEMENT_COLOR[e.element]);
+          if (v && !v.hidden) this.ring({ x: v.model.root.position.x, y: v.model.root.position.z }, 1.3, ELEMENT_COLOR[e.element]);
           break;
         }
         case 'root': {

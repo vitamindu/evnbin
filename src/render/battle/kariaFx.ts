@@ -252,6 +252,31 @@ export class KariaFx {
   }
 
   /** 돌진 잔상(간단): 경로를 따라 보라 그림자 4개가 차례로 사라지고 바닥에 얇은 띠가 남는다 */
+  /**
+   * 숨어 있는(수풀·은신) KARIA의 돌진·처형: 모습은 안 보이고 지나간 자리에 옅은 회색 선만 잠깐 남긴다.
+   * 피해는 그대로 들어간다(판정은 sim이 한다).
+   */
+  ghostLine(from: Vec2, to: Vec2) {
+    const len = Math.max(0.2, Math.hypot(to.x - from.x, to.y - from.y));
+    const mat = new THREE.MeshBasicMaterial({ color: '#b8bcc8', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+    const line = new THREE.Mesh(this.planeGeo, mat);
+    line.scale.set(len, 1, 0.14);
+    line.position.set(from.x + (to.x - from.x) / 2, 0.1, from.y + (to.y - from.y) / 2);
+    line.rotation.y = -Math.atan2(to.y - from.y, to.x - from.x);
+    this.addEffect(line, 0.4, (k) => (mat.opacity = 0.3 * (1 - k)), () => mat.dispose());
+  }
+
+  /** 숨은 KARIA의 Q: 링은 안 보이고 옅은 회색 선만 날아간다 */
+  buildGhostShot(): THREE.Group {
+    const mat = this.mat('ghost-shot', '#b8bcc8', 0.28, { side: THREE.DoubleSide });
+    const line = new THREE.Mesh(this.planeGeo, mat);
+    line.scale.set(1.6, 1, 0.12);
+    line.position.x = -0.6;
+    const g = new THREE.Group();
+    g.add(line);
+    return g;
+  }
+
   dashAfterimage(from: Vec2, to: Vec2, yaw: number) {
     const len = Math.max(0.2, Math.hypot(to.x - from.x, to.y - from.y));
     const ang = Math.atan2(to.y - from.y, to.x - from.x);
