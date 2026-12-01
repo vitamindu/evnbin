@@ -7,7 +7,7 @@
  *  - lob: startTick ≤ 틱 < endTick 인 것.
  *  - 가장 최근 snap보다 뒤를 물으면 조금만(maxExtrapolate 틱) 앞질러 그린다.
  */
-import type { Ball, EntityId, Lob, MatchState, Projectile, SimEvent, SimView, Unit, Vec2 , Crystal, Zone } from '../game/types';
+import type { Ball, EntityId, Lob, MatchState, Projectile, Shockwave, SimEvent, SimView, Unit, Vec2 , Crystal, Zone } from '../game/types';
 import { TICK_DT } from '../game/types';
 
 export interface BufferedSnap {
@@ -15,6 +15,8 @@ export interface BufferedSnap {
   units: readonly Unit[];
   projectiles: readonly Projectile[];
   lobs: readonly Lob[];
+  /** KARIA 충격파(없으면 빈 배열) */
+  shockwaves?: readonly Shockwave[];
   /** 바닥의 크리스탈(움직이지 않으므로 보간 없이 뒤 snap 것을 쓴다) */
   crystals?: readonly Crystal[];
   /** 바닥 장판(움직이지 않는다) */
@@ -38,6 +40,7 @@ export class NetSimView implements SimView {
     readonly crystals: Crystal[] = [],
     readonly zones: Zone[] = [],
     readonly ball: Ball | null = null,
+    readonly shockwaves: Shockwave[] = [],
   ) {
     for (const u of units) this.byId.set(u.id, u);
   }
@@ -115,6 +118,31 @@ export class SnapshotBuffer {
   }
 }
 
+function copyWave(w: Shockwave): Shockwave {
+  return { ...w, pos: { ...w.pos }, carried: [...w.carried] };
+}
+
+/**
+ * 충격파: 두 snap에 다 있으면 위치·이동 거리를 보간. 뒤 snap에만 있으면(막 생김) 뒤 snap에서 거꾸로(발사 지점 앞일 때만),
+ * 앞 snap에만 있으면 그 사이에 끝났으니 숨긴다. 밀리는 적(carried)은 유닛 쪽에서 이미 보간된다.
+ */
+function lerpWaves(a: BufferedSnap, b: BufferedSnap, t: number, span: number): Shockwave[] {
+  const k = Math.min(1, Math.max(0, (t - a.tick) / span));
+  const aw = new Map<EntityId, Shockwave>();
+  for (const w of a.shockwaves ?? []) aw.set(w.id, w);
+  const out: Shockwave[] = [];
+  for (const w of b.shockwaves ?? []) {
+    const prev = aw.get(w.id);
+    if (prev) {
+      out.push({ ...copyWave(w), pos: { x: lerp(prev.pos.x, w.pos.x, k), y: lerp(prev.pos.y, w.pos.y, k) }, travelled: lerp(prev.travelled, w.travelled, k) });
+      continue;
+    }
+    const back = Math.min(w.travelled, w.speed * (b.tick - t) * TICK_DT);
+    out.push({ ...copyWave(w), pos: { x: w.pos.x - Math.cos(w.dir) * back, y: w.pos.y - Math.sin(w.dir) * back }, travelled: w.travelled - back });
+  }
+  return out;
+}
+
 /** 공: 두 snap 사이를 보간(들고 있는 공은 렌더러가 든 사람 위치에 붙인다) */
 function lerpBall(a: Ball | null, b: Ball | null, dt: number, span: number): Ball | null {
   if (!b) return null;
@@ -133,6 +161,7 @@ function fromSnap(s: BufferedSnap, tick: number): NetSimView {
     (s.crystals ?? []).map((c) => ({ ...c })),
     (s.zones ?? []).map((z) => ({ ...z })),
     s.ball ? { ...s.ball, pos: { ...s.ball.pos } } : null,
+    (s.shockwaves ?? []).map(copyWave),
   );
 }
 
@@ -205,7 +234,7 @@ function interpolate(a: BufferedSnap, b: BufferedSnap, t: number): NetSimView {
     if (l.startTick <= t && t < l.endTick) lobs.push({ ...l });
   }
 
-  return new NetSimView(t, units, projectiles, lobs, a.match, (b.crystals ?? []).map((c) => ({ ...c })), (b.zones ?? []).map((z) => ({ ...z })), lerpBall(a.ball ?? null, b.ball ?? null, t - a.tick, span));
+  return new NetSimView(t, units, projectiles, lobs, a.match, (b.crystals ?? []).map((c) => ({ ...c })), (b.zones ?? []).map((z) => ({ ...z })), lerpBall(a.ball ?? null, b.ball ?? null, t - a.tick, span), lerpWaves(a, b, t, span));
 }
 
 function extrapolate(prev: BufferedSnap | null, last: BufferedSnap, t: number): NetSimView {
@@ -226,6 +255,11 @@ function extrapolate(prev: BufferedSnap | null, last: BufferedSnap, t: number): 
       if (Math.hypot(vx, vy) * span > TELEPORT_DIST) continue;
       u.pos = { x: u.pos.x + vx * ahead, y: u.pos.y + vy * ahead };
     }
+  }
+  for (const w of view.shockwaves) {
+    const step = Math.max(0, Math.min(w.speed * dt, w.range - w.travelled));
+    w.pos = { x: w.pos.x + Math.cos(w.dir) * step, y: w.pos.y + Math.sin(w.dir) * step };
+    w.travelled += step;
   }
   for (const p of view.projectiles) {
     const step = Math.min(Math.hypot(p.vel.x, p.vel.y) * dt, p.remaining);

@@ -85,6 +85,7 @@ import {
   type FighterInput,
   type Lob,
   type Projectile,
+  type Shockwave,
   type SimEvent,
   type SimView,
   type SpawnFighter,
@@ -291,6 +292,8 @@ export class Sim implements SimView {
   units: Unit[] = [];
   projectiles: Projectile[] = [];
   lobs: Lob[] = [];
+  /** KARIA R 충격파 */
+  shockwaves: Shockwave[] = [];
   private nextId = 1;
   private events: SimEvent[] = [];
   /** 이번 틱에 부서진 벽(틱 끝에 wallsBroken 하나로 알린다) */
@@ -419,6 +422,7 @@ export class Sim implements SimView {
     for (const u of this.units) if (u.alive) this.stepKnockback(u);
     for (const u of this.units) if (u.alive && u.type === 'fighter') this.stepFighter(u, over ? undefined : inputs.get(u.id));
     if (!over) for (const u of this.units) if (u.alive && u.type === 'dummy') this.stepDummy(u);
+    this.stepShockwaves();
     this.stepProjectiles();
     this.stepLobs();
     if (!over) this.stepZones();
@@ -737,6 +741,7 @@ export class Sim implements SimView {
     m.kickoffTicks = 0;
     this.projectiles = [];
     this.lobs = [];
+    this.shockwaves = [];
     this.zones = [];
     this.splitters.clear();
     this.lobKnock.clear();
@@ -862,8 +867,6 @@ export class Sim implements SimView {
   private startAttack(f: Fighter, def: FighterDef, isSuper: boolean, aim: Aim) {
     const superSourceId = isSuper && def.chainKit ? f.copiedSuperId : undefined;
     const spec = shotSpec(def, isSuper, superSourceId);
-    // KARIA R(충격파)은 아직 구현 전: 아무 일도 하지 않고 게이지도 쓰지 않는다
-    if (spec.kind === 'shockwave') return;
     // 속박 중에는 이동기(돌진·점프)를 쓸 수 없다. 탄·게이지도 쓰지 않는다
     if (this.isRooted(f) && (spec.kind === 'dash' || spec.kind === 'leap')) return;
     const { dir, ratio } = spec.kind === 'leap' ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined) : resolveAim(this, f, aim, spec.range);
@@ -925,6 +928,175 @@ export class Sim implements SimView {
       case 'zone':
         this.placeZone(f, spec, dir, ratio);
         break;
+      case 'shockwave':
+        this.fireShockwave(f, spec, dir);
+        break;
+    }
+  }
+
+  // ───────────── KARIA R: 충격파 ─────────────
+
+  /** R 발동: 몸 위치에서 조준 방향으로 충격파 개체를 만든다(다음 stepShockwaves부터 나아간다) */
+  private fireShockwave(f: Fighter, spec: ShotSpec, dir: number) {
+    const sw = spec.shockwave;
+    if (!sw) return;
+    const w: Shockwave = {
+      id: this.nextId++,
+      type: 'shockwave',
+      ownerId: f.id,
+      team: f.team,
+      pos: { ...f.pos },
+      dir,
+      width: sw.width,
+      speed: sw.speed,
+      travelled: 0,
+      range: spec.range,
+      carried: [],
+    };
+    this.shockwaves.push(w);
+    this.events.push({ type: 'shockwaveSpawn', id: w.id, unitId: f.id, pos: { ...w.pos }, dir, width: w.width, range: w.range });
+  }
+
+  /**
+   * 충격파 한 틱: 앞으로 나아가고, 함께 밀리는 적을 같이 밀고(벽에 막히면 그 자리), 새로 닿은 적을 담는다.
+   * 앞면이 벽(Wall·HardWall)에 닿으면 윤곽 폭발, 사거리 끝까지 벽이 없으면 피해 없이 사라진다.
+   */
+  private stepShockwaves() {
+    if (!this.shockwaves.length) return;
+    if (this.over) {
+      this.shockwaves = [];
+      return;
+    }
+    const keep: Shockwave[] = [];
+    for (const w of this.shockwaves) {
+      const step = Math.min(w.speed * TICK_DT, w.range - w.travelled);
+      const dx = Math.cos(w.dir);
+      const dy = Math.sin(w.dir);
+      w.pos = { x: w.pos.x + dx * step, y: w.pos.y + dy * step };
+      w.travelled += step;
+      // 함께 밀리는 적: 같이 앞으로(벽에 막히면 그 자리). 죽었거나 공중으로 떠난 적은 놓는다
+      w.carried = w.carried.filter((id) => {
+        const u = this.getUnit(id);
+        return !!u && isHittable(u);
+      });
+      for (const id of w.carried) {
+        const u = this.getUnit(id)!;
+        u.pos = moveCircle(this.grid, u.pos, u.radius, dx * step, dy * step);
+      }
+      // 새로 닿은 적
+      for (const u of this.units) {
+        if (!isHittable(u) || u.team === w.team || w.carried.includes(u.id)) continue;
+        if (this.waveTouches(w, u)) w.carried.push(u.id);
+      }
+      const hit = this.waveWallHit(w);
+      if (hit) {
+        this.blastAlongWall(w, hit.tile, hit.point);
+      } else if (w.travelled >= w.range - 1e-9) {
+        this.events.push({ type: 'shockwaveEnd', id: w.id, pos: { ...w.pos } });
+      } else keep.push(w);
+    }
+    this.shockwaves = keep;
+  }
+
+  /** 충격파 몸통(폭 width × 두께 SHOCKWAVE_DEPTH, 진행 방향에 수직)과 적 원이 겹치는가 */
+  private waveTouches(w: Shockwave, u: Unit): boolean {
+    const rx = u.pos.x - w.pos.x;
+    const ry = u.pos.y - w.pos.y;
+    const along = rx * Math.cos(w.dir) + ry * Math.sin(w.dir);
+    const side = -rx * Math.sin(w.dir) + ry * Math.cos(w.dir);
+    const ax = Math.max(0, Math.abs(along) - SHOCKWAVE_DEPTH / 2);
+    const ay = Math.max(0, Math.abs(side) - w.width / 2);
+    return ax * ax + ay * ay <= u.radius * u.radius;
+  }
+
+  /** 충격파 앞면(폭 전체)이 닿은 벽 타일과 접촉 지점(가운데에서 가까운 표본 순). 없으면 null */
+  private waveWallHit(w: Shockwave): { tile: Vec2; point: Vec2 } | null {
+    const fx = w.pos.x + Math.cos(w.dir) * (SHOCKWAVE_DEPTH / 2);
+    const fy = w.pos.y + Math.sin(w.dir) * (SHOCKWAVE_DEPTH / 2);
+    const px = -Math.sin(w.dir);
+    const py = Math.cos(w.dir);
+    const n = Math.ceil(w.width / 2 / SHOCKWAVE_SAMPLE);
+    for (let i = 0; i <= n * 2; i++) {
+      const o = (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * SHOCKWAVE_SAMPLE;
+      if (Math.abs(o) > w.width / 2 + 1e-9) continue;
+      const x = fx + px * o;
+      const y = fy + py * o;
+      const tx = Math.floor(x);
+      const ty = Math.floor(y);
+      if (this.grid.blocksProjectile(tx, ty)) return { tile: { x: tx, y: ty }, point: { x, y } };
+    }
+    return null;
+  }
+
+  /**
+   * 윤곽 폭발: 닿은 벽 tile이 속한 이어진 벽 덩어리(상하좌우)에서 걸을 수 있는 칸(바닥·수풀)과 맞닿은 모든 면에
+   * 두께 bandThickness짜리 띠를 만들고, 띠에 닿은 모든 적에게 한 번씩 피해(고정부는 레벨 배율, 최대 체력 비례분은 배율 없음)와 기절.
+   * 지형은 부수지 않는다.
+   */
+  private blastAlongWall(w: Shockwave, tile: Vec2, point: Vec2) {
+    const owner = this.getUnit(w.ownerId);
+    const sw = owner?.type === 'fighter' ? getFighter(owner.fighterId).super : getFighter('karia').super;
+    const params = sw.shockwave ?? getFighter('karia').super.shockwave!;
+    const isWall = (x: number, y: number) => this.grid.blocksProjectile(x, y);
+    const seen = new Set<number>();
+    const key = (x: number, y: number) => y * 4096 + x;
+    const queue: Vec2[] = [tile];
+    seen.add(key(tile.x, tile.y));
+    const faces: Array<{ x: number; y: number; dir: number }> = [];
+    const rects: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+    const T = params.bandThickness;
+    const SIDES = [
+      { dx: 1, dy: 0, dir: 0 },
+      { dx: 0, dy: 1, dir: Math.PI / 2 },
+      { dx: -1, dy: 0, dir: Math.PI },
+      { dx: 0, dy: -1, dir: -Math.PI / 2 },
+    ];
+    for (let qi = 0; qi < queue.length; qi++) {
+      const c = queue[qi]!;
+      for (const sd of SIDES) {
+        const nx = c.x + sd.dx;
+        const ny = c.y + sd.dy;
+        if (isWall(nx, ny)) {
+          if (this.grid.inBounds(nx, ny) && !seen.has(key(nx, ny))) {
+            seen.add(key(nx, ny));
+            queue.push({ x: nx, y: ny });
+          }
+          continue;
+        }
+        const nt = this.grid.get(nx, ny);
+        if (nt !== Tile.Floor && nt !== Tile.Bush) continue; // 걸을 수 있는 칸과 맞닿은 면만
+        // 벽 표면 면(중앙 좌표)과 바깥으로 T만큼 뻗은 띠
+        const sx = sd.dx > 0 ? c.x + 1 : sd.dx < 0 ? c.x : c.x + 0.5;
+        const sy = sd.dy > 0 ? c.y + 1 : sd.dy < 0 ? c.y : c.y + 0.5;
+        faces.push({ x: sx, y: sy, dir: sd.dir });
+        rects.push(
+          sd.dx !== 0
+            ? { x0: Math.min(sx, sx + sd.dx * T), x1: Math.max(sx, sx + sd.dx * T), y0: c.y, y1: c.y + 1 }
+            : { x0: c.x, x1: c.x + 1, y0: Math.min(sy, sy + sd.dy * T), y1: Math.max(sy, sy + sd.dy * T) },
+        );
+      }
+    }
+    this.events.push({ type: 'shockwaveBlast', id: w.id, unitId: w.ownerId, pos: { ...point }, faces });
+
+    const power = owner?.type === 'fighter' && owner.power && owner.power > 1 ? powerMult(owner.power) : 1;
+    const fixed = Math.round(sw.damage * power);
+    const stunUntil = this.tick + secToTicks(params.stunSec);
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === w.team) continue;
+      if (!rects.some((r) => circleOverlapsRect(u.pos, u.radius, r))) continue;
+      // 피해: 고정부(레벨 배율) + 최대 체력 비례분(배율 없음). 한 번의 피해로 합친다
+      this.damage(u, fixed + Math.round(u.maxHp * params.maxHpDamage), w.ownerId, true, undefined, false);
+      if (this.over) continue;
+      if (u.type === 'fighter') {
+        if (!u.alive) continue;
+        u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, stunUntil);
+        u.action = null;
+        u.moving = false;
+        this.events.push({ type: 'stun', unitId: u.id, untilTick: stunUntil });
+      } else if (u.alive) {
+        u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, stunUntil);
+        this.events.push({ type: 'stun', unitId: u.id, untilTick: stunUntil });
+      }
     }
   }
 
@@ -1582,6 +1754,7 @@ export class Sim implements SimView {
 
   private stepDummy(d: Dummy) {
     if ((d as SimDummy).knock) return; // 밀려나는 중에는 아무것도 하지 않는다
+    if ((d.stunnedUntilTick ?? 0) > this.tick) return; // 기절 중에도
     if (d.behavior === 'patrol') this.stepPatrol(d);
     else if (d.behavior === 'turret') this.stepTurret(d);
   }
@@ -2146,6 +2319,17 @@ export function canCrossThinWall(grid: Grid, from: Vec2, dir: number, length: nu
   if (Math.abs(dy) > 1e-9) tExit = Math.min(tExit, Math.max((ty - from.y) / dy, (ty + 1 - from.y) / dy));
   const along = (targetPos.x - from.x) * dx + (targetPos.y - from.y) * dy;
   return along >= tExit - 1e-9 && along - tExit <= 0.5 + 1e-9;
+}
+
+/** 충격파 몸통 두께(타일, 진행 방향) */
+const SHOCKWAVE_DEPTH = 0.5;
+/** 충격파 앞면 벽 검사 표본 간격(타일) */
+const SHOCKWAVE_SAMPLE = 0.25;
+
+function circleOverlapsRect(c: Vec2, r: number, rect: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  const ox = c.x - Math.max(rect.x0, Math.min(rect.x1, c.x));
+  const oy = c.y - Math.max(rect.y0, Math.min(rect.y1, c.y));
+  return ox * ox + oy * oy <= r * r;
 }
 
 function defaultFacing(team: Team): number {

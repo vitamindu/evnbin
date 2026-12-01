@@ -6,7 +6,7 @@
  *       → 클라이언트 input(매 틱) / 서버 snap(일정 간격) → end → 다시 room
  */
 import type { FighterId } from '../data/fighters';
-import type { Ball, Crystal, Zone, Lob, MatchMode, MatchState, Projectile, SimEvent, Team, Unit, Vec2 } from '../game/types';
+import type { Ball, Crystal, Zone, Lob, MatchMode, MatchState, Projectile, Shockwave, SimEvent, Team, Unit, Vec2 } from '../game/types';
 
 export const PROTOCOL_VERSION = 2;
 
@@ -70,6 +70,8 @@ export interface Snapshot {
   units: Unit[];
   projectiles: Projectile[];
   lobs: Lob[];
+  /** KARIA 충격파(없으면 빈 배열로 본다: 옛 서버) */
+  shockwaves?: Shockwave[];
   crystals: Crystal[];
   /** 없으면 빈 배열로 본다(옛 서버) */
   zones?: Zone[];

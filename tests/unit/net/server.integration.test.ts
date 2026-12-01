@@ -184,6 +184,34 @@ describe('game server', () => {
     expect(lobby.room.players.every((p) => !p.ready)).toBe(true);
   });
 
+  it('KARIA R: snaps carry shockwaves and the shockwaveSpawn event', async () => {
+    const url = await boot({ match: { maxTicks: 150 } });
+    const a = await fake(url, 'Ann');
+    const b = await fake(url, 'Bob');
+    a.send({ t: 'setFighter', fighterId: 'karia' });
+    a.send({ t: 'create' });
+    const created = (await a.next('room')).room;
+    b.send({ t: 'join', code: created.code });
+    await b.next('room');
+    a.send({ t: 'start' });
+    const start = (await a.next('start')).match;
+    const annEntity = start.roster.find((r) => r.name === 'Ann')!.entityId;
+    expect(start.roster.find((r) => r.name === 'Ann')!.fighterId).toBe('karia');
+    // 게이지를 채우고 위(-y, 팀 0의 진행 방향)로 R
+    await a.next('snap', (m) => m.snap.tick >= 2);
+    (server!.rooms.get(created.code)!.match!.sim.getUnit(annEntity) as Fighter).superCharge = 1;
+    a.send({ t: 'input', seq: 1, move: { x: 0, y: 0 }, super: [0, -1] });
+    const withWave = await a.next('snap', (m) => (m.snap.shockwaves?.length ?? 0) > 0, 3000);
+    const w = withWave.snap.shockwaves![0]!;
+    expect(w).toMatchObject({ type: 'shockwave', ownerId: annEntity, team: 0, width: 3.5, speed: 10, range: 5 });
+    expect(w.carried).toEqual([]);
+    const spawned = a.snaps().flatMap((s) => s.events).filter((e) => e.type === 'shockwaveSpawn');
+    expect(spawned).toHaveLength(1);
+    // 충격파는 사거리 끝(또는 벽)에서 사라지고, 다른 클라이언트도 같은 스냅샷을 받는다
+    await a.next('snap', (m) => m.snap.tick > withWave.snap.tick + 20 && (m.snap.shockwaves?.length ?? 0) === 0, 3000);
+    expect(b.snaps().some((s) => (s.shockwaves?.length ?? 0) > 0)).toBe(true);
+  }, 15_000);
+
   it('OnlineClient + OnlineSession: prediction tracks the server, reconnect resumes the same seat', async () => {
     const url = await boot({ match: { maxTicks: 30 * 30 } });
     const mk = () => {

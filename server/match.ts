@@ -175,6 +175,7 @@ export class Match {
       units: this.sim.units,
       projectiles: this.sim.projectiles,
       lobs: this.sim.lobs,
+      shockwaves: this.sim.shockwaves,
       crystals: this.sim.crystals ?? [],
       zones: this.sim.zones ?? [],
       ball: this.sim.ball ?? null,

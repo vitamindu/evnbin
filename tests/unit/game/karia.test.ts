@@ -8,7 +8,7 @@ import { CC_NAME, ccOf } from '../../../src/game/status';
 import { TICK_DT, type Aim, type EntityId, type Fighter, type FighterInput, type SimEvent, type Unit } from '../../../src/game/types';
 import { isVisibleTo } from '../../../src/game/visibility';
 import { Grid, Tile } from '../../../src/game/world';
-import { attack, fighters, makeSim, ofType, run, runUntil, testMap, tick } from './helpers';
+import { attack, dummies, fighters, makeSim, ofType, run, runUntil, superIn, testMap, tick } from './helpers';
 
 const KARIA = getFighter('karia');
 const KIT = KARIA.elementKit!;
@@ -55,14 +55,6 @@ describe('KARIA 스탯·분류', () => {
     expect(KIT.elementQDamage).toBe(750);
     const { me } = arena([], ['rivet'], 11);
     expect(me.maxHp).toBe(7400);
-  });
-
-  it('R(충격파)은 아직 구현 전: 발동해도 게이지·행동이 그대로다', () => {
-    const { sim, me } = arena();
-    me.superCharge = 1;
-    tick(sim, { [me.id]: { move: { x: 0, y: 0 }, super: { aim: null } } });
-    expect(me.superCharge).toBe(1);
-    expect(me.action).toBeNull();
   });
 });
 
@@ -561,6 +553,196 @@ describe('처형(King\'s Verdict)', () => {
   });
 });
 
+describe('R: End of the Realm(충격파)', () => {
+  const R = KARIA.super;
+  const SW = R.shockwave!;
+  const fire = (sim: Sim, me: Fighter, aim: Aim = { x: 1, y: 0 }) => {
+    me.superCharge = 1;
+    return tick(sim, { [me.id]: superIn(aim) });
+  };
+  /** 충격파가 사라질 때까지 사건을 모은다 */
+  const untilGone = (sim: Sim, max = 100) => {
+    const all: SimEvent[] = [];
+    for (let i = 0; i < max && sim.shockwaves.length; i++) all.push(...tick(sim));
+    return all;
+  };
+  const hitsOn = (events: SimEvent[], id: EntityId) => ofType(events, 'hit').filter((h) => h.targetId === id);
+
+  it('수치: 폭 3.5, 속도 10, 사거리 5, 기절 1.5초, 두께 1, 최대 체력 25%', () => {
+    expect(R.range).toBe(5);
+    expect(R.damage).toBe(1000);
+    expect(SW).toEqual({ width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.0, maxHpDamage: 0.25 });
+  });
+
+  it('발동: 게이지를 쓰고 충격파 개체와 이벤트가 생긴다(탄은 안 나감)', () => {
+    const { sim, me } = arena();
+    const ev = fire(sim, me);
+    expect(me.superCharge).toBe(0);
+    expect(ofType(ev, 'shockwaveSpawn')).toHaveLength(1);
+    expect(sim.shockwaves).toHaveLength(1);
+    expect(sim.projectiles).toHaveLength(0);
+    const w = sim.shockwaves[0]!;
+    expect(w).toMatchObject({ ownerId: me.id, team: 0, width: 3.5, speed: 10, range: 5 });
+    expect(w.pos.x).toBeCloseTo(5.5 + 10 * TICK_DT, 5); // 같은 틱에 한 걸음 나아간다
+    // 게이지가 차지 않았으면 발동하지 않는다
+    const b = arena();
+    b.me.superCharge = 0.5;
+    tick(b.sim, { [b.me.id]: superIn(null) });
+    expect(b.sim.shockwaves).toHaveLength(0);
+  });
+
+  it('밀기: 닿은 적은 피해 없이 함께 앞으로 밀리고, 아군은 그대로다. 벽이 없으면 사거리 끝에서 소멸(폭발·피해 없음)', () => {
+    const sim = makeSim(testMap(20, 11, [[2, 5, 'A'], [17, 5, 'Z']]), [{ id: 'karia' }, { id: 'rivet' }, { id: 'rivet', team: 1 }, { id: 'rivet', team: 1 }], { dummies: false });
+    const [me, ally, foe, farFoe] = fighters(sim);
+    me!.pos = { x: 5.5, y: 5.5 };
+    ally!.pos = { x: 7.5, y: 5.5 };
+    foe!.pos = { x: 7.5, y: 6.5 };
+    farFoe!.pos = { x: 7.5, y: 9.5 }; // 폭 밖(옆으로 4타일)
+    const events = [...fire(sim, me!), ...untilGone(sim)];
+    expect(ofType(events, 'shockwaveBlast')).toHaveLength(0);
+    expect(ofType(events, 'shockwaveEnd')).toHaveLength(1);
+    expect(ofType(events, 'hit')).toHaveLength(0);
+    expect(foe!.hp).toBe(foe!.maxHp);
+    expect(foe!.stunnedUntilTick).toBeUndefined();
+    expect(foe!.pos.x).toBeGreaterThanOrEqual(10.5); // 충격파 끝(5.5 + 5)까지 함께 밀렸다
+    expect(foe!.pos.y).toBeCloseTo(6.5, 5);
+    expect(ally!.pos).toEqual({ x: 7.5, y: 5.5 });
+    expect(farFoe!.pos).toEqual({ x: 7.5, y: 9.5 });
+    // 풀려난 뒤에는 더 밀리지 않는다
+    const x = foe!.pos.x;
+    run(sim, 10);
+    expect(foe!.pos.x).toBe(x);
+  });
+
+  it('윤곽 폭발: 이어진 벽 덩어리의 모든 면(벽 뒤까지), 피해 = 1000 + 최대 체력 25%, 기절 1.5초, 지형 파괴 없음, 한 적에게 한 번', () => {
+    // 세로 벽 3칸(10, 4~6). 카리아(5.5, 5.5)가 동쪽으로 쏜다
+    const marks: Array<[number, number, string]> = [[10, 4, '#'], [10, 5, '#'], [10, 6, '#']];
+    const { sim, me, foes } = arena(marks, ['rivet', 'rivet', 'rivet', 'rivet']);
+    const [pushed, behind, corner, far] = foes;
+    pushed!.pos = { x: 8.0, y: 5.5 }; // 밀려 벽에 낀다
+    behind!.pos = { x: 11.5, y: 5.5 }; // 벽 뒤(동쪽 면 띠)
+    corner!.pos = { x: 11.2, y: 3.8 }; // 북쪽 면과 동쪽 면 띠에 모두 걸친다
+    far!.pos = { x: 15.5, y: 9.5 };
+    const events = [...fire(sim, me), ...untilGone(sim)];
+    const blast = ofType(events, 'shockwaveBlast');
+    expect(blast).toHaveLength(1);
+    // 걸을 수 있는 이웃과 맞닿은 면: 서 3 + 동 3 + 북 1 + 남 1 = 8
+    expect(blast[0]!.faces).toHaveLength(8);
+    expect(blast[0]!.faces).toContainEqual({ x: 10, y: 5.5, dir: Math.PI });
+    expect(blast[0]!.faces).toContainEqual({ x: 11, y: 5.5, dir: 0 });
+    expect(blast[0]!.faces).toContainEqual({ x: 10.5, y: 4, dir: -Math.PI / 2 });
+    expect(sim.shockwaves).toHaveLength(0);
+    for (const f of [pushed!, behind!, corner!]) {
+      const hits = hitsOn(events, f.id);
+      expect(hits).toHaveLength(1);
+      expect(hits[0]!.damage).toBe(R.damage + Math.round(f.maxHp * SW.maxHpDamage));
+      expect(hits[0]!.isSuper).toBe(true);
+      expect(f.hp).toBe(f.maxHp - hits[0]!.damage);
+    }
+    expect(hitsOn(events, far!.id)).toHaveLength(0);
+    expect(far!.hp).toBe(far!.maxHp);
+    // 기절 1.5초(45틱), 벽은 그대로
+    const blastTick = sim.tick; // untilGone이 폭발 틱에서 끝났다
+    expect(pushed!.stunnedUntilTick).toBe(blastTick + secToTicks(SW.stunSec));
+    expect(ofType(events, 'stun').filter((e) => e.unitId === pushed!.id)).toHaveLength(1);
+    for (const y of [4, 5, 6]) expect(sim.grid.get(10, y)).toBe(Tile.Wall);
+    expect(ofType(events, 'wallsBroken')).toHaveLength(0);
+    // 한 번만: 이후 틱에 추가 피해 없음
+    const hp = pushed!.hp;
+    run(sim, 60);
+    expect(pushed!.hp).toBe(hp);
+  });
+
+  it('밀려난 적이 벽에 끼어도(막혀서 그 자리) 폭발 피해를 받고, 여러 명이 겹쳐도 각자 한 번씩이다', () => {
+    const marks: Array<[number, number, string]> = [[9, 4, '#'], [9, 5, '#'], [9, 6, '#']];
+    const { sim, me, foes } = arena(marks, ['rivet', 'reaper', 'boulder']);
+    foes[0]!.pos = { x: 7.5, y: 5.5 };
+    foes[1]!.pos = { x: 7.6, y: 5.6 }; // 거의 같은 자리
+    foes[2]!.pos = { x: 7.6, y: 4.6 };
+    const events = [...fire(sim, me), ...untilGone(sim)];
+    for (const f of foes) {
+      expect(hitsOn(events, f.id)).toHaveLength(1);
+      expect(f.stunnedUntilTick).toBeGreaterThan(sim.tick);
+      // 벽 안으로 밀려 들어가지 않았다
+      expect(f.pos.x).toBeLessThanOrEqual(9 - f.radius + 1e-6);
+    }
+  });
+
+  it('덩어리 전체: 이어진 벽은 한 번에 터지고(상하좌우), 떨어진 벽은 터지지 않는다. 물에 닿은 면은 제외', () => {
+    // (10,5) 벽에 (10,6)이 이어지고 (10,7)은 물, (14,5)는 따로 떨어진 벽
+    const marks: Array<[number, number, string]> = [[10, 5, '#'], [10, 6, '#'], [10, 7, 'W'], [14, 5, '#']];
+    const { sim, me, foes } = arena(marks, ['rivet', 'rivet']);
+    foes[0]!.pos = { x: 14.5, y: 3.5 }; // 떨어진 벽의 북쪽 띠
+    foes[1]!.pos = { x: 10.5, y: 8.5 }; // 물 건너: (10,6) 남쪽 면은 물이라 면이 아니다(띠가 닿지도 않음)
+    const events = [...fire(sim, me), ...untilGone(sim)];
+    const faces = ofType(events, 'shockwaveBlast')[0]!.faces;
+    // 서 2 + 동 2 + 북 1 (남쪽은 물) = 5
+    expect(faces).toHaveLength(5);
+    expect(faces.some((f) => f.dir === Math.PI / 2)).toBe(false);
+    expect(hitsOn(events, foes[0]!.id)).toHaveLength(0);
+    expect(hitsOn(events, foes[1]!.id)).toHaveLength(0);
+  });
+
+  it('맵 테두리(HardWall)도 벽이고, 이어진 벽 덩어리는 테두리 전체까지 번진다(상한 없음)', () => {
+    const { sim, me, foes } = arena([], ['rivet']);
+    me.pos = { x: 15.5, y: 5.5 }; // 동쪽 테두리(x=19)까지 3.5타일
+    foes[0]!.pos = { x: 17.5, y: 1.5 }; // 먼 곳의 북쪽 테두리 안쪽 띠
+    const events = [...fire(sim, me), ...untilGone(sim)];
+    const faces = ofType(events, 'shockwaveBlast')[0]!.faces;
+    expect(faces.length).toBeGreaterThan(40); // 20×11 맵 테두리 안쪽 면 + 벽
+    expect(hitsOn(events, foes[0]!.id)).toHaveLength(1);
+    expect(sim.grid.get(0, 0)).toBe(Tile.HardWall);
+  });
+
+  it('레벨 1 vs 11: 고정부(1000 → 2000)만 2배, 최대 체력 25%는 같다', () => {
+    const marks: Array<[number, number, string]> = [[9, 5, '#']];
+    const dealt = (power?: number) => {
+      const { sim, me, foes } = arena(marks, ['rivet'], power);
+      foes[0]!.pos = { x: 8.0, y: 5.5 };
+      const events = [...fire(sim, me), ...untilGone(sim)];
+      const h = hitsOn(events, foes[0]!.id);
+      expect(h).toHaveLength(1);
+      return { damage: h[0]!.damage, maxHp: foes[0]!.maxHp };
+    };
+    const l1 = dealt();
+    const l11 = dealt(11);
+    const pct = Math.round(l1.maxHp * 0.25);
+    expect(l1.damage).toBe(1000 + pct);
+    expect(l11.damage).toBe(2000 + pct);
+    expect(l11.damage - l1.damage).toBe(1000);
+  });
+
+  it('연습장 더미도 적이다: 밀리고, 폭발 피해와 기절을 받는다', () => {
+    const sim = makeSim(testMap(20, 11, [[2, 5, 'A'], [9, 4, '#'], [9, 5, '#'], [9, 6, '#'], [7, 5, 'd']]), [{ id: 'karia' }], { dummies: true });
+    const me = fighters(sim)[0]!;
+    me.pos = { x: 4.5, y: 5.5 };
+    const d = dummies(sim)[0]!;
+    d.pos = { x: 6.5, y: 5.5 };
+    const events = [...fire(sim, me), ...untilGone(sim)];
+    expect(d.pos.x).toBeGreaterThan(6.5);
+    expect(d.pos.x).toBeLessThanOrEqual(9 - d.radius + 1e-6);
+    expect(hitsOn(events, d.id)).toHaveLength(1);
+    expect(d.hp).toBe(Math.max(0, d.maxHp - R.damage - Math.round(d.maxHp * SW.maxHpDamage)));
+    expect(d.stunnedUntilTick).toBeGreaterThan(sim.tick);
+  });
+
+  it('기절한 더미는 stunnedUntilTick 동안 행동하지 않는다(순찰 정지)', () => {
+    const sim = makeSim(testMap(20, 11, [[2, 5, 'A'], [10, 5, 'p']]), [{ id: 'karia' }], { dummies: true });
+    const d = dummies(sim).find((x) => x.behavior === 'patrol')!;
+    d.stunnedUntilTick = sim.tick + 30;
+    const x = d.pos.x;
+    run(sim, 20);
+    expect(d.pos.x).toBe(x);
+    run(sim, 40);
+    expect(d.pos.x).not.toBe(x);
+  });
+
+  it('CHAINER R(steal)이 KARIA R을 맞아도 복사하지 않는다(기존 동작 유지)', () => {
+    expect(getFighter('chainer').super.kind).toBe('steal');
+    expect(KARIA.super.kind).toBe('shockwave');
+  });
+});
+
 describe('속박 이름표', () => {
   it('ccOf가 root(속박)를 돌려주고 우선순위는 기절 > 넉백 > 속박', () => {
     const { sim, me } = arena();
@@ -607,6 +789,27 @@ describe('스냅샷·결정성', () => {
     expect((buf.sample(2)!.getUnit(me.id) as Fighter).pos.x).toBeCloseTo(6.0, 5);
   });
 
+  it('충격파가 스냅샷 보간에 실린다(양쪽에 있으면 보간, 막 생기면 거꾸로, 끝났으면 숨김)', () => {
+    const wave = (id: number, x: number, travelled: number) => ({ id, type: 'shockwave' as const, ownerId: 1, team: 0 as const, pos: { x, y: 5.5 }, dir: 0, width: 3.5, speed: 10, travelled, range: 5, carried: [] as number[] });
+    const snap = (tickNo: number, shockwaves: ReturnType<typeof wave>[]): BufferedSnap => ({ tick: tickNo, units: [], projectiles: [], lobs: [], shockwaves, match: arena().sim.match, events: [] });
+    const buf = new SnapshotBuffer();
+    buf.push(snap(10, [wave(1, 6, 0.5), wave(2, 7, 1)]));
+    buf.push(snap(12, [wave(1, 6.67, 1.17), wave(3, 6.0, 0.5)]));
+    const v = buf.sample(11)!;
+    const w1 = v.shockwaves.find((w) => w.id === 1)!;
+    expect(w1.pos.x).toBeCloseTo(6.335, 3);
+    expect(w1.travelled).toBeCloseTo(0.835, 3);
+    expect(v.shockwaves.find((w) => w.id === 2)).toBeUndefined(); // 그 사이에 끝났다
+    const w3 = v.shockwaves.find((w) => w.id === 3)!;
+    expect(w3.pos.x).toBeCloseTo(6.0 - 10 * TICK_DT, 3); // 한 틱 전 위치
+    expect(w3.travelled).toBeCloseTo(0.5 - 10 * TICK_DT, 3);
+    expect(buf.sample(10)!.shockwaves).toHaveLength(2);
+    // 옛 서버(shockwaves 없음)도 안전
+    const old = new SnapshotBuffer();
+    old.push({ ...snap(1, []), shockwaves: undefined });
+    expect(old.sample(1)!.shockwaves).toEqual([]);
+  });
+
   it('같은 시드·같은 입력이면 KARIA 시나리오 결과가 같다', () => {
     const play = () => {
       const marks: Array<[number, number, string]> = [[9, 5, 'B'], [12, 3, 'W'], [7, 7, '#'], [14, 5, 'X']];
@@ -620,13 +823,18 @@ describe('스냅샷·결정성', () => {
         const input: FighterInput = { move: { x: Math.cos(i * 0.1) * 0.5, y: Math.sin(i * 0.13) * 0.5 } };
         if (i % 17 === 3) input.skill = { aim: i % 2 ? polar(i * 11 % 40 - 20, 0.6) : null };
         if (i % 7 === 2) input.attack = { aim: polar(i * 5 % 30) };
+        if (i % 61 === 20) {
+          me!.superCharge = 1;
+          input.super = { aim: polar(i % 3 === 0 ? 0 : 20) };
+        }
         const bIn: FighterInput = { move: { x: -0.4, y: Math.sin(i * 0.2) * 0.4 }, ...(i % 9 === 0 ? { attack: { aim: null } } : {}) };
         log.push(tick(sim, { [me!.id]: input, [a!.id]: bIn, [b!.id]: bIn }));
       }
-      return JSON.stringify({ units: sim.units, projectiles: sim.projectiles, log });
+      return JSON.stringify({ units: sim.units, projectiles: sim.projectiles, shockwaves: sim.shockwaves, log });
     };
     const first = play();
     expect(play()).toBe(first);
     expect(first).toContain('queenDash');
+    expect(first).toContain('shockwaveSpawn');
   });
 });

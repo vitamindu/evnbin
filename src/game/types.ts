@@ -120,6 +120,8 @@ export interface Dummy extends UnitBase {
   /** patrol 방향: 'x' 좌우(기본), 'y' 위아래 */
   patrolAxis?: 'x' | 'y';
   nextFireTick?: number;
+  /** 기절(KARIA R 등): 이 틱 전까지 patrol·turret이 멈춘다 */
+  stunnedUntilTick?: number;
 }
 
 export type Unit = Fighter | Dummy;
@@ -192,6 +194,30 @@ export interface Lob {
   chainDone?: boolean;
 }
 
+/**
+ * 충격파(KARIA R): 몸에서 조준 방향으로 나아가는 폭 width짜리 벽.
+ * pos는 충격파 중심(발사 지점에서 travelled만큼 나아간 곳). 적과 닿으면 carried에 담겨 함께 밀리고, 벽에 닿으면 윤곽 폭발.
+ */
+export interface Shockwave {
+  id: EntityId;
+  type: 'shockwave';
+  ownerId: EntityId;
+  team: Team;
+  pos: Vec2;
+  /** 진행 방향(라디안) */
+  dir: number;
+  /** 폭(타일, 진행 방향에 수직) */
+  width: number;
+  /** 타일/초 */
+  speed: number;
+  /** 지금까지 나아간 거리(타일) */
+  travelled: number;
+  /** 최대 이동 거리(타일) */
+  range: number;
+  /** 지금 함께 밀리고 있는 적 */
+  carried: EntityId[];
+}
+
 /** 조준 입력: 길이 0~1 벡터(방향 + 사거리 비율). null이면 자동 조준 */
 export type Aim = Vec2 | null;
 
@@ -227,6 +253,11 @@ export type SimEvent =
   | { type: 'elementAbsorbed'; unitId: EntityId; element: Element }
   | { type: 'queenDash'; unitId: EntityId; from: Vec2; to: Vec2; mode: 'W' | 'E' }
   | { type: 'execution'; unitId: EntityId; from: Vec2; to: Vec2; element?: Element }
+  | { type: 'shockwaveSpawn'; id: EntityId; unitId: EntityId; pos: Vec2; dir: number; width: number; range: number }
+  /** 충격파가 벽에 닿아 윤곽 폭발. faces: 폭발한 벽 면(x,y = 벽 표면 면의 중앙, dir = 바깥 방향 라디안, 띠는 바깥으로 두께 bandThickness) */
+  | { type: 'shockwaveBlast'; id: EntityId; unitId: EntityId; pos: Vec2; faces: Array<{ x: number; y: number; dir: number }> }
+  /** 충격파가 벽 없이 사거리 끝에서 사라짐(폭발·피해 없음) */
+  | { type: 'shockwaveEnd'; id: EntityId; pos: Vec2 }
   | { type: 'noAmmo'; unitId: EntityId }
   | { type: 'score'; team: Team; score: [number, number]; killerId: EntityId; victimId: EntityId }
   | { type: 'matchEnd'; winner: Team | -1; score: [number, number] }
@@ -316,6 +347,8 @@ export interface SimView {
   readonly units: readonly Unit[];
   readonly projectiles: readonly Projectile[];
   readonly lobs: readonly Lob[];
+  /** 충격파(KARIA R). 없으면 빈 배열 */
+  readonly shockwaves: readonly Shockwave[];
   /** 크리스탈 러시가 아니면 빈 배열 */
   readonly crystals: readonly Crystal[];
   /** 지대(서리 지대 등). 없으면 빈 배열 */
