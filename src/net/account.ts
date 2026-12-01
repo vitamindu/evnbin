@@ -109,6 +109,12 @@ function setProfile(profile: Profile | null, username: string | null = profile ?
   }
 }
 
+/** 다른 모듈(이모지 등)이 받은 { profile, username } 응답을 현재 계정에 반영한다 */
+export function applyProfileResponse(r: { profile: Profile; username: string }): Profile {
+  setProfile(r.profile, r.username);
+  return r.profile;
+}
+
 /** 계정 API 호출(friends.ts도 쓴다). 실패하면 AccountError */
 export async function call<T>(method: string, path: string, body?: unknown, token?: string | null): Promise<T> {
   const headers: Record<string, string> = {};

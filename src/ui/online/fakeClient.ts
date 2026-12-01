@@ -328,6 +328,10 @@ export function createFakeOnlineClient(): FakeOnlineClient {
       startMatch();
     },
 
+    sendEmoji(id) {
+      if (room) emit('emoji', { playerId: ME, id });
+    },
+
     on(event, cb) {
       let set = listeners[event] as Set<typeof cb> | undefined;
       if (!set) {

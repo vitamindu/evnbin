@@ -120,6 +120,8 @@ export type ClientMsg =
   | { t: 'ready'; ready: boolean }
   | { t: 'start' }
   | { t: 'input'; seq: number; move: Vec2; attack?: WireAim; super?: WireAim; skill?: WireAim }
+  /** 이모지 쓰기(기본 'b0'~ 또는 올린 이모지 id). 서버가 쓸 수 있는지 확인하고 방 사람들에게 알린다 */
+  | { t: 'emoji'; id: string }
   | { t: 'ping'; at: number };
 
 // ───────────── 서버 → 클라이언트 ─────────────
@@ -130,4 +132,6 @@ export type ServerMsg =
   | { t: 'snap'; snap: Snapshot }
   | { t: 'end'; result: MatchResult }
   | { t: 'pong'; at: number; serverTick: number }
+  /** 누군가 이모지를 썼다(같은 방 모두에게) */
+  | { t: 'emoji'; playerId: string; id: string }
   | { t: 'error'; code: 'bad_version' | 'room_not_found' | 'room_full' | 'not_host' | 'in_progress' | 'bad_message'; message: string };

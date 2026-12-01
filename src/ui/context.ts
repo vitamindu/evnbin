@@ -30,6 +30,8 @@ export interface AppContext {
     friends(): void;
     guild(): void;
     shop(): void;
+    /** 이모지 마켓(상점 안) */
+    emojis(): void;
     pass(): void;
     ranking(): void;
     fighterDetail(id: FighterId): void;

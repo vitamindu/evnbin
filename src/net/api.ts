@@ -17,6 +17,8 @@ export interface OnlineEvents {
   error: { code: string; message: string };
   /** 왕복 지연(ms) */
   ping: number;
+  /** 같은 방 누군가(나 포함)가 이모지를 썼다. playerId는 서버가 정한 접속 id */
+  emoji: { playerId: string; id: string };
 }
 
 export interface OnlineClient {
@@ -40,5 +42,7 @@ export interface OnlineClient {
   setReady(ready: boolean): void;
   /** 방장만 */
   startMatch(): void;
+  /** 이모지 보내기(경기 중). 서버가 쓸 수 있는지 확인하고 방 모두에게 알린다 */
+  sendEmoji(id: string): void;
   on<K extends keyof OnlineEvents>(event: K, cb: (v: OnlineEvents[K]) => void): () => void;
 }

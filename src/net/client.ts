@@ -283,6 +283,9 @@ export class OnlineClientImpl implements OnlineClient {
         this.session?.end(msg.result);
         this.emit('matchEnd', msg.result);
         return;
+      case 'emoji':
+        this.emit('emoji', { playerId: msg.playerId, id: msg.id });
+        return;
       case 'pong': {
         this.pingMs = Math.max(0, Math.round(now() - msg.at));
         this.emit('ping', this.pingMs);
@@ -428,6 +431,10 @@ export class OnlineClientImpl implements OnlineClient {
 
   private sendIfConnected(msg: ClientMsg) {
     if (this.status === 'connected') this.sendNow(msg);
+  }
+
+  sendEmoji(id: string) {
+    this.sendIfConnected({ t: 'emoji', id });
   }
 
   private sendNow(msg: ClientMsg) {

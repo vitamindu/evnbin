@@ -17,7 +17,7 @@ export function createShopScreen(ctx: AppContext): Screen {
   let busy = false;
   let confirmEl: HTMLElement | null = null;
   const strip = el('div', 'shop-strip');
-  const root = el('div', 'shop-screen', [header('상점', () => ctx.go.lobby(), currencyBar(() => {})), strip]);
+  const root = el('div', 'shop-screen', [header('상점', () => ctx.go.lobby(), el('div', 'hdr-right', [button('shop-emoji-btn', [txt('이모지 마켓')], () => ctx.go.emojis()), currencyBar(() => {})])), strip]);
 
   const SECTION: Record<ShopItem['kind'], string> = { daily: '무료', box: '파이터 상자', coins: '코인', skin: '스킨' };
 

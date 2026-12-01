@@ -12,6 +12,8 @@ const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 const MAX_BODY = 4096;
 /** 프로필 사진(data URL) 최대 길이 */
 export const AVATAR_MAX_BYTES = 60_000;
+/** 이모지 올리기 요청 본문 최대 길이 */
+const EMOJI_BODY_MAX = 40_000;
 
 export function originAllowed(origin: string | undefined, allowed: readonly string[]): boolean {
   if (!origin) return false;
@@ -417,6 +419,40 @@ async function route(req: IncomingMessage, path: string, { store, limiter, log, 
     const b = await readJson(req);
     store.equipSkin(key, b.fighterId, b.skinId ?? null);
     return me(key);
+  }
+  if (method === 'GET' && path === '/api/emojis') {
+    if (!key) throw new HttpError('unauthorized');
+    return { emojis: store.listEmojis(key) };
+  }
+  if (method === 'GET' && path === '/api/emojis/image') {
+    const id = new URL(req.url ?? '', 'http://x').searchParams.get('id');
+    const image = store.emojiImage(id);
+    if (!image) throw new HttpError('not_found');
+    return { image };
+  }
+  if (method === 'POST' && path === '/api/emojis') {
+    if (!key) throw new HttpError('unauthorized');
+    const b = await readJson(req, EMOJI_BODY_MAX);
+    store.uploadEmoji(key, b.name, b.price, b.image);
+    log(`[api] emoji uploaded ${store.username(key)}`);
+    return { ...me(key), emojis: store.listEmojis(key) };
+  }
+  if (method === 'POST' && path === '/api/emojis/buy') {
+    if (!key) throw new HttpError('unauthorized');
+    const b = await readJson(req);
+    store.buyEmoji(key, b.id);
+    return { ...me(key), emojis: store.listEmojis(key) };
+  }
+  if (method === 'PUT' && path === '/api/emojis/price') {
+    if (!key) throw new HttpError('unauthorized');
+    const b = await readJson(req);
+    store.setEmojiPrice(key, b.id, b.price);
+    return { emojis: store.listEmojis(key) };
+  }
+  if (method === 'DELETE' && path.startsWith('/api/emojis/')) {
+    if (!key) throw new HttpError('unauthorized');
+    store.deleteEmoji(key, decodeURIComponent(path.slice('/api/emojis/'.length)));
+    return { emojis: store.listEmojis(key) };
   }
   if (method === 'POST' && path === '/api/skins/buy') {
     if (!key) throw new HttpError('unauthorized');

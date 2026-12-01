@@ -40,6 +40,12 @@
  *   GET    /api/friends (Bearer)                        → { friends: FriendInfo[] }
  *   POST   /api/friends (Bearer) {nickname}             → { friends: FriendInfo[] }  (바로 서로 친구)
  *   DELETE /api/friends/<닉네임, URL 인코딩> (Bearer)    → { friends: FriendInfo[] }  (서로 삭제)
+ *   GET    /api/emojis (Bearer)                         → { emojis: EmojiInfo[] }  (서버 전체 이모지 마켓)
+ *   GET    /api/emojis/image?id=<id>                    → { image: data URL }  (로그인 불필요, 캐시해서 쓴다)
+ *   POST   /api/emojis (Bearer) {name, price, image}    → { profile, username, emojis }  (올리기: 내가 자동으로 가진다)
+ *   POST   /api/emojis/buy (Bearer) {id}                → { profile, username, emojis }  (구매: 내 다이아 → 올린 사람)
+ *   PUT    /api/emojis/price (Bearer) {id, price}       → { emojis }  (올린 사람만)
+ *   DELETE /api/emojis/<id> (Bearer)                    → { emojis }  (올린 사람·관리자만)
  *   오류: { error: AccountApiError } (HTTP 400/401/404/409/429)
  *
  * profile.name = 닉네임(화면·방 이름). username = 로그인 아이디(응답에 따로 담는다).
@@ -151,6 +157,23 @@ export interface FriendInfo {
 
 export interface FriendsResponse {
   friends: FriendInfo[];
+}
+
+/** 이모지 마켓의 한 항목(이미지는 /api/emojis/image로 따로 받는다) */
+export interface EmojiInfo {
+  id: string;
+  name: string;
+  /** 다이아 가격(0이면 무료) */
+  price: number;
+  ownerName: string;
+  /** 내가 올린 것 */
+  mine: boolean;
+  /** 내가 쓸 수 있다(올렸거나 샀거나 무료로 받음) */
+  owned: boolean;
+}
+
+export interface EmojisResponse {
+  emojis: EmojiInfo[];
 }
 
 export interface ErrorResponse {

@@ -69,6 +69,9 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (m.skill !== undefined) out.skill = m.skill as WireAim;
       return out;
     }
+    case 'emoji':
+      if (typeof m.id !== 'string' || !/^[A-Za-z0-9]{2,20}$/.test(m.id)) return null;
+      return { t: 'emoji', id: m.id };
     case 'ping':
       if (!isNum(m.at)) return null;
       return { t: 'ping', at: m.at };

@@ -1125,3 +1125,112 @@
   border-width: 2.5px;
   font-size: 16px;
 }
+
+/* ───────────── 이모지 ───────────── */
+.emoji-layer,
+.emoji-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+/* 머리 위 이모지: 작게(게임을 가리지 않게). transform으로 위치를 옮기고, 가운데 아래가 기준점 */
+.emoji-pop {
+  position: absolute;
+  left: -19px;
+  top: -38px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  line-height: 1;
+  will-change: transform;
+}
+.emoji-pop img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 0 rgba(18, 16, 42, 0.5));
+}
+.emoji-pop.is-in {
+  animation: emoji-pop-in 0.22s ease-out;
+}
+@keyframes emoji-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+/* 스킬 버튼 오른쪽 위의 작은 말풍선 버튼 */
+.emoji-btn {
+  position: absolute;
+  right: 56px;
+  bottom: 372px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 3px 0 var(--ink);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.emoji-btn-ico {
+  width: 28px;
+  height: 28px;
+}
+.emoji-btn.is-open {
+  background: #ffd35e;
+}
+.emoji-picker {
+  position: absolute;
+  right: 112px;
+  bottom: 300px;
+  width: 290px;
+  padding: 10px;
+  pointer-events: auto;
+}
+.emoji-picker[hidden] {
+  display: none;
+}
+.emoji-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.emoji-cell {
+  height: 56px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 32px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+.emoji-cell img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.battle.is-dead .emoji-ui {
+  opacity: 0.35;
+}

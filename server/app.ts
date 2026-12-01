@@ -1,3 +1,4 @@
+import { EMOJI_COOLDOWN_MS } from '../src/data/emojis';
 import { isRankedMatch } from '../src/data/ranks';
 /**
  * 게임 서버: HTTP(GET /health) + 같은 포트의 웹소켓. Network 담당.
@@ -77,6 +78,8 @@ class Conn {
   room: Room | null = null;
   /** 마지막으로 무언가 받은 시각(ms) */
   lastSeen = Date.now();
+  /** 마지막으로 이모지를 보낸 시각(ms) */
+  lastEmojiAt = 0;
   bytesOut = 0;
   messagesOut = 0;
   private windowStart = Date.now();
@@ -385,6 +388,15 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
     }
     if (msg.t === 'ping') {
       c.send({ t: 'pong', at: msg.at, serverTick: c.room?.match?.sim.tick ?? 0 });
+      return;
+    }
+    if (msg.t === 'emoji') {
+      const room = c.room;
+      const now = Date.now();
+      if (!room?.match || now - c.lastEmojiAt < EMOJI_COOLDOWN_MS || !accounts.canUseEmoji(c.account, msg.id)) return;
+      c.lastEmojiAt = now;
+      const out = JSON.stringify({ t: 'emoji', playerId: c.id, id: msg.id } satisfies ServerMsg);
+      for (const m of room.members) if (m.connected) byPlayer.get(m.id)?.sendRaw(out);
       return;
     }
     if (msg.t === 'input') {

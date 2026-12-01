@@ -12,6 +12,7 @@ import type { AppContext, OnlineMatch } from '../context';
 import { BattleFeedback } from '../battle/feedback';
 import { BattleHud } from '../battle/hud';
 import { BattleInput } from '../battle/input';
+import { BattleEmoji } from '../battle/emoji';
 import { UiMetrics } from '../battle/metrics';
 import { CrystalBoard } from '../battle/crystalBoard';
 import { toast } from '../overlays/toast';
@@ -51,6 +52,7 @@ export function createBattleScreen(ctx: AppContext) {
   /** 체력이 낮을 때 맞으면 화면 가장자리가 붉게 번쩍인다 */
   const LOW_HP = 0.3;
   const lowHp = el('div', 'lowhp-vignette');
+  const emoji = new BattleEmoji();
   const hud = new BattleHud((dead) => root.classList.toggle('is-dead', dead));
   const metrics = new UiMetrics(() => input.layout());
   const input: BattleInput = new BattleInput(metrics, {
@@ -77,7 +79,7 @@ export function createBattleScreen(ctx: AppContext) {
   const exitBtn = button('btn-battle-exit', [iconEl('back')], () => exit(), 'back');
   const label = txt('TRAINING YARD', 'battle-label');
   const controls = el('div', 'battle-controls', [input.moveStick.el, input.superStick.el, input.skillStick.el, input.attackStick.el]);
-  const root = el('div', 'battle', [lowHp, hud.el, controls, label, scoreboard.el, crystalBoard.el, crystalBoard.countdown, ping.el, feed.el, banner.el, exitBtn, netVeil]);
+  const root = el('div', 'battle', [lowHp, hud.el, emoji.layer, controls, emoji.ui, label, scoreboard.el, crystalBoard.el, crystalBoard.countdown, ping.el, feed.el, banner.el, exitBtn, netVeil]);
   if (navigator.maxTouchPoints > 0) root.classList.add('has-touch');
 
   function exit() {
@@ -190,6 +192,8 @@ export function createBattleScreen(ctx: AppContext) {
 
     metrics.attach();
     hud.bind(s);
+    // 이모지: 내가 고르면 서버에 보내고(오프라인은 내 머리 위에만), 온라인에서는 방 모두의 이모지를 받아 그린다
+    emoji.bind(s, (id) => m?.client.sendEmoji(id));
     input.bind(s, root);
     feedback.reset(s.player.superCharge);
     s.onEvents = (events) => {
@@ -214,6 +218,7 @@ export function createBattleScreen(ctx: AppContext) {
     s.onFrame = () => {
       input.frame();
       hud.frame();
+      emoji.frame();
       feedback.superCharge(s.player.superCharge);
       feed.frame();
       if (teamfight) {
@@ -231,6 +236,12 @@ export function createBattleScreen(ctx: AppContext) {
       unsubs.push(
         c.on('ping', (ms) => ping.set(ms)),
         c.on('matchEnd', onMatchEnd),
+        c.on('emoji', (e) => {
+          // 내가 보낸 것은 누를 때 이미 띄웠다(서버가 돌려준 것은 무시)
+          if (e.playerId === c.playerId) return;
+          const entity = m.info.roster.find((r) => r.playerId === e.playerId)?.entityId;
+          if (entity !== undefined) emoji.show(entity, e.id);
+        }),
         c.on('status', (st) => {
           if (st === 'connected') {
             showNet('ok');
@@ -255,6 +266,7 @@ export function createBattleScreen(ctx: AppContext) {
     closeConfirm();
     input.unbind();
     hud.unbind();
+    emoji.unbind();
     metrics.detach();
     root.classList.remove('is-dead', 'is-over');
     ctx.stage.setView(null);

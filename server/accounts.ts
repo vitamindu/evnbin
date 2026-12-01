@@ -19,6 +19,8 @@ import { SKINS, SKIN_SHOP_OPEN, getSkin } from '../src/data/skins';
 import { MAX_POWER, upgradeCost } from '../src/data/power';
 import { boxTotals, rollFighterBox, type BoxItem } from '../src/data/boxes';
 import { getShopItem, shopDay } from '../src/data/shop';
+import { EMOJI_IMAGE_MAX_CHARS, EMOJI_NAME_MAX, EMOJI_PER_USER_MAX, EMOJI_PRICE_MAX, EMOJI_TOTAL_MAX, isBuiltinId } from '../src/data/emojis';
+import type { EmojiInfo } from '../src/net/accountApi';
 import { PASS_SKIN_REFUND, PASS_TIERS, PASS_XP, PREMIUM_PRICE, normalizePass, rewardOf, tierOf, type PassTrack } from '../src/data/pass';
 
 /** 관리자 로그인 아이디(대소문자 무시). FG_ADMINS 환경 변수(쉼표 구분)로 바꿀 수 있다 */
@@ -94,6 +96,18 @@ interface StoredUser {
   /** 전적(최근 HISTORY_KEEP판, 새 것이 앞) */
   history?: MatchRecord[];
   historyTotals?: HistoryTotals;
+  /** 쓸 수 있는 올린 이모지 id(올렸거나 샀다) */
+  emojis?: string[];
+}
+
+interface StoredEmoji {
+  name: string;
+  /** 올린 사람 계정 키 */
+  owner: string;
+  price: number;
+  /** 작은 이미지 data URL */
+  image: string;
+  createdAt: number;
 }
 
 interface StoredGuild {
@@ -157,6 +171,8 @@ interface StoreFile {
   users: Record<string, StoredUser>;
   /** 키 = 소문자 길드 이름 */
   guilds?: Record<string, StoredGuild>;
+  /** 키 = 이모지 id. 서버 전체가 같이 쓴다 */
+  emojis?: Record<string, StoredEmoji>;
 }
 
 export type MatchOutcome = 'win' | 'draw' | 'loss';
@@ -227,7 +243,7 @@ export class AccountStore {
     try {
       const parsed = JSON.parse(readFileSync(this.file, 'utf8')) as StoreFile;
       if (!parsed || typeof parsed.users !== 'object') throw new Error('bad format');
-      this.data = { version: 1, users: parsed.users, guilds: parsed.guilds ?? {} };
+      this.data = { version: 1, users: parsed.users, guilds: parsed.guilds ?? {}, emojis: parsed.emojis ?? {} };
     } catch (err) {
       // 깨진 파일은 지우지 않고 옆에 남긴다
       const backup = `${this.file}.corrupt-${this.now()}`;
@@ -459,6 +475,101 @@ export class AccountStore {
     }
     this.save();
     return present(u, this.data.guilds);
+  }
+
+  // ───────────── 이모지 마켓 ─────────────
+
+  private emojiList(): Record<string, StoredEmoji> {
+    return (this.data.emojis ??= {});
+  }
+
+  /** 서버 전체 이모지 목록(내 기준 소유 표시) */
+  listEmojis(key: string): EmojiInfo[] {
+    const me = this.data.users[key];
+    const out: EmojiInfo[] = [];
+    for (const [id, e] of Object.entries(this.emojiList())) {
+      const mine = e.owner === key;
+      out.push({
+        id,
+        name: e.name,
+        price: e.price,
+        ownerName: this.data.users[e.owner]?.nickname ?? '?',
+        mine,
+        owned: mine || !!me?.emojis?.includes(id) || (me ? isAdmin(me) : false),
+      });
+    }
+    return out.sort((a, b) => Number(b.owned) - Number(a.owned) || a.name.localeCompare(b.name));
+  }
+
+  /** 이모지 이미지(data URL). 없으면 null */
+  emojiImage(id: unknown): string | null {
+    return typeof id === 'string' ? (this.emojiList()[id]?.image ?? null) : null;
+  }
+
+  /** 이 계정이 그 이모지를 쓸 수 있는가(기본 이모지는 누구나) */
+  canUseEmoji(key: string | null, id: string): boolean {
+    if (isBuiltinId(id)) return true;
+    const e = this.emojiList()[id];
+    const u = key ? this.data.users[key] : undefined;
+    if (!e || !u) return false;
+    return e.owner === key || isAdmin(u) || !!u.emojis?.includes(id);
+  }
+
+  uploadEmoji(key: string, name: unknown, price: unknown, image: unknown): string {
+    const u = this.data.users[key];
+    if (!u) throw new AccountError('unauthorized');
+    const list = this.emojiList();
+    const clean = typeof name === 'string' ? cleanText(name, EMOJI_NAME_MAX) : '';
+    if (!clean) throw new AccountError('bad_request');
+    if (typeof price !== 'number' || !Number.isInteger(price) || price < 0 || price > EMOJI_PRICE_MAX) throw new AccountError('bad_request');
+    if (typeof image !== 'string' || image.length > EMOJI_IMAGE_MAX_CHARS || !/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/.test(image)) {
+      throw new AccountError('bad_request');
+    }
+    const all = Object.values(list);
+    if (all.length >= EMOJI_TOTAL_MAX || all.filter((e) => e.owner === key).length >= EMOJI_PER_USER_MAX) throw new AccountError('not_allowed');
+    const id = `e${randomBytes(6).toString('hex')}`;
+    list[id] = { name: clean, owner: key, price, image, createdAt: this.now() };
+    this.save();
+    return id;
+  }
+
+  /** 구매: 산 사람의 다이아가 올린 사람에게 간다(관리자는 다이아가 안 줄지만 올린 사람은 받는다) */
+  buyEmoji(key: string, id: unknown): Profile {
+    const u = this.data.users[key];
+    if (!u) throw new AccountError('unauthorized');
+    const e = typeof id === 'string' ? this.emojiList()[id] : undefined;
+    if (!e || typeof id !== 'string') throw new AccountError('not_found');
+    if (e.owner === key || u.emojis?.includes(id)) throw new AccountError('already_owned');
+    if (e.price > 0 && !isAdmin(u)) {
+      if (u.profile.crystals < e.price) throw new AccountError('not_enough_gems');
+      u.profile.crystals -= e.price;
+    }
+    const seller = this.data.users[e.owner];
+    if (seller && e.price > 0) seller.profile.crystals += e.price;
+    (u.emojis ??= []).push(id);
+    this.save();
+    return present(u, this.data.guilds);
+  }
+
+  setEmojiPrice(key: string, id: unknown, price: unknown): void {
+    const e = typeof id === 'string' ? this.emojiList()[id] : undefined;
+    if (!e) throw new AccountError('not_found');
+    if (e.owner !== key) throw new AccountError('not_allowed');
+    if (typeof price !== 'number' || !Number.isInteger(price) || price < 0 || price > EMOJI_PRICE_MAX) throw new AccountError('bad_request');
+    e.price = price;
+    this.save();
+  }
+
+  deleteEmoji(key: string, id: unknown): void {
+    const u = this.data.users[key];
+    if (!u) throw new AccountError('unauthorized');
+    const list = this.emojiList();
+    const e = typeof id === 'string' ? list[id] : undefined;
+    if (!e || typeof id !== 'string') throw new AccountError('not_found');
+    if (e.owner !== key && !isAdmin(u)) throw new AccountError('not_allowed');
+    delete list[id];
+    for (const x of Object.values(this.data.users)) if (x.emojis) x.emojis = x.emojis.filter((v) => v !== id);
+    this.save();
   }
 
   /** 캐릭터에 스킨 입히기(skinId=null이면 기본). 가진 스킨만 */

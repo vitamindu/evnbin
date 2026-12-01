@@ -23,6 +23,7 @@ import { initAccountSync } from './ui/account/session';
 import { createFriendsScreen } from './ui/screens/friends';
 import { createGuildScreen } from './ui/screens/guild';
 import { createShopScreen } from './ui/screens/shop';
+import { createEmojisScreen } from './ui/screens/emojis';
 import { createPassScreen } from './ui/screens/pass';
 import { createRankingScreen } from './ui/screens/ranking';
 import { createLobbyScreen } from './ui/screens/lobby';
@@ -104,6 +105,7 @@ async function boot() {
       friends: () => screens.show(friendsScreen),
       guild: () => screens.show(guildScreen),
       shop: () => screens.show(shopScreen),
+      emojis: () => screens.show(emojisScreen),
       pass: () => screens.show(passScreen),
       ranking: () => screens.show(rankingScreen),
       fighterDetail: (id) => {
@@ -133,6 +135,7 @@ async function boot() {
   const friendsScreen = createFriendsScreen(ctx);
   const guildScreen = createGuildScreen(ctx);
   const shopScreen = createShopScreen(ctx);
+  const emojisScreen = createEmojisScreen(ctx);
   const passScreen = createPassScreen(ctx);
   const rankingScreen = createRankingScreen(ctx);
   const results = createResultsScreen(ctx);
