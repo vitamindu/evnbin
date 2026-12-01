@@ -59,7 +59,7 @@ npx playwright test tests/shop.spec.ts --trace off      E2E 일부만 (먼저 np
 - 모드: 연습장, TEAM FIGHT, 크리스탈 러시, FIGHTER BALL. 맵 3개(blossom-arena, frost-hollow, meadow-pitch).
 - 계정/경제: 코인·다이아, 파이터 상자, 상점, 시즌 패스, 길드, 파티, 전적, 랭크·랭킹, 관리자(`mineack991`).
 - **장기 계획:** 파이터 13명 추가(`docs/10-fighter-roadmap.md`). 번호·한 줄 디자인이 정해져 있다.
-- **KARIA 구현은 보류 중**(모델 출처 문제·기술 조합 유사성, `docs/12-karia-spec.md` 맨 위 경고). 사용자가 방향을 정하면 시작한다.
+- **KARIA 구현 진행 중**(사용자 허락: 임시 도형 모델 + 명세 그대로의 스킬 구성. `docs/12-karia-spec.md` §15 단계별). 원본 glb는 쓰지 않는다.
 - **KARIA 구현 자료:** **최종 명세서 `docs/12-karia-spec.md`**(수치, 규칙, 구현 계약, 테스트 20개, 단계별 순서). 배경 기록은 `docs/11-karia-plan.md`. 코드는 아직 없다. 비어 있는 건 초월급 스킨 이름·음원·이름표 모양뿐이다.
 - **할 일:**
   - FISTER 전설 스킨은 **취소됨**(계획 없음). 기본 도형 모델만 쓴다.
