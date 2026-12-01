@@ -206,6 +206,24 @@ export const ICONS = {
       `<path d="M27 24h15M36 18l6 6-6 6" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>` +
       `<path d="M27 24h15M36 18l6 6-6 6" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
   ),
+  /** KARIA 원소: 물방울 */
+  elWater: svg(
+    `<path d="M24 5C24 5 10 20 10 30a14 14 0 0 0 28 0C38 20 24 5 24 5z" fill="#7fd8ff" ${S}/>` +
+      `<path d="M17 30a7 7 0 0 0 6 7" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>` +
+      `<path d="M22 14c-3 4-5 7-5 9" fill="none" stroke="#d6f3ff" stroke-width="3" stroke-linecap="round"/>`,
+  ),
+  /** KARIA 원소: 잎 */
+  elGrass: svg(
+    `<path d="M8 40C6 20 18 7 41 7c1 22-9 34-27 34z" fill="#9be15d" ${S}/>` +
+      `<path d="M10 38C18 28 26 20 36 12" fill="none" stroke="#2f8a3c" stroke-width="3.5" stroke-linecap="round"/>` +
+      `<path d="M22 27l-1-9M29 21l1-7" fill="none" stroke="#2f8a3c" stroke-width="2.5" stroke-linecap="round"/>`,
+  ),
+  /** KARIA 원소: 바위 */
+  elEarth: svg(
+    `<path d="M5 37l5-17 10-12 14 3 9 14-3 12z" fill="#ff9a2e" ${S}/>` +
+      `<path d="M10 20l11 3 14-12M21 23l-3 14M21 23l13 4" fill="none" stroke="#7a4a24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<path d="M20 8l1 8" fill="none" stroke="#ffd9a0" stroke-width="3" stroke-linecap="round"/>`,
+  ),
   rotate: svg(
     `<rect x="14" y="6" width="20" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="3.5"/>` +
       `<path d="M6 30a18 18 0 0 0 14 13M42 18A18 18 0 0 0 28 5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>` +

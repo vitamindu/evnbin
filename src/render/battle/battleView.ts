@@ -10,6 +10,8 @@ import { addStandardLights, toon } from '../toon';
 import { MapRenderer } from '../world/mapRenderer';
 import { buildDummyModel, type DummyModel } from './dummyModel';
 import { ChainLine, ChainSprite, burstTexture, type ChainPath } from './chainFx';
+import { ELEMENT_COLOR, KariaFx } from './kariaFx';
+import { Sim, absorbElement } from '../../game/sim';
 import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, LOB_MIN_DIST } from '../../game/rules';
 
 /**
@@ -41,6 +43,8 @@ interface ShotVisual {
   /** 사슬 투사체(Chainer E·R): 쏜 사람 손에서 탄 머리까지 이어지는 사슬 */
   chain?: ChainPath;
   ownerId?: EntityId;
+  /** 바닥에서 띄운 높이(기본 0.6). KARIA 링 탄은 반지름이 커서 더 띄운다 */
+  lift?: number;
 }
 
 /** 투사체 몸통 색(카툰 명암을 받는다). 빛 테두리·꼬리는 이 색을 흰색 쪽으로 섞은 밝은 색 */
@@ -119,7 +123,8 @@ interface Effect {
 /** 조준 표시: 누구의 어떤 공격을 어느 방향으로 (aim 길이 0~1 = 사거리 비율) */
 export interface AimSpec {
   unitId: EntityId;
-  which: 'attack' | 'super';
+  /** skill: KARIA 스킬(W·E) 조준 — 도형은 KariaFx가 그린다 */
+  which: 'attack' | 'super' | 'skill';
   aim: Vec2;
   superSourceId?: Fighter['fighterId'];
   range?: number;
@@ -182,6 +187,12 @@ export class BattleView {
   private readonly ballHaloGeo = new THREE.TorusGeometry(0.53, 0.055, 8, 32);
   private readonly ballHaloMat = new THREE.MeshBasicMaterial({ color: '#ffe14d', transparent: true, opacity: 0.9, depthWrite: false });
   private readonly raycaster = new THREE.Raycaster();
+  /** KARIA 전용 이펙트·조준 표시 */
+  private readonly karia: KariaFx;
+  private lastSim: SimView | null = null;
+  private shakeAmp = 0;
+  private shakeLeft = 0;
+  private shakeDur = 1;
   readonly followId: EntityId;
   /** 보는 사람의 팀(발밑 원·탄환 색 기준) */
   private myTeam: Team = 0;
@@ -215,6 +226,15 @@ export class BattleView {
     this.ballAimGroup.visible = false;
     this.aimRoot.add(this.ballAimGroup);
     this.scene.add(this.map.object, this.aimRoot);
+    this.karia = new KariaFx(this.scene, this.trailTex, (o, d, st, x) => this.addEffect(o, d, st, x), (a, d) => this.shakeCamera(a, d));
+    this.aimRoot.add(this.karia.aimGroup);
+  }
+
+  /** 화면 흔들림(벽 윤곽 폭발 등): amp 타일, dur 초에 걸쳐 약해진다 */
+  private shakeCamera(amp: number, dur: number) {
+    this.shakeAmp = amp;
+    this.shakeLeft = dur;
+    this.shakeDur = dur;
   }
 
   resize(w: number, h: number) {
@@ -227,6 +247,7 @@ export class BattleView {
   /** 시뮬레이션이 한 틱 진행한 직후 호출: 이전/현재 상태를 기록한다 */
   snapshot(sim: SimView) {
     this.simTick = sim.tick;
+    this.lastSim = sim;
     // 내 팀은 sim에서 바로 읽는다(위쪽 팀이면 내 모델이 팀원보다 늦게 만들어진다)
     this.myTeam = sim.getUnit(this.followId)?.team ?? this.myTeam;
     const seen = new Set<EntityId>();
@@ -251,6 +272,14 @@ export class BattleView {
       v.facingCurr = u.facing;
       v.model.setMoving(u.type === 'fighter' ? u.moving : false);
       v.hidden = !u.alive || this.hiddenFromViewer(sim, u);
+      if (u.type === 'fighter') {
+        this.karia.syncUnit(v.model.root, {
+          ...(u.element ? { element: u.element } : {}),
+          rooted: (u.rootedUntilTick ?? 0) > sim.tick && u.alive,
+          ghost: (u.stealthUntilTick ?? 0) > sim.tick && u.alive,
+          hidden: v.hidden,
+        });
+      }
     }
     for (const [id, v] of this.units) {
       if (!seen.has(id)) {
@@ -259,6 +288,7 @@ export class BattleView {
       }
     }
 
+    this.karia.syncShockwaves(sim.shockwaves ?? []);
     const shotSeen = new Set<EntityId>();
     for (const p of sim.projectiles) {
       shotSeen.add(p.id);
@@ -268,13 +298,17 @@ export class BattleView {
         const isChainShot = !!(p.chainSkill || p.stealsSuper);
         const fxSuper = p.isSuper ? this.skinFx(p.ownerId)?.superShot : undefined;
         const skinChain = isChainShot && !!this.skinFx(p.ownerId)?.chain;
-        const obj = skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper);
+        // KARIA Q: 세로로 선 속 빈 링. 원소가 있으면 원소 색(탄환 색 규칙의 예외), 없으면 팀 색
+        const ringShot = !p.isSuper && owner?.type === 'fighter' && !!getFighter(owner.fighterId).elementKit;
+        const obj = ringShot
+          ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
+          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper);
         obj.rotation.y = -Math.atan2(p.vel.y, p.vel.x);
-        // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다
+        // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
-        if (p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
+        if (!ringShot && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
         this.scene.add(obj);
-        s = { obj, prev: { ...p.pos }, curr: { ...p.pos } };
+        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}) };
         if (isChainShot) {
           s.chain = this.makeChain(p.ownerId, this.shotColor(owner), 1, 0.45);
           s.ownerId = p.ownerId;
@@ -533,6 +567,25 @@ export class BattleView {
           else this.arc(e.unitId, e.dir, e.range, e.spreadDeg);
           break;
         }
+        case 'execution':
+          this.karia.executionBand(e.from, e.to, e.element);
+          break;
+        case 'queenDash':
+          this.karia.dashAfterimage(e.from, e.to, -Math.atan2(e.to.y - e.from.y, e.to.x - e.from.x));
+          break;
+        case 'shockwaveBlast':
+          this.karia.blast(e.pos, e.faces);
+          break;
+        case 'elementAbsorbed': {
+          const v = this.units.get(e.unitId);
+          if (v) this.ring({ x: v.model.root.position.x, y: v.model.root.position.z }, 1.3, ELEMENT_COLOR[e.element]);
+          break;
+        }
+        case 'root': {
+          const v = this.units.get(e.unitId);
+          if (v) this.ring({ x: v.model.root.position.x, y: v.model.root.position.z }, 0.9, ELEMENT_COLOR.water);
+          break;
+        }
         case 'wallsBroken':
           for (const t of e.tiles) this.debris({ x: t.x + 0.5, y: t.y + 0.5 });
           break;
@@ -611,7 +664,7 @@ export class BattleView {
       v.model.update(t, dt);
     }
     for (const s of this.shots.values()) {
-      s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), 0.6, lerp(s.prev.y, s.curr.y, alpha));
+      s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), s.lift ?? 0.6, lerp(s.prev.y, s.curr.y, alpha));
       if (s.chain) {
         const owner = s.ownerId !== undefined ? this.units.get(s.ownerId) : undefined;
         const o = owner ? owner.model.root.position : s.obj.position;
@@ -659,6 +712,7 @@ export class BattleView {
       }
     }
     for (const g of this.zones.values()) g.rotation.y = t * 0.3;
+    this.karia.frame(t, alpha);
     if (this.ballView) {
       const bv = this.ballView;
       const body = bv.root.getObjectByName('ball-body')!;
@@ -745,6 +799,12 @@ export class BattleView {
       CAM_DIST * Math.sin(CAM_PITCH),
       this.camTarget.z + CAM_DIST * Math.cos(CAM_PITCH),
     );
+    if (this.shakeLeft > 0) {
+      this.shakeLeft = Math.max(0, this.shakeLeft - dt);
+      const off = this.shakeAmp * (this.shakeLeft / this.shakeDur);
+      this.camera.position.x += (Math.random() - 0.5) * 2 * off;
+      this.camera.position.z += (Math.random() - 0.5) * 2 * off;
+    }
     this.camera.lookAt(this.camTarget);
   }
 
@@ -784,8 +844,18 @@ export class BattleView {
       }
       case 'burst':
       case 'dash': {
-        const width = kind === 'dash' ? 0.9 : 0.35;
+        // 넓은 탄(KARIA Q 폭 1.35)은 탄 지름만큼 넓게
+        const wide = 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0;
+        const width = kind === 'dash' ? 0.9 : wide || 0.35;
         const geo = new THREE.PlaneGeometry(range, width);
+        geo.translate(range / 2, 0, 0);
+        flat(geo);
+        break;
+      }
+      case 'shockwave': {
+        // KARIA R: 폭 3.5 × 이동 거리 5 직사각형
+        const w = 'shockwave' in d && d.shockwave ? d.shockwave.width : 3.5;
+        const geo = new THREE.PlaneGeometry(range, w);
         geo.translate(range / 2, 0, 0);
         flat(geo);
         break;
@@ -832,6 +902,7 @@ export class BattleView {
   private updateAim(me: UnitVisual | undefined) {
     for (const o of this.aimShapes.values()) o.visible = false;
     this.ballAimGroup.visible = false;
+    this.karia.updateAim(null);
     const a = this.aim;
     if (!a) return;
     const v = this.units.get(a.unitId) ?? me;
@@ -861,6 +932,10 @@ export class BattleView {
       this.ballAimGroup.visible = true;
       return;
     }
+    if (a.which === 'skill') {
+      this.updateQueenAim(v, a);
+      return;
+    }
     const shape = this.aimShape(a.which === 'super' && a.superSourceId ? a.superSourceId : v.unit.fighterId, a.which, a.range, a.kindOverride);
     shape.visible = true;
     const p = v.model.root.position;
@@ -887,6 +962,33 @@ export class BattleView {
       shape.position.set(p.x, 0.03, p.z);
       shape.rotation.y = -dir;
     }
+  }
+
+  /**
+   * KARIA 스킬(W·E) 조준: 읽기 전용으로 sim.findQueenTarget(서버와 같은 판정 함수)과 타일 조회를 불러 표시만 한다.
+   * 실제 판정은 서버가 한다.
+   */
+  private updateQueenAim(v: UnitVisual, a: AimSpec) {
+    const f = v.unit as Fighter;
+    const sim = this.lastSim;
+    if (!sim || !getFighter(f.fighterId).elementKit) return;
+    const dir = Math.atan2(a.aim.y, a.aim.x);
+    const k = Math.min(1, Math.hypot(a.aim.x, a.aim.y));
+    const found = (Sim.prototype.findQueenTarget as (this: SimView, f: Fighter, dir: number) => Unit | null).call(sim, f, dir);
+    const tv = found ? this.units.get(found.id) : undefined;
+    const p = v.model.root.position;
+    let element = null as ReturnType<typeof absorbElement>;
+    if (!found) {
+      const reach = getFighter(f.fighterId).elementKit!.absorbRange * k;
+      element = absorbElement(this.grid.get(Math.floor(f.pos.x + Math.cos(dir) * reach), Math.floor(f.pos.y + Math.sin(dir) * reach)));
+    }
+    this.karia.updateAim({
+      pos: { x: p.x, y: p.z },
+      dir,
+      k,
+      target: found && tv ? { pos: { x: tv.model.root.position.x, y: tv.model.root.position.z }, radius: found.radius, root: tv.model.root } : null,
+      element,
+    });
   }
 
   /** 바닥에서 멈출 때까지 공이 굴러갈 대략적인 거리를 틱 단위로 계산한다. */
@@ -1304,6 +1406,7 @@ export class BattleView {
   dispose() {
     for (const v of this.units.values()) v.model.dispose();
     for (const e of this.effects) e.dispose();
+    this.karia.dispose();
     this.map.dispose();
     this.shotGeo.dispose();
     for (const k of this.shotKits.values()) for (const g of [k.core, k.halo, k.trail, k.shadow]) g.dispose();

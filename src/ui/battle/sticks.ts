@@ -1,4 +1,5 @@
 import { el } from '../../core/dom';
+import type { Element } from '../../data/fighters';
 import { iconEl } from '../widgets';
 
 /**
@@ -44,12 +45,21 @@ export class AimStickView {
   private readonly knob: HTMLElement;
   private readonly ringFill: SVGCircleElement | null = null;
   private readonly tag: HTMLElement | null;
+  /** KARIA 스킬 버튼: 가운데 원소 아이콘 자리와 쿨타임 링 */
+  private readonly elSlot: HTMLElement | null = null;
+  private elShown: Element | null = null;
+  private cooldownK = -1;
   private state: StickState = 'idle';
   private charge = -1;
   private ready: boolean | null = null;
 
   constructor(kind: 'attack' | 'super' | 'skill') {
-    const face = el('div', 'knob-face', [iconEl(kind === 'skill' ? 'chain' : kind, 'ico knob-ico'), el('i', 'knob-x')]);
+    const faceKids: HTMLElement[] = [iconEl(kind === 'skill' ? 'chain' : kind, 'ico knob-ico'), el('i', 'knob-x')];
+    if (kind === 'skill') {
+      this.elSlot = el('span', 'knob-el');
+      faceKids.push(this.elSlot);
+    }
+    const face = el('div', 'knob-face', faceKids);
     this.knob = el('div', 'stick-knob', [face]);
     const parts: HTMLElement[] = [el('div', 'stick-base')];
     if (kind === 'super') {
@@ -62,6 +72,16 @@ export class AimStickView {
       this.ringFill = ring.querySelector('.ring-fill');
       parts.push(el('div', 'super-glow'), ring);
     }
+    if (kind === 'skill') {
+      const ring = el('div', 'skill-ring');
+      ring.innerHTML =
+        `<svg viewBox="0 0 128 128" aria-hidden="true">` +
+        `<circle class="ring-track" cx="64" cy="64" r="${RING_R}"/>` +
+        `<circle class="ring-fill" cx="64" cy="64" r="${RING_R}" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="0"/>` +
+        `</svg>`;
+      this.ringFill = ring.querySelector('.ring-fill');
+      parts.push(ring);
+    }
     parts.push(this.knob);
     this.tag = kind === 'skill' || kind === 'super' ? el('span', 'stick-tag', [kind === 'skill' ? 'E' : '']) : null;
     if (this.tag) parts.push(this.tag);
@@ -70,6 +90,29 @@ export class AimStickView {
 
   setTag(text: string) {
     if (this.tag && this.tag.textContent !== text) this.tag.textContent = text;
+  }
+
+  /** KARIA 스킬 버튼 모양(원소 아이콘 + 쿨타임 링)으로 바꾼다. 아니면 CHAINER 모양 */
+  setElementKit(on: boolean) {
+    this.el.classList.toggle('is-element', on);
+  }
+
+  /** 지금 흡수한 원소(없으면 빈 칸). 바뀔 때만 DOM을 건드린다 */
+  setElement(e: Element | undefined) {
+    const next = e ?? null;
+    if (!this.elSlot || next === this.elShown) return;
+    this.elShown = next;
+    this.elSlot.replaceChildren(...(next ? [iconEl(next === 'water' ? 'elWater' : next === 'grass' ? 'elGrass' : 'elEarth', 'ico knob-el-ico')] : []));
+    this.el.dataset.element = next ?? '';
+  }
+
+  /** 쿨타임 진행 0(방금 씀)~1(준비 완료). 링이 채워지고, 1이면 꽉 찬 상태 */
+  setCooldownProgress(k: number) {
+    const q = Math.round(Math.min(1, Math.max(0, k)) * 100) / 100;
+    if (q === this.cooldownK || !this.ringFill) return;
+    this.cooldownK = q;
+    this.ringFill.style.strokeDashoffset = (RING_C * (1 - q)).toFixed(2);
+    this.el.classList.toggle('is-skill-ready', q >= 1);
   }
 
   setWReady(ready: boolean) {

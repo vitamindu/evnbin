@@ -52,12 +52,19 @@ interface Rig {
 
 class GeoBag {
   private readonly list: THREE.BufferGeometry[] = [];
+  /** 모델 전용(공유 캐시가 아닌) 재질 */
+  private readonly mats: THREE.Material[] = [];
   add<G extends THREE.BufferGeometry>(g: G): G {
     this.list.push(g);
     return g;
   }
+  mat<M extends THREE.Material>(m: M): M {
+    this.mats.push(m);
+    return m;
+  }
   dispose() {
     for (const g of this.list) g.dispose();
+    for (const m of this.mats) m.dispose();
   }
 }
 
@@ -711,36 +718,70 @@ function buildChainer(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
 function buildKaria(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   const c = def.palette;
   const p: Proportions = {
-    torsoW: 0.42, torsoH: 0.58, torsoD: 0.32, headR: 0.31, headLift: 0.9,
-    legR: 0.085, legLen: 0.34, legX: 0.11, armR: 0.072, armLen: 0.32, shoeH: 0.1,
+    torsoW: 0.4, torsoH: 0.58, torsoD: 0.3, headR: 0.3, headLift: 0.9,
+    legR: 0.08, legLen: 0.4, legX: 0.1, armR: 0.068, armLen: 0.32, shoeH: 0.1,
   };
   const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.dark, shoes: c.secondary, skin: c.skin, hands: c.secondary });
   const r = p.headR;
-  addEyes(rig.head, g, r, { size: 0.18, spread: 0.3, y: 0.02 });
-  // 금색 왕관: 원뿔 5개
+  const torsoY = rig.torso.position.y;
+  const torsoTop = torsoY + p.torsoH / 2;
+  addEyes(rig.head, g, r, { size: 0.18, spread: 0.3, y: 0.0 });
+  // 머리카락: 위·뒤를 덮는 어두운 보라 모자 모양(이마와 눈은 드러난다)
+  const hair = part(g.add(new THREE.SphereGeometry(r * 1.07, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.53)), toon(c.dark));
+  hair.rotation.x = -0.58;
+  rig.head.add(hair);
+  // 금색 왕관: 띠 + 원뿔 5개(앞쪽 가운데가 가장 크다) + 하늘색 보석
   const crown = new THREE.Group();
-  const spike = g.add(new THREE.ConeGeometry(r * 0.16, r * 0.5, 8));
+  const gold = toon(c.secondary);
+  const band = part(g.add(new THREE.TorusGeometry(r * 0.66, r * 0.07, 6, 24)), gold, { outline: false });
+  band.rotation.x = Math.PI / 2;
+  crown.add(band);
+  const spikeBig = g.add(new THREE.ConeGeometry(r * 0.19, r * 0.7, 8));
+  const spike = g.add(new THREE.ConeGeometry(r * 0.15, r * 0.52, 8));
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const s = part(spike, toon(c.secondary), { outline: false });
-    s.position.set(Math.cos(a) * r * 0.62, 0, Math.sin(a) * r * 0.62);
+    const a = (i / 5) * Math.PI * 2 + Math.PI / 2; // i=0이 정면(+z)
+    const big = i === 0;
+    const s = part(big ? spikeBig : spike, gold, { outline: false });
+    s.position.set(Math.cos(a) * r * 0.66, (big ? r * 0.35 : r * 0.26) + r * 0.04, Math.sin(a) * r * 0.66);
+    s.rotation.set(Math.sin(a) * 0.16, 0, -Math.cos(a) * 0.16);
     crown.add(s);
   }
-  const ring = part(g.add(new THREE.TorusGeometry(r * 0.62, r * 0.07, 6, 20)), toon(c.secondary), { outline: false });
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = -r * 0.22;
-  crown.add(ring);
-  crown.position.set(0, r * 1.0, 0);
+  const gem = part(g.add(new THREE.SphereGeometry(r * 0.09, 10, 8)), toon(c.accent), { outline: false });
+  gem.position.set(0, 0, r * 0.7);
+  crown.add(gem);
+  crown.position.set(0, r * 0.72, r * 0.1);
+  crown.rotation.x = -0.14;
   rig.head.add(crown);
-  // 열린 원뿔 망토
-  const cape = part(g.add(new THREE.ConeGeometry(p.torsoW * 0.95, p.torsoH * 1.35, 16, 1, true)), toon(c.dark));
-  cape.position.set(0, rig.torso.position.y - 0.05, -0.07);
+  // 열린 원뿔 망토: 앞이 터진 원뿔을 목에서 뒤로 늘어뜨린다 + 금색 밑단
+  const capeH = 0.78;
+  const capeR = 0.46;
+  // 위에서 내려다보면 망토가 몸을 가리므로 어두운 보라가 아니라 주색과 어두운 색의 중간색(눈에 띄게)
+  const capeColor = `#${new THREE.Color(c.primary).lerp(new THREE.Color(c.dark), 0.4).getHexString()}`;
+  const capeMat = g.mat(new THREE.MeshToonMaterial({ color: capeColor, gradientMap: toon(c.dark).gradientMap, side: THREE.DoubleSide }));
+  const capeGeo = g.add(new THREE.ConeGeometry(capeR, capeH, 28, 1, true, Math.PI * 0.275, Math.PI * 1.45));
+  const cape = new THREE.Mesh(capeGeo, capeMat);
+  cape.position.set(0, torsoTop - capeH / 2 + 0.02, -0.05);
+  cape.rotation.x = 0.14;
+  const hem = part(g.add(new THREE.TorusGeometry(capeR, 0.02, 6, 32, Math.PI * 1.45).rotateZ(Math.PI * 0.775).rotateX(Math.PI / 2)), gold, { outline: false });
+  hem.position.y = -capeH / 2;
+  cape.add(hem);
   rig.body.add(cape);
-  // 허리 옆의 훌라후프 무기(금색 토러스)
-  const hoop = part(g.add(new THREE.TorusGeometry(0.2, 0.03, 8, 24)), toon(c.secondary));
-  hoop.position.set(p.torsoW / 2 + 0.12, rig.torso.position.y - 0.12, 0.02);
-  hoop.rotation.y = Math.PI / 2;
+  // 허리띠 + 어깨 장식(금색)
+  const belt = part(g.add(new RoundedBoxGeometry(p.torsoW * 1.06, 0.07, p.torsoD * 1.1, 2, 0.03)), gold, { outline: false });
+  belt.position.y = torsoY - p.torsoH * 0.3;
+  rig.body.add(belt);
+  const padGeo = g.add(new THREE.SphereGeometry(p.armR * 1.45, 12, 8));
+  for (const sx of [-1, 1]) {
+    const pad = part(padGeo, gold, { outline: false });
+    pad.position.set(sx * (p.torsoW / 2 + p.armR * 0.75), torsoTop - p.armR * 0.6, 0);
+    rig.body.add(pad);
+  }
+  // 허리 옆의 훌라후프 무기: 속이 빈 금색 고리(가운데가 뚫려 보인다)
+  const hoop = part(g.add(new THREE.TorusGeometry(0.25, 0.034, 8, 28)), gold);
+  hoop.position.set(p.torsoW / 2 + 0.2, belt.position.y - 0.1, 0.02);
+  hoop.rotation.set(0.15, Math.PI / 2, 0.25);
   rig.body.add(hoop);
+  rig.armR.rotation.z = 0.12;
   return rig;
 }
 

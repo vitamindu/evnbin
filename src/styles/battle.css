@@ -420,6 +420,69 @@
 .stick-skill.is-cooldown .knob-face {
   filter: saturate(0.45) brightness(0.78);
 }
+/* KARIA 스킬 버튼: 가운데 원소 아이콘 + 7초 쿨타임 링(남은 초는 태그) */
+.knob-el {
+  display: none;
+}
+.stick-skill.is-element .knob-ico {
+  display: none;
+}
+.stick-skill.is-element .knob-el {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.knob-el-ico {
+  width: 42px;
+  height: 42px;
+}
+.skill-ring {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+}
+.stick-skill.is-element .skill-ring {
+  display: block;
+}
+.skill-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.skill-ring circle {
+  fill: none;
+  stroke-width: 9;
+}
+.skill-ring .ring-fill {
+  stroke: #b58bff;
+  transition: stroke-dashoffset 0.12s linear;
+}
+.stick-skill.is-skill-ready .skill-ring .ring-fill {
+  stroke: var(--yellow);
+}
+.stick-skill.is-element .knob-face {
+  background: radial-gradient(circle at 40% 30%, #4a3a7c, #2d2058 60%, #1d1440);
+}
+.stick-skill.is-element[data-element='water'] .knob-face {
+  background: radial-gradient(circle at 40% 30%, #d6f3ff, #7fd8ff 55%, #3b9ccf);
+}
+.stick-skill.is-element[data-element='grass'] .knob-face {
+  background: radial-gradient(circle at 40% 30%, #e1ffc2, #9be15d 55%, #4f9c33);
+}
+.stick-skill.is-element[data-element='earth'] .knob-face {
+  background: radial-gradient(circle at 40% 30%, #ffe0a8, #ff9a2e 55%, #b4601a);
+}
+.stick-skill.is-element.is-cooldown .knob-face {
+  filter: saturate(0.5) brightness(0.8);
+}
+.stick-tag:empty {
+  display: none;
+}
 .stick-tag {
   position: absolute;
   z-index: 3;

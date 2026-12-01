@@ -142,10 +142,15 @@ export class BattleInput {
     const skillBtn = hasSkillButton(getFighter(p.fighterId)) && s.state.ball?.carrierId !== s.playerId;
     this.skillStick.el.hidden = !skillBtn;
     const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
+    this.skillStick.setElementKit(skillBtn && !chainer);
     if (skillBtn && !chainer) {
-      // KARIA: 쿨타임(W·E 공유)만 보여 준다. 원소 아이콘·조준 표시는 렌더·UI 단계에서
+      // KARIA: 가운데 원소 아이콘 + 7초 쿨타임 링(남은 초는 숫자 태그). 쿨타임은 W·E 공유
+      const kit = getFighter(p.fighterId).elementKit;
+      const total = Math.max(1, (kit?.skillCooldown ?? 7) * 30);
       const remaining = Math.max(0, (p.skillReadyTick ?? 0) - s.state.tick);
-      this.skillStick.setTag(remaining > 0 ? `${(remaining / 30).toFixed(1)}` : p.element ?? '');
+      this.skillStick.setElement(p.element);
+      this.skillStick.setCooldownProgress(1 - Math.min(1, remaining / total));
+      this.skillStick.setTag(remaining > 0 ? `${Math.ceil(remaining / 30)}` : '');
       this.skillStick.el.classList.toggle('is-cooldown', remaining > 0);
       this.skillStick.setWReady(false);
     }
@@ -350,7 +355,9 @@ export class BattleInput {
       const passiveAim = t.which === 'attack' && s.player.fighterId === 'chainer' && (s.player.passiveStacks ?? 0) > 0;
       const range = passiveAim ? skillKit?.passiveRadius : t.which === 'skill' ? (skillPhase === 'w' ? skillKit?.wRange : skillPhase === 'chain' ? skillKit?.chainRange : skillKit?.dashRange) : undefined;
       const kindOverride = passiveAim ? 'melee' : t.which === 'skill' ? (skillPhase === 'w' ? 'melee' : skillPhase === 'chain' ? 'chain' : 'dash') : undefined;
-      s.view.setAim((manual || ballCarrier) && !t.cancel && !t.dead ? { unitId: s.playerId, which: t.which === 'super' ? 'super' : 'attack', aim: t.aim, ...(sourceId ? { superSourceId: sourceId } : {}), ...(range ? { range } : {}), ...(kindOverride ? { kindOverride } : {}) } : null);
+      // KARIA 스킬(W·E 한 버튼)은 전용 조준 표시(7타일 원 + ±10° 선 / E 대상 강조)를 쓴다
+      const queenSkill = t.which === 'skill' && !!getFighter(s.player.fighterId).elementKit;
+      s.view.setAim((manual || ballCarrier) && !t.cancel && !t.dead ? { unitId: s.playerId, which: queenSkill ? 'skill' : t.which === 'super' ? 'super' : 'attack', aim: t.aim, ...(sourceId ? { superSourceId: sourceId } : {}), ...(range ? { range } : {}), ...(kindOverride ? { kindOverride } : {}) } : null);
     }
   }
 

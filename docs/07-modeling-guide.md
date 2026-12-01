@@ -94,6 +94,15 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - **`attackShot`, `superCast`는 타입만 있고 아직 그리지 않는다.** 필요하면 `battleView.ts`에서 `skinFx()`를 읽어 연결한다.
 - `hit` 이펙트를 실제 전투에서 눈으로 본 적은 아직 없다(연결과 요청 성공만 확인, 미확인).
 
+## 8-1. 원소·넓은 링 탄 같은 전용 이펙트 (KARIA, `src/render/battle/kariaFx.ts`)
+- 파이터 전용 이펙트가 많으면 `battleView.ts`에 쌓지 말고 **전용 클래스**(`KariaFx`)로 빼고, BattleView는 `snapshot`/`applyEvents`/`frame`에서 호출만 한다.
+- **탄 색 예외**는 그 파이터의 이펙트에만: Q 링 탄(원소 색, 원소 없으면 팀 색), 처형 띠, R 충격파. 원소 색(물 #7fd8ff·수풀 #9be15d·대지 #ff9a2e)과 R 보라/금(#7a3fd1/#f2c14e)은 `kariaFx.ts` 상단 상수.
+- 링 탄은 `TorusGeometry(0.68, 0.08)`을 진행 방향이 축이 되게(`rotateY(π/2)`) 세운다. 판정 반지름이 이미 0.68이라 `p.radius / base` 확대를 **건너뛴다**(`battleView`의 `ringShot`). 반지름이 커서 `ShotVisual.lift`(0.74)로 바닥에서 띄운다.
+- 많은 면을 한 번에 그리는 이펙트(벽 윤곽 폭발)는 `InstancedMesh` 2개(보라 띠 + 금색 가장자리)로 그려 드로우콜을 2로 유지한다. 접촉 지점에서 가까운 면부터 퍼지도록 면마다 지연을 준다.
+- 모델 반투명(은신)은 공유 캐시 재질을 건드리면 모두 바뀌므로 **복제 재질로 바꿔 끼우고** 끝나면 되돌려 dispose한다(`KariaFx.setGhost`, 외곽선 메쉬는 숨김). 대상 외곽선 강조는 메쉬마다 뒤집힌 확대 복제를 자식으로 붙여 애니메이션을 그대로 따른다(`setHighlight`).
+- 바닥 문양·취소 ×는 아이콘 SVG 경로를 `Path2D`로 캔버스에 한 번만 그려 텍스처로 쓴다(DOM 아이콘 `icons.ts`와 같은 모양).
+- 정지 화면 확인: `window.requestAnimationFrame = () => 0` 전에 두 프레임을 돌려 마지막 장면을 고정한다(`tests/karia.spec.ts`의 `freeze`).
+
 ## 9. 새 파이터를 넣는 순서 (체크리스트)
 1. `src/data/fighters.ts`: `FighterId`·`Role`(필요 시)·항목. `docs/01-core-mechanics.md`의 캐릭터 표를 같이 고친다.
 2. `src/ui/widgets.ts`의 `ROLE_ICON`(역할 아이콘)과 `accountApi.ts`의 오프라인 기본 진행도(현재 하드코딩 목록이라 **직접 추가**해야 한다).
