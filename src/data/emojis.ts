@@ -10,8 +10,10 @@ export const builtinChar = (id: string): string | null => (isBuiltinId(id) ? BUI
 
 /** 머리 위에 떠 있는 시간(초). 이 동안 다시 보내면 새것으로 바뀐다 */
 export const EMOJI_SHOW_SEC = 2.5;
-/** 서버가 같은 사람의 이모지를 받아주는 최소 간격(ms) */
-export const EMOJI_COOLDOWN_MS = 1000;
+/** 서버가 같은 사람의 이모지를 받아주는 최소 간격(버튼은 3초 잠긴다)(ms) */
+export const EMOJI_COOLDOWN_MS = 2500;
+/** 클라이언트 버튼 비활성 시간(ms). 서버 간격보다 길어서 통신 지연이 있어도 서버가 거절하지 않는다 */
+export const EMOJI_BUTTON_LOCK_MS = 3000;
 
 /** 올린 이모지 이미지: 정사각형 픽셀 크기와 data URL 최대 길이 */
 export const EMOJI_IMAGE_SIZE = 96;

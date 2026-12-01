@@ -1227,6 +1227,7 @@
   gap: 6px;
   max-height: 210px;
   overflow-y: auto;
+  touch-action: pan-y;
 }
 .emoji-cell {
   height: 56px;
@@ -1247,4 +1248,71 @@
 }
 .battle.is-dead .emoji-ui {
   opacity: 0.35;
+}
+
+/* 이모지 버튼 잠금(쓴 뒤 3초) · 창 머리줄 · 구성 편집 */
+.emoji-btn {
+  position: absolute;
+}
+.emoji-btn.is-locked {
+  filter: grayscale(1) brightness(0.7);
+  background: rgba(40, 40, 60, 0.5);
+}
+.emoji-btn-time {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  color: #fff;
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+.emoji-btn-time:empty {
+  display: none;
+}
+.emoji-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.emoji-head .emoji-title {
+  margin: 0;
+}
+.emoji-edit {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(#5d6bd0, #3a46a8);
+  color: #fff;
+  font-size: 16px;
+  touch-action: manipulation;
+}
+.emoji-picker.is-editing .emoji-edit {
+  background: linear-gradient(#7ee68f, #2f9e4c);
+}
+.emoji-cell {
+  position: relative;
+}
+.emoji-picker.is-editing .emoji-cell {
+  opacity: 0.5;
+}
+.emoji-picker.is-editing .emoji-cell.is-picked {
+  opacity: 1;
+  background: #fff6c2;
+  border-color: #f0a000;
+  box-shadow: 0 0 0 3px #ffc857;
+}
+.emoji-picker.is-editing .emoji-cell.is-picked::after {
+  content: '✓';
+  position: absolute;
+  right: 3px;
+  top: 0;
+  font-size: 18px;
+  color: #1a9a3c;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
 }

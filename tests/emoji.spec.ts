@@ -74,14 +74,24 @@ test('전투: 말풍선 버튼 → 선택창(다시 누르면 닫힘) → 이모
   await expect(page.locator('.emoji-picker')).toBeHidden();
 
   await btn.tap();
-  await page.locator('.emoji-cell').nth(1).tap();
-  await expect(page.locator('.emoji-picker')).toBeHidden();
+  // 고르는 순간 → 잠김 → 잠긴 동안 누르면 열리지 않는다. 느린 화면에서도 시간이 새지 않게 한 번에 확인한다
+  const res = await page.evaluate(() => {
+    const cell = document.querySelectorAll('.emoji-cell')[1]!;
+    cell.dispatchEvent(new PointerEvent('pointerup', { pointerId: 8, pointerType: 'touch', bubbles: true, cancelable: true }));
+    const b = document.querySelector('.emoji-btn')!;
+    b.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true }));
+    return { pickerHidden: (document.querySelector('.emoji-picker') as HTMLElement).hidden, popCount: document.querySelectorAll('.emoji-pop').length };
+  });
+  expect(res).toEqual({ pickerHidden: true, popCount: 1 });
   const pop = page.locator('.emoji-pop');
   await expect(pop).toBeVisible();
   const size = (await pop.boundingBox())!;
   expect(size.width).toBeLessThanOrEqual(76);
   // 2.5초 뒤에는 사라진다
   await expect(pop).toHaveCount(0, { timeout: 8000 });
+
+  // 쓰고 나면 버튼이 3초 잠긴다(눌러도 안 열림). 풀리면 다시 쓸 수 있다
+  await expect(btn).not.toHaveClass(/is-locked/, { timeout: 8000 });
 
   // 모양 확인용: 프레임을 멈춰 두고 찍는다(스크린샷이 느려서 그냥 찍으면 이미 사라진다)
   await btn.tap();
@@ -121,4 +131,38 @@ test('전투: 이동 조이스틱을 누른 채(이동 중)로도 이모지를 �
   await press('.emoji-cell:nth-child(3)', 'pointerdown', 3);
   await press('.emoji-cell:nth-child(3)', 'pointerup', 3);
   await expect(page.locator('.emoji-pop')).toBeVisible();
+});
+
+test('전투: 이모지 구성 편집(최대 6개, 최소 1개)과 기억', async ({ page }) => {
+  await signup(page, 'emo4', '이모편집');
+  await page.locator('.btn-play').tap();
+  await waitBattleReady(page, 'rivet');
+  const btn = page.locator('.emoji-btn');
+  await btn.tap();
+  await expect(page.locator('.emoji-cell')).toHaveCount(6);
+  await page.locator('.emoji-edit').tap();
+  await expect(page.locator('.emoji-title')).toHaveText('이모지 구성 6/6');
+  // 6개가 찬 상태에서 일곱 번째는 못 넣는다
+  await page.locator('.emoji-cell[data-emoji="b6"]').tap();
+  await expect(page.locator('.emoji-cell.is-picked')).toHaveCount(6);
+  // 하나 빼고 다른 것을 넣는다
+  await page.locator('.emoji-cell[data-emoji="b0"]').tap();
+  await page.locator('.emoji-cell[data-emoji="b6"]').tap();
+  await expect(page.locator('.emoji-title')).toHaveText('이모지 구성 6/6');
+  // 1개만 남을 때까지 빼 본다: 마지막 하나는 못 뺀다
+  for (const id of ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']) await page.locator(`.emoji-cell[data-emoji="${id}"]`).tap();
+  await expect(page.locator('.emoji-title')).toHaveText('이모지 구성 1/6');
+  await page.locator('.emoji-cell.is-picked').tap();
+  await expect(page.locator('.emoji-title')).toHaveText('이모지 구성 1/6');
+  await page.locator('.emoji-cell[data-emoji="b7"]').tap();
+  await page.locator('.emoji-edit').tap();
+  await expect(page.locator('.emoji-cell')).toHaveCount(2);
+  // 기억한다: 새로 들어가도 같은 구성
+  await page.reload();
+  await expect(page.locator('.title-tap')).toBeVisible({ timeout: 30_000 });
+  await page.locator('.title').tap();
+  await page.locator('.btn-play').tap();
+  await waitBattleReady(page, 'rivet');
+  await page.locator('.emoji-btn').tap();
+  await expect(page.locator('.emoji-cell')).toHaveCount(2);
 });
