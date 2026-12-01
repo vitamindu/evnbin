@@ -133,36 +133,34 @@ test('전투: 이동 조이스틱을 누른 채(이동 중)로도 이모지를 �
   await expect(page.locator('.emoji-pop')).toBeVisible();
 });
 
-test('전투: 이모지 구성 편집(최대 6개, 최소 1개)과 기억', async ({ page }) => {
+test('이모지 구성은 로비(이모지 마켓)에서만 편집한다: 최대 6개·최소 1개, 전투에 반영', async ({ page }) => {
   await signup(page, 'emo4', '이모편집');
-  await page.locator('.btn-play').tap();
-  await waitBattleReady(page, 'rivet');
-  const btn = page.locator('.emoji-btn');
-  await btn.tap();
-  await expect(page.locator('.emoji-cell')).toHaveCount(6);
-  await page.locator('.emoji-edit').tap();
-  await expect(page.locator('.emoji-title')).toHaveText('이모지 구성 6/6');
+  await page.locator('.side-btn[data-btn="shop"]').tap();
+  await page.locator('.shop-emoji-btn').tap();
+  const title = page.locator('.emoji-set-title');
+  const cell = (id: string) => page.locator(`.emoji-set .emoji-cell[data-emoji="${id}"]`);
+  await expect(title).toHaveText('내 이모지 창 6/6');
   // 6개가 찬 상태에서 일곱 번째는 못 넣는다
-  await page.locator('.emoji-cell[data-emoji="b6"]').tap();
-  await expect(page.locator('.emoji-cell.is-picked')).toHaveCount(6);
+  await cell('b6').tap();
+  await expect(page.locator('.emoji-set .emoji-cell.is-picked')).toHaveCount(6);
   // 하나 빼고 다른 것을 넣는다
-  await page.locator('.emoji-cell[data-emoji="b0"]').tap();
-  await page.locator('.emoji-cell[data-emoji="b6"]').tap();
-  await expect(page.locator('.emoji-title')).toHaveText('이모지 구성 6/6');
+  await cell('b0').tap();
+  await cell('b6').tap();
+  await expect(title).toHaveText('내 이모지 창 6/6');
   // 1개만 남을 때까지 빼 본다: 마지막 하나는 못 뺀다
-  for (const id of ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']) await page.locator(`.emoji-cell[data-emoji="${id}"]`).tap();
-  await expect(page.locator('.emoji-title')).toHaveText('이모지 구성 1/6');
-  await page.locator('.emoji-cell.is-picked').tap();
-  await expect(page.locator('.emoji-title')).toHaveText('이모지 구성 1/6');
-  await page.locator('.emoji-cell[data-emoji="b7"]').tap();
-  await page.locator('.emoji-edit').tap();
-  await expect(page.locator('.emoji-cell')).toHaveCount(2);
-  // 기억한다: 새로 들어가도 같은 구성
-  await page.reload();
-  await expect(page.locator('.title-tap')).toBeVisible({ timeout: 30_000 });
-  await page.locator('.title').tap();
+  for (const id of ['b1', 'b2', 'b3', 'b4', 'b5']) await cell(id).tap();
+  await expect(title).toHaveText('내 이모지 창 1/6');
+  await cell('b6').tap();
+  await expect(title).toHaveText('내 이모지 창 1/6');
+  await cell('b7').tap();
+  await expect(title).toHaveText('내 이모지 창 2/6');
+
+  // 전투: 편집 버튼은 없고, 고른 2개만 나온다
+  await page.locator('.hdr .btn-back').tap();
+  await page.locator('.hdr .btn-back').tap();
   await page.locator('.btn-play').tap();
   await waitBattleReady(page, 'rivet');
   await page.locator('.emoji-btn').tap();
   await expect(page.locator('.emoji-cell')).toHaveCount(2);
+  await expect(page.locator('.emoji-edit')).toHaveCount(0);
 });

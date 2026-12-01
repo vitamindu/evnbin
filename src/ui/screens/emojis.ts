@@ -1,7 +1,9 @@
 import { el } from '../../core/dom';
 import type { Screen } from '../../core/screens';
 import { sfx } from '../../audio/sfx';
-import { EMOJI_PRICE_MAX } from '../../data/emojis';
+import { BUILTIN_EMOJIS, EMOJI_PRICE_MAX, builtinChar, builtinId } from '../../data/emojis';
+import { LOADOUT_MAX, LOADOUT_MIN, toggleLoadout } from '../../data/emojiLoadout';
+import { loadLoadout, saveLoadout } from '../account/emojiLoadoutStore';
 import { getProfile } from '../../state/profile';
 import { accountErrorCode, accountErrorText, getAccount } from '../account/accountApi';
 import { buyEmoji, deleteEmoji, emojiImage, listEmojis, setEmojiPrice, type EmojiInfo } from '../account/emojiApi';
@@ -19,12 +21,17 @@ export function createEmojisScreen(ctx: AppContext): Screen {
   let items: EmojiInfo[] = [];
   let loadedOnce = false;
   const grid = el('div', 'emoji-market');
+  // 전투 중 이모지 창에 넣을 구성(최대 6개, 최소 1개). 편집은 여기(로비)에서만 한다
+  let loadout: string[] = [];
+  const setTitle = txt('', 'emoji-set-title');
+  const setGrid = el('div', 'emoji-set-grid');
+  const setBox = el('div', 'emoji-set panel', [setTitle, el('p', 'emoji-set-note', ['눌러서 넣고 빼요. 전투 중 말풍선 버튼에 이 이모지들이 나와요.']), setGrid]);
   const empty = txt('', 'emoji-empty');
   const upload = button('emoji-upload-btn', [txt('+ 내 이모지 올리기')], () => {
     if (!getAccount()) return toast('로그인하면 이모지를 올릴 수 있어요');
     openEmojiUpload(ctx, () => void refresh());
   });
-  const root = el('div', 'emoji-screen', [header('이모지', () => ctx.go.shop(), currencyBar(() => ctx.go.shop())), el('div', 'emoji-body', [upload, empty, grid])]);
+  const root = el('div', 'emoji-screen', [header('이모지', () => ctx.go.shop(), currencyBar(() => ctx.go.shop())), el('div', 'emoji-body', [setBox, upload, empty, grid])]);
 
   const cardFor = (e: EmojiInfo): HTMLElement => {
     const img = el('img') as HTMLImageElement;
@@ -50,12 +57,48 @@ export function createEmojisScreen(ctx: AppContext): Screen {
     return c;
   };
 
+  const setCell = (id: string, picked: boolean): HTMLElement => {
+    const b = el('button', `emoji-cell${picked ? ' is-picked' : ''}`) as HTMLButtonElement;
+    b.type = 'button';
+    b.dataset.emoji = id;
+    const ch = builtinChar(id);
+    if (ch) b.textContent = ch;
+    else {
+      const img = el('img') as HTMLImageElement;
+      img.alt = '';
+      img.draggable = false;
+      void emojiImage(id).then((src) => (img.src = src)).catch(() => {});
+      b.append(img);
+    }
+    b.addEventListener('click', () => {
+      const r = toggleLoadout(loadout, id);
+      if (r.error === 'max') toast(`최대 ${LOADOUT_MAX}개까지 넣을 수 있어요`);
+      else if (r.error === 'min') toast(`이모지는 최소 ${LOADOUT_MIN}개가 필요해요`);
+      else {
+        loadout = r.list;
+        saveLoadout(r.list);
+        sfx('tap');
+      }
+      renderSet();
+    });
+    return b;
+  };
+
+  /** 구성 편집 칸: 기본 이모지 + 내가 쓸 수 있는 올린 이모지 */
+  const renderSet = () => {
+    setTitle.textContent = `내 이모지 창 ${loadout.length}/${LOADOUT_MAX}`;
+    const ids = [...BUILTIN_EMOJIS.map((_, i) => builtinId(i)), ...items.filter((e) => e.owned).map((e) => e.id)];
+    setGrid.replaceChildren(...ids.map((id) => setCell(id, loadout.includes(id))));
+  };
+
   const render = () => {
+    renderSet();
     grid.replaceChildren(...items.map(cardFor));
     empty.textContent = !getAccount() ? '로그인하면 이모지를 사고팔 수 있어요' : loadedOnce && !items.length ? '아직 올라온 이모지가 없어요. 첫 이모지를 올려 보세요!' : '';
   };
 
   async function refresh() {
+    loadout = loadLoadout();
     if (!getAccount()) {
       items = [];
       return render();
@@ -63,6 +106,10 @@ export function createEmojisScreen(ctx: AppContext): Screen {
     try {
       items = await listEmojis();
       loadedOnce = true;
+      // 지워졌거나 못 쓰는 이모지는 구성에서 뺀다
+      const ok = new Set([...BUILTIN_EMOJIS.map((_, i) => builtinId(i)), ...items.filter((e) => e.owned).map((e) => e.id)]);
+      loadout = loadLoadout(ok);
+      saveLoadout(loadout);
     } catch (e) {
       toast(accountErrorText(accountErrorCode(e)));
     }

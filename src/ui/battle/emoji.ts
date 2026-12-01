@@ -1,10 +1,10 @@
 import type { BattleLike } from '../../battle/types';
 import { el } from '../../core/dom';
 import { BUILTIN_EMOJIS, EMOJI_BUTTON_LOCK_MS, EMOJI_SHOW_SEC, builtinChar, builtinId } from '../../data/emojis';
-import { LOADOUT_MAX, defaultLoadout, normalizeLoadout, toggleLoadout } from '../../data/emojiLoadout';
-import { toast } from '../overlays/toast';
+import { defaultLoadout, normalizeLoadout } from '../../data/emojiLoadout';
+import { loadLoadout, saveLoadout } from '../account/emojiLoadoutStore';
 import type { EntityId } from '../../game/types';
-import { emojiImage, listEmojis, type EmojiInfo } from '../account/emojiApi';
+import { emojiImage, listEmojis } from '../account/emojiApi';
 import { getAccount } from '../account/accountApi';
 import { txt } from '../widgets';
 
@@ -38,16 +38,12 @@ export class BattleEmoji {
   private readonly picker: HTMLElement;
   private readonly grid: HTMLElement;
   private readonly title: HTMLElement;
-  private readonly editBtn: HTMLButtonElement;
   private readonly shown = new Map<EntityId, Shown>();
   private session: BattleLike | null = null;
   private onPick: (id: string) => void = () => {};
   private open = false;
-  private editing = false;
   /** 내 이모지 창 구성(최대 6, 최소 1) */
   private loadout: string[] = defaultLoadout();
-  /** 지금 쓸 수 있는 이모지(기본 + 산/올린 것). 아직 못 불러왔으면 null */
-  private owned: EmojiInfo[] | null = null;
   /** 이 시각(ms)까지 버튼 잠금 */
   private lockedUntil = 0;
   private lockShown = -1;
@@ -67,26 +63,17 @@ export class BattleEmoji {
     });
     this.grid = el('div', 'emoji-grid');
     this.title = txt('이모지', 'emoji-title');
-    this.editBtn = el('button', 'emoji-edit') as HTMLButtonElement;
-    this.editBtn.type = 'button';
-    this.editBtn.addEventListener('pointerup', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.setEditing(!this.editing);
-    });
-    this.picker = el('div', 'emoji-picker panel', [el('div', 'emoji-head', [this.title, this.editBtn]), this.grid]);
+    this.picker = el('div', 'emoji-picker panel', [el('div', 'emoji-head', [this.title]), this.grid]);
     this.picker.hidden = true;
     this.ui = el('div', 'emoji-ui', [this.picker, this.btn]);
-    this.setEditing(false);
   }
 
   bind(session: BattleLike, onPick: (id: string) => void) {
     this.unbind();
     this.session = session;
     this.onPick = onPick;
-    this.owned = null;
     this.lockedUntil = 0;
-    this.loadout = normalizeLoadout(loadSaved());
+    this.loadout = loadLoadout();
     this.render();
   }
 
@@ -101,61 +88,32 @@ export class BattleEmoji {
     this.open = v;
     this.picker.hidden = !v;
     this.btn.classList.toggle('is-open', v);
-    if (!v) this.editing = false;
-    this.setEditing(this.editing);
-    if (v) void this.loadOwned();
+    if (v) void this.prune();
   }
 
-  private setEditing(v: boolean) {
-    this.editing = v;
-    this.editBtn.textContent = v ? '완료' : '편집';
-    this.picker.classList.toggle('is-editing', v);
-    this.render();
-  }
-
-  /** 로그인했으면 내가 쓸 수 있는 올린 이모지를 불러온다(편집에서 고를 수 있게). 못 불러와도 기본 이모지는 쓴다 */
-  private async loadOwned() {
+  /** 지워졌거나 더는 못 쓰는 올린 이모지는 구성에서 뺀다(로그인했을 때만 확인) */
+  private async prune() {
     if (!getAccount()) return;
     try {
-      const all = await listEmojis();
-      this.owned = all.filter((e) => e.owned);
-      // 지워졌거나 더는 못 쓰는 것은 구성에서 뺀다
-      const ok = new Set([...BUILTIN_EMOJIS.map((_, i) => builtinId(i)), ...this.owned.map((e) => e.id)]);
+      const owned = (await listEmojis()).filter((e) => e.owned);
+      const ok = new Set([...BUILTIN_EMOJIS.map((_, i) => builtinId(i)), ...owned.map((e) => e.id)]);
       const next = normalizeLoadout(this.loadout, ok);
       if (next.join() !== this.loadout.join()) {
         this.loadout = next;
-        save(next);
+        saveLoadout(next);
+        this.render();
       }
-      if (this.open) this.render();
     } catch {
       /* 무시 */
     }
   }
 
   private render() {
-    if (this.editing) {
-      this.title.textContent = `이모지 구성 ${this.loadout.length}/${LOADOUT_MAX}`;
-      const ids = [...BUILTIN_EMOJIS.map((_, i) => builtinId(i)), ...(this.owned ?? []).map((e) => e.id)];
-      this.grid.replaceChildren(...ids.map((id) => this.cell(id, () => this.toggle(id), this.loadout.includes(id))));
-    } else {
-      this.title.textContent = '이모지';
-      this.grid.replaceChildren(...this.loadout.map((id) => this.cell(id, () => this.pick(id), false)));
-    }
+    this.grid.replaceChildren(...this.loadout.map((id) => this.cell(id, () => this.pick(id))));
   }
 
-  private toggle(id: string) {
-    const r = toggleLoadout(this.loadout, id);
-    if (r.error === 'max') toast(`최대 ${LOADOUT_MAX}개까지 넣을 수 있어요`);
-    else if (r.error === 'min') toast('이모지는 최소 1개가 필요해요');
-    else {
-      this.loadout = r.list;
-      save(r.list);
-    }
-    this.render();
-  }
-
-  private cell(id: string, fn: () => void, picked: boolean): HTMLElement {
-    const b = el('button', `emoji-cell${picked ? ' is-picked' : ''}`) as HTMLButtonElement;
+  private cell(id: string, fn: () => void): HTMLElement {
+    const b = el('button', 'emoji-cell') as HTMLButtonElement;
     b.type = 'button';
     b.dataset.emoji = id;
     const ch = builtinChar(id);
@@ -231,23 +189,6 @@ export class BattleEmoji {
       sh.root.classList.toggle('is-flip', flip);
       sh.root.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
     }
-  }
-}
-
-/** 구성은 기기에 계정별로 저장한다(서버 저장은 아니다) */
-const storeKey = () => `fg.emojiset.v1:${getAccount()?.username.toLowerCase() ?? 'guest'}`;
-function loadSaved(): unknown {
-  try {
-    return JSON.parse(localStorage.getItem(storeKey()) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-function save(list: string[]) {
-  try {
-    localStorage.setItem(storeKey(), JSON.stringify(list));
-  } catch {
-    /* 저장 못 해도 이번 판에는 쓴다 */
   }
 }
 
