@@ -1138,7 +1138,7 @@
   position: absolute;
   left: 8px;
   top: -64px;
-  width: 54px;
+  width: 72px;
   height: 46px;
   box-sizing: border-box;
   display: grid;
@@ -1167,7 +1167,7 @@
 }
 /* 오른쪽 끝에서는 풍선을 캐릭터 왼쪽 위에 놓고 꼬리도 뒤집는다 */
 .emoji-pop.is-flip {
-  left: -62px;
+  left: -80px;
   transform-origin: 90% 100%;
 }
 .emoji-pop.is-flip::after {
@@ -1181,26 +1181,13 @@
   object-fit: contain;
   pointer-events: none;
 }
-.emoji-pop.is-in {
-  animation: emoji-pop-in 0.22s ease-out;
-}
-@keyframes emoji-pop-in {
-  from {
-    opacity: 0;
-    scale: 0.4;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
-}
 /* 스킬 버튼 오른쪽 위의 작은 말풍선 버튼 */
 .emoji-btn {
   position: absolute;
-  right: 56px;
-  bottom: 372px;
-  width: 44px;
-  height: 44px;
+  right: 70px;
+  bottom: 416px;
+  width: 64px;
+  height: 64px;
   padding: 0;
   border-radius: 50%;
   border: 3px solid var(--ink);
@@ -1212,16 +1199,16 @@
   touch-action: manipulation;
 }
 .emoji-btn-ico {
-  width: 28px;
-  height: 28px;
+  width: 42px;
+  height: 42px;
 }
 .emoji-btn.is-open {
   background: #ffd35e;
 }
 .emoji-picker {
   position: absolute;
-  right: 112px;
-  bottom: 300px;
+  right: 150px;
+  bottom: 416px;
   width: 290px;
   padding: 10px;
   pointer-events: auto;

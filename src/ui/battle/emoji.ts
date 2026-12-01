@@ -17,7 +17,7 @@ import { txt } from '../widgets';
 /** 머리 위 기준점 높이(월드 유닛)에서 위로 띄우는 거리(px): 닉네임·체력 막대 위 */
 const LIFT = 52;
 /** 풍선 크기·기준점에서의 오프셋(battle.css .emoji-pop과 맞춘다) */
-const BUBBLE_W = 54;
+const BUBBLE_W = 72;
 const BUBBLE_DX = 8;
 const BUBBLE_UP = 64;
 
@@ -45,7 +45,12 @@ export class BattleEmoji {
     this.btn.type = 'button';
     this.btn.setAttribute('aria-label', '이모지');
     this.btn.append(bubbleIcon());
-    this.btn.addEventListener('click', () => this.toggle());
+    // 이동 조이스틱을 누른 채(두 번째 손가락)로도 눌리게 click이 아니라 포인터 이벤트로 받는다
+    this.btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.toggle();
+    });
     this.grid = el('div', 'emoji-grid');
     this.picker = el('div', 'emoji-picker panel', [txt('이모지', 'emoji-title'), this.grid]);
     this.picker.hidden = true;
@@ -99,7 +104,11 @@ export class BattleEmoji {
     b.type = 'button';
     if (char) b.textContent = char;
     if (img) void fillImage(b, img);
-    b.addEventListener('click', () => this.pick(id));
+    b.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.pick(id);
+    });
     return b;
   }
 
@@ -129,10 +138,6 @@ export class BattleEmoji {
     if (ch) root.textContent = ch;
     else void fillImage(root, id);
     s.until = performance.now() + EMOJI_SHOW_SEC * 1000;
-    // 튀어나오는 애니메이션을 다시 시작한다
-    root.classList.remove('is-in');
-    void root.offsetWidth;
-    root.classList.add('is-in');
     root.hidden = false;
   }
 

@@ -64,7 +64,7 @@ test('전투: 말풍선 버튼 → 선택창(다시 누르면 닫힘) → 이모
   await expect(btn).toBeVisible();
   // 스킬 버튼(오른쪽 아래 스틱) 오른쪽 위, 작게
   const box = (await btn.boundingBox())!;
-  expect(box.width).toBeLessThanOrEqual(48);
+  expect(box.width).toBeLessThanOrEqual(68);
   expect(box.x).toBeGreaterThan(1100);
 
   await btn.tap();
@@ -79,7 +79,7 @@ test('전투: 말풍선 버튼 → 선택창(다시 누르면 닫힘) → 이모
   const pop = page.locator('.emoji-pop');
   await expect(pop).toBeVisible();
   const size = (await pop.boundingBox())!;
-  expect(size.width).toBeLessThanOrEqual(48);
+  expect(size.width).toBeLessThanOrEqual(76);
   // 2.5초 뒤에는 사라진다
   await expect(pop).toHaveCount(0, { timeout: 8000 });
 
@@ -91,4 +91,34 @@ test('전투: 말풍선 버튼 → 선택창(다시 누르면 닫힘) → 이모
     window.requestAnimationFrame = () => 0;
   });
   await page.screenshot({ path: info.outputPath('emoji-battle.png') });
+});
+
+test('전투: 이동 조이스틱을 누른 채(이동 중)로도 이모지를 쓸 수 있다', async ({ page }) => {
+  await signup(page, 'emo3', '이모달리기');
+  await page.locator('.btn-play').tap();
+  await waitBattleReady(page, 'rivet');
+  // 첫 손가락: 왼쪽 아래에서 이동 조이스틱을 잡고 끌고 있다
+  await page.evaluate(() => {
+    const root = document.querySelector('.battle')!;
+    const mk = (type: string, id: number, x: number, y: number, extra: PointerEventInit = {}) =>
+      new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, bubbles: true, cancelable: true, ...extra });
+    root.dispatchEvent(mk('pointerdown', 1, 150, 650));
+    root.dispatchEvent(mk('pointermove', 1, 210, 650));
+  });
+  // 두 번째 손가락: 말풍선 버튼 → 선택창 → 이모지
+  const press = (sel: string, type: string, id: number) =>
+    page.evaluate(
+      ([s, t, i]) => {
+        const e = document.querySelector(s as string)!;
+        const r = e.getBoundingClientRect();
+        e.dispatchEvent(new PointerEvent(t as string, { pointerId: i as number, pointerType: 'touch', clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true, cancelable: true }));
+      },
+      [sel, type, id] as const,
+    );
+  await press('.emoji-btn', 'pointerdown', 2);
+  await press('.emoji-btn', 'pointerup', 2);
+  await expect(page.locator('.emoji-picker')).toBeVisible();
+  await press('.emoji-cell:nth-child(3)', 'pointerdown', 3);
+  await press('.emoji-cell:nth-child(3)', 'pointerup', 3);
+  await expect(page.locator('.emoji-pop')).toBeVisible();
 });
