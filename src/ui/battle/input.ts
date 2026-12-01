@@ -1,5 +1,5 @@
 import type { BattleLike } from '../../battle/types';
-import { getFighter } from '../../data/fighters';
+import { getFighter, hasSkillButton } from '../../data/fighters';
 import type { Vec2 } from '../../game/types';
 import type { UiMetrics } from './metrics';
 import { AimStickView, MoveStickView, STICK_R } from './sticks';
@@ -139,8 +139,16 @@ export class BattleInput {
     if (!s) return;
     const p = s.player;
     this.superStick.setCharge(p.superCharge);
-    const chainer = p.fighterId === 'chainer' && s.state.ball?.carrierId !== s.playerId;
-    this.skillStick.el.hidden = !chainer;
+    const skillBtn = hasSkillButton(getFighter(p.fighterId)) && s.state.ball?.carrierId !== s.playerId;
+    this.skillStick.el.hidden = !skillBtn;
+    const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
+    if (skillBtn && !chainer) {
+      // KARIA: 쿨타임(W·E 공유)만 보여 준다. 원소 아이콘·조준 표시는 렌더·UI 단계에서
+      const remaining = Math.max(0, (p.skillReadyTick ?? 0) - s.state.tick);
+      this.skillStick.setTag(remaining > 0 ? `${(remaining / 30).toFixed(1)}` : p.element ?? '');
+      this.skillStick.el.classList.toggle('is-cooldown', remaining > 0);
+      this.skillStick.setWReady(false);
+    }
     if (chainer) {
       const phase = p.chainSkillPhase;
       const remaining = Math.max(0, (p.chainSkillReadyTick ?? 0) - s.state.tick);
@@ -182,7 +190,7 @@ export class BattleInput {
     const ks = Math.hypot(x - s.x, y - s.y) / SUPER_HIT_R;
     const kk = Math.hypot(x - k.x, y - k.y) / SUPER_HIT_R;
     const candidates: [Which, number][] = [['attack', ka], ['super', ks]];
-    if (this.session?.player.fighterId === 'chainer' && this.session.state.ball?.carrierId !== this.session.playerId) candidates.push(['skill', kk]);
+    if (this.session && hasSkillButton(getFighter(this.session.player.fighterId)) && this.session.state.ball?.carrierId !== this.session.playerId) candidates.push(['skill', kk]);
     const hit = candidates.filter(([, d]) => d < 1).sort((a, b) => a[1] - b[1])[0];
     return hit?.[0] ?? null;
   }
@@ -206,7 +214,7 @@ export class BattleInput {
         this.feedback.denied();
         return;
       }
-      if (ctl === 'skill' && s.player.fighterId !== 'chainer') return;
+      if (ctl === 'skill' && !hasSkillButton(getFighter(s.player.fighterId))) return;
       this.aimTrack = {
         kind: 'aim',
         id: e.pointerId,

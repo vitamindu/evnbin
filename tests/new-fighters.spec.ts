@@ -7,7 +7,7 @@ test('T-37 REAPER·FISTER·CHAINER: 6열 목록과 상세 화면', async ({ page
   await expect(page.locator('.fcard[data-fighter="reaper"] .fcard-name')).toHaveText('REAPER');
   await expect(page.locator('.fcard[data-fighter="fister"] .fcard-name')).toHaveText('FISTER');
   await expect(page.locator('.fcard[data-fighter="chainer"] .fcard-name')).toHaveText('CHAINER');
-  // 11명과 곧 추가 카드를 포함해 모두 화면 안(1280×800)에 들어간다
+  // 12명 카드가 모두 화면 안(1280×800)에 들어간다
   for (const card of await page.locator('.fcard').all()) {
     const b = (await card.boundingBox())!;
     expect(b.x).toBeGreaterThanOrEqual(0);

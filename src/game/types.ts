@@ -5,7 +5,7 @@
  * 각도: 라디안, +x 방향이 0, +y(화면 아래) 방향이 +π/2.
  * 시간: 틱(1/30초). 이 폴더(src/game/)는 DOM·Three.js를 import하지 않는다(서버에서도 실행).
  */
-import type { FighterId } from '../data/fighters';
+import type { Element, FighterId } from '../data/fighters';
 
 export const TICK_RATE = 30;
 export const TICK_DT = 1 / TICK_RATE;
@@ -67,6 +67,23 @@ export interface Fighter extends UnitBase {
   copiedSuperExpiresTick?: number;
   /** 기절 종료 틱 */
   stunnedUntilTick?: number;
+  /** KARIA: 지금 흡수한 원소(없으면 없음). Q 한 발에 소모, 죽으면 초기화 */
+  element?: Element;
+  /** KARIA: 스킬(W·E 공유) 재사용 가능 틱 */
+  skillReadyTick?: number;
+  /** 속박 종료 틱: 이동 입력 무시·이동기 사용 불가(공격·스킬은 가능). 하드 CC */
+  rootedUntilTick?: number;
+  /** 은신 종료 틱: 적 시야에서 사라진다(수풀과 같은 규칙). 공격하면 풀린다 */
+  stealthUntilTick?: number;
+  /** 시간제 둔화: 이 틱까지 slowAmount(0~1)만큼 느려진다 */
+  slowedUntilTick?: number;
+  slowAmount?: number;
+  /** KARIA 처형 입력 버퍼: 돌진 중에 눌린 평타. 돌진이 끝나는 틱에 처형으로 나간다 */
+  bufferedAttack?: { aim: Aim; tick: number };
+  /** KARIA: 돌진이 끝난 뒤 처형을 받는 마감 틱(포함) */
+  execUntilTick?: number;
+  /** KARIA: 방금 돌진한 경로(처형 판정용) */
+  dashPath?: { from: Vec2; to: Vec2 };
   /** 수풀 안에 있는가 */
   inBush: boolean;
   /** 이 틱까지는 수풀 안이어도 적에게 보인다(공격하면 잠깐 노출) */
@@ -88,6 +105,8 @@ export type FighterAction =
   | { kind: 'burst'; remaining: number; nextTick: number; dir: number; isSuper: boolean; superSourceId?: FighterId }
   | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId }
   | { kind: 'chainDash'; dir: number; remaining: number; speed: number }
+  /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
+  | { kind: 'queenDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; mode: 'W' | 'E'; from: Vec2; passWall?: boolean }
   | { kind: 'knockback'; vx: number; vy: number; untilTick: number }
   | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number; superSourceId?: FighterId };
 
@@ -136,6 +155,12 @@ export interface Projectile {
   range?: number;
   /** 관통 여부. true면 hitIds에 있는 대상은 다시 맞히지 않는다 */
   pierce: boolean;
+  /** KARIA Q: 발사 때 소모한 원소(맞은 적마다 효과를 건다) */
+  element?: Element;
+  /** KARIA Q: 은신 중에 쏜 탄이면 수풀 원소여도 새 은신을 걸지 않는다 */
+  noStealth?: boolean;
+  /** KARIA Q 수풀: 이미 은신을 걸었는가(한 번만) */
+  stealthGiven?: boolean;
   /** 남은 튕김 횟수. 있고 0보다 크면 벽(부서지지 않은 벽·단단한 벽·맵 끝)에서 반사되어 남은 사거리만큼 더 간다 */
   bounces?: number;
   hitIds: EntityId[];
@@ -178,7 +203,7 @@ export interface FighterInput {
   attack?: { aim: Aim };
   /** 이번 틱에 궁극기 발동 */
   super?: { aim: Aim };
-  /** 이번 틱에 Chainer E/W 스킬 발동 */
+  /** 이번 틱에 스킬(Chainer E/W, KARIA W/E) 발동 */
   skill?: { aim: Aim };
 }
 
@@ -197,6 +222,11 @@ export type SimEvent =
   | { type: 'superCopied'; unitId: EntityId; sourceId: EntityId; fighterId: FighterId; expiresTick: number }
   | { type: 'superCopyExpired'; unitId: EntityId }
   | { type: 'stun'; unitId: EntityId; untilTick: number }
+  | { type: 'root'; unitId: EntityId; untilTick: number }
+  | { type: 'stealth'; unitId: EntityId; on: boolean }
+  | { type: 'elementAbsorbed'; unitId: EntityId; element: Element }
+  | { type: 'queenDash'; unitId: EntityId; from: Vec2; to: Vec2; mode: 'W' | 'E' }
+  | { type: 'execution'; unitId: EntityId; from: Vec2; to: Vec2; element?: Element }
   | { type: 'noAmmo'; unitId: EntityId }
   | { type: 'score'; team: Team; score: [number, number]; killerId: EntityId; victimId: EntityId }
   | { type: 'matchEnd'; winner: Team | -1; score: [number, number] }

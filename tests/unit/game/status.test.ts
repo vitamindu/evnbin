@@ -11,7 +11,7 @@ describe('군중 제어(CC) 표시 판정', () => {
   it('걸린 게 없으면 null, CC 이름은 한국어', () => {
     const [me] = fighters(sim());
     expect(ccOf(view(0), me!)).toBeNull();
-    expect(CC_NAME).toEqual({ stun: '기절', knockback: '넉백' });
+    expect(CC_NAME).toEqual({ stun: '기절', knockback: '넉백', root: '속박' });
   });
 
   it('기절: stunnedUntilTick이 지나기 전까지만', () => {
@@ -31,6 +31,17 @@ describe('군중 제어(CC) 표시 판정', () => {
     const [me] = fighters(sim());
     const { x, y } = me!.pos;
     expect(ccOf({ tick: 0, zones: [zone(1, x, y)] } as never, me!)).toBeNull();
+  });
+
+  it('속박: rootedUntilTick이 지나기 전까지만, 우선순위는 기절 > 넉백 > 속박', () => {
+    const [me] = fighters(sim());
+    me!.rootedUntilTick = 40;
+    expect(ccOf(view(10), me!)).toBe('root');
+    expect(ccOf(view(40), me!)).toBeNull();
+    (me as Fighter).action = { kind: 'knockback', vx: 1, vy: 0, untilTick: 20 };
+    expect(ccOf(view(10), me!)).toBe('knockback');
+    me!.stunnedUntilTick = 30;
+    expect(ccOf(view(10), me!)).toBe('stun');
   });
 
   it('겹치면 기절 > 넉백, 죽은 파이터는 null', () => {

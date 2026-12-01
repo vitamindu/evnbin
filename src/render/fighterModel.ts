@@ -707,6 +707,43 @@ function buildChainer(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
+// ───────────────────────── KARIA: 절대왕권의 여왕(오리지널 임시 모델) ─────────────────────────
+function buildKaria(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.42, torsoH: 0.58, torsoD: 0.32, headR: 0.31, headLift: 0.9,
+    legR: 0.085, legLen: 0.34, legX: 0.11, armR: 0.072, armLen: 0.32, shoeH: 0.1,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.dark, shoes: c.secondary, skin: c.skin, hands: c.secondary });
+  const r = p.headR;
+  addEyes(rig.head, g, r, { size: 0.18, spread: 0.3, y: 0.02 });
+  // 금색 왕관: 원뿔 5개
+  const crown = new THREE.Group();
+  const spike = g.add(new THREE.ConeGeometry(r * 0.16, r * 0.5, 8));
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const s = part(spike, toon(c.secondary), { outline: false });
+    s.position.set(Math.cos(a) * r * 0.62, 0, Math.sin(a) * r * 0.62);
+    crown.add(s);
+  }
+  const ring = part(g.add(new THREE.TorusGeometry(r * 0.62, r * 0.07, 6, 20)), toon(c.secondary), { outline: false });
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = -r * 0.22;
+  crown.add(ring);
+  crown.position.set(0, r * 1.0, 0);
+  rig.head.add(crown);
+  // 열린 원뿔 망토
+  const cape = part(g.add(new THREE.ConeGeometry(p.torsoW * 0.95, p.torsoH * 1.35, 16, 1, true)), toon(c.dark));
+  cape.position.set(0, rig.torso.position.y - 0.05, -0.07);
+  rig.body.add(cape);
+  // 허리 옆의 훌라후프 무기(금색 토러스)
+  const hoop = part(g.add(new THREE.TorusGeometry(0.2, 0.03, 8, 24)), toon(c.secondary));
+  hoop.position.set(p.torsoW / 2 + 0.12, rig.torso.position.y - 0.12, 0.02);
+  hoop.rotation.y = Math.PI / 2;
+  rig.body.add(hoop);
+  return rig;
+}
+
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -719,6 +756,7 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   reaper: buildReaper,
   fister: buildFister,
   chainer: buildChainer,
+  karia: buildKaria,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */

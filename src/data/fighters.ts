@@ -4,17 +4,25 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
  */
 export type FighterGroup = 'tank' | 'dealer' | 'fighter' | 'support' | 'assassin';
 
-/** 이동기가 있는가: 돌진(dash)·점프(leap) 기본 공격/궁극기, 또는 Chainer 콤보(E1 돌진·E2 날아가기) */
+/** 이동기가 있는가: 돌진(dash)·점프(leap) 기본 공격/궁극기, Chainer 콤보(E1 돌진·E2 날아가기), KARIA 스킬(돌진) */
 export function hasMobilitySkill(def: FighterDef): boolean {
-  return def.attack.kind === 'dash' || def.super.kind === 'dash' || def.super.kind === 'leap' || !!def.chainKit;
+  return def.attack.kind === 'dash' || def.super.kind === 'dash' || def.super.kind === 'leap' || !!def.chainKit || !!def.elementKit;
 }
+
+/** 기본 공격·궁극기 말고 스킬(E/W) 버튼이 따로 있는가(Chainer, KARIA) */
+export function hasSkillButton(def: FighterDef): boolean {
+  return !!def.chainKit || !!def.elementKit;
+}
+
+/** KARIA가 흡수하는 원소. 코드는 grass(수풀)로 Tile.Bush와 맞춘다 */
+export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
@@ -35,7 +43,8 @@ export type SuperKind =
   | 'dash' // 조준 방향으로 긴 돌진
   | 'leap' // 조준 지점으로 높이 뛰어 벽을 넘어 이동, 뛴 자리에 폭탄을 떨어뜨림
   | 'zone' // 조준 지점(포물선)에 일정 시간 남는 지대: 안의 적을 느리게 하고 계속 피해
-  | 'steal'; // 직선 사슬로 첫 파이터의 궁극기를 복사
+  | 'steal' // 직선 사슬로 첫 파이터의 궁극기를 복사
+  | 'shockwave'; // 충격파를 밀어 벽 윤곽을 따라 폭발(KARIA)
 
 export interface AttackDef {
   name: string;
@@ -79,6 +88,8 @@ export interface AttackDef {
   lifesteal?: number;
   /** chain: 조준한 바닥 지점을 사슬로 내리친다. delay초 뒤 반지름 radius 안의 모든 적이 동시에 damage를 받는다 */
   chainSlam?: { radius: number; delay: number; chainDamage: number };
+  /** 투사체 반지름(타일). 없으면 기본. 넓은 링 탄(KARIA)용 */
+  projectileRadius?: number;
 }
 
 export interface SuperDef {
@@ -122,6 +133,8 @@ export interface SuperDef {
   leapTime?: number;
   /** leap: 폭탄이 떨어져 터지기까지의 시간(초). lob: 땅에 떨어진 뒤 터지기까지(초, 없으면 바로) */
   fuse?: number;
+  /** shockwave(KARIA): 폭 / 속도(타일/초) / 기절(초) / 폭발 띠 두께(타일) / 최대 체력 비례 피해 비율(레벨 배율 없음). damage·range와 함께 쓴다 */
+  shockwave?: { width: number; speed: number; stunSec: number; bandThickness: number; maxHpDamage: number };
 }
 
 export interface FighterPalette {
@@ -189,6 +202,29 @@ export interface FighterDef {
     wHealFraction: number;
     stealRange: number;
     copiedSuperDuration: number;
+  };
+  /** KARIA 고유 동작(원소 흡수·돌진 스킬·처형). 수치는 1레벨 기본값 */
+  elementKit?: {
+    skillName: string;
+    skillDescription: string;
+    /** W·E가 공유하는 쿨타임(초). 돌진이 시작되는 순간부터 센다 */
+    skillCooldown: number;
+    /** 돌진 최대 거리(타일)와 속도(타일/초), 돌진 경로 피해(1레벨 기본값) */
+    dashRange: number;
+    dashSpeed: number;
+    dashDamage: number;
+    /** E 대상 판정: 조준 방향 ± 이 각도(도), 대상 탐색 거리(타일, 표면 기준) */
+    aimConeDeg: number;
+    targetSearchRange: number;
+    /** W 흡수 조준 거리(타일) */
+    absorbRange: number;
+    /** 돌진 종료 뒤 처형(Q) 입력을 받는 시간(초) */
+    execWindow: number;
+    /** 원소가 있을 때의 Q 피해(1레벨 기본값) */
+    elementQDamage: number;
+    water: { rootSec: number; slowSec: number; slow: number };
+    grass: { stealthSec: number };
+    earth: { hpBelow: number; bonus: number };
   };
   /** 시간이 지나면 궁극기가 저절로 차는 양(초당, 0~1). FISTER */
   superChargePerSec?: number;
@@ -669,6 +705,64 @@ export const FIGHTERS: readonly FighterDef[] = [
       wHealFraction: 1,
       stealRange: 7,
       copiedSuperDuration: 15,
+    },
+  },
+  {
+    id: 'karia',
+    model: { type: 'primitive' },
+    name: 'KARIA',
+    role: 'assassin',
+    roleLabel: '암살자형',
+    group: 'assassin',
+    tagline: '전장의 모든 것은 여왕의 무기다.',
+    palette: { primary: '#7a3fd1', secondary: '#f2c14e', accent: '#7fd8ff', skin: '#f3d3b8', dark: '#241446' },
+    hp: 3700, // 11레벨 7400
+    moveSpeed: 2.6,
+    attack: {
+      name: 'Royal Strike',
+      description: '원형 왕실 무기를 휘둘러 참격을 날려요. 원소를 흡수했다면 효과가 붙어요.',
+      kind: 'burst',
+      damage: 500, // 11레벨 1000(원소가 있으면 elementKit.elementQDamage)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 3,
+      projectileSpeed: 12,
+      projectileRadius: 0.68,
+      pierce: true,
+      ammo: 3,
+      reload: 1.6,
+      superChargePerHit: 0.15,
+    },
+    super: {
+      name: 'End of the Realm',
+      description: '충격파로 적을 벽까지 밀고, 벽 테두리를 따라 터뜨려요.',
+      kind: 'shockwave',
+      damage: 1000, // 11레벨 2000 + 대상 최대 체력의 25%(레벨 배율 없음)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5,
+      breaksWalls: false,
+      knockback: 0,
+      shockwave: { width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.0, maxHpDamage: 0.25 },
+    },
+    elementKit: {
+      skillName: 'Royal Authority',
+      skillDescription: '적을 보고 쓰면 돌진, 지형을 보고 쓰면 원소를 흡수하며 돌진해요. 돌진 직후 평타를 누르면 경로 전체를 베어요(King\'s Verdict).',
+      skillCooldown: 7,
+      dashRange: 3,
+      dashSpeed: 15,
+      dashDamage: 375, // 11레벨 750
+      aimConeDeg: 10,
+      targetSearchRange: 3.45,
+      absorbRange: 7,
+      execWindow: 0.15,
+      elementQDamage: 750, // 11레벨 1500
+      water: { rootSec: 1, slowSec: 1, slow: 0.2 },
+      grass: { stealthSec: 2 },
+      earth: { hpBelow: 0.5, bonus: 0.6 },
     },
   },
 ];

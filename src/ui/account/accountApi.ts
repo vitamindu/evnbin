@@ -189,6 +189,7 @@ function fakeModule(): AccountModule {
         reaper: { trophies: 0, power: 1 },
         fister: { trophies: 0, power: 1 },
         chainer: { trophies: 0, power: 1 },
+        karia: { trophies: 0, power: 1 },
       },
     };
   };

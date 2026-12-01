@@ -1,6 +1,6 @@
 import { MAX_POWER, powerMult } from '../data/power';
-import { getFighter, type FighterDef, type FighterId, type SuperKind } from '../data/fighters';
-import { resolveAim, resolveLeapAim } from './aim';
+import { getFighter, hasSkillButton, type Element, type FighterDef, type FighterId, type SuperKind } from '../data/fighters';
+import { MIN_AIM_LEN, resolveAim, resolveLeapAim } from './aim';
 import { angleDiff, lerpVec, segmentCircle, segmentCircleT } from './geom';
 import { Rng } from './rng';
 import {
@@ -105,6 +105,7 @@ import {
   hasLineOfSight,
   isInBush,
   moveCircle,
+  resolveCircle,
   sweepCircle,
   Tile,
   type MapDef,
@@ -176,6 +177,8 @@ export interface ShotSpec {
   moveOnly?: boolean;
   /** Chainer Q: 바닥을 내리치는 사슬(반지름, 터지기까지 틱) */
   chainSlam?: { radius: number; delayTicks: number; chainDamage: number };
+  /** shockwave(KARIA R) */
+  shockwave?: { width: number; speed: number; stunSec: number; bandThickness: number; maxHpDamage: number };
   /** 복사 궁극기 효과 출처 */
   superSourceId?: FighterId;
 }
@@ -206,6 +209,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       fuse: s.fuse ?? DEFAULT_FUSE,
       lobFuse: s.kind === 'lob' ? (s.fuse ?? 0) : 0,
       ...(s.projectileRadius ? { projectileRadius: s.projectileRadius } : {}),
+      ...(s.shockwave ? { shockwave: s.shockwave } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
       ...(superSourceId ? { superSourceId } : {}),
     };
@@ -231,6 +235,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     split: a.split,
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
+    ...(a.projectileRadius ? { projectileRadius: a.projectileRadius } : {}),
     leapTime: DEFAULT_LEAP_TIME,
     fuse: DEFAULT_FUSE,
     lobFuse: a.kind === 'lob' ? (a.fuse ?? 0) : 0,
@@ -605,7 +610,7 @@ export class Sim implements SimView {
 
   /** 공을 못 줍는 상태인가: 하드 CC 중이거나 돌진 중(기본 돌진·Chainer 돌진/날아가기) */
   private ballBlocked(f: Fighter): boolean {
-    return this.hardCc(f) || f.action?.kind === 'dash' || f.action?.kind === 'chainDash';
+    return this.hardCc(f) || f.action?.kind === 'dash' || f.action?.kind === 'chainDash' || f.action?.kind === 'queenDash';
   }
 
   /** 하드 CC로 공을 놓침: 몸 앞에서 바라보던 방향으로 굴러 나간다 */
@@ -758,6 +763,10 @@ export class Sim implements SimView {
       if (f.ammo > f.maxAmmo - EPS) f.ammo = f.maxAmmo;
     }
     f.moving = false;
+    // 은신 시간이 다 되면 풀린다
+    if (f.stealthUntilTick !== undefined && this.tick >= f.stealthUntilTick) this.endStealth(f);
+    // 처형 입력 버퍼는 돌진 중에만 유효하다(기절·넉백·속박으로 돌진이 끊기면 사라진다)
+    if (f.bufferedAttack && f.action?.kind !== 'queenDash') f.bufferedAttack = undefined;
     // Chainer: E2·W 대기 시간이 지나면 콤보가 끝나고 E1 대기시간으로 돌아간다
     if (f.chainSkillUntilTick !== undefined && this.tick >= f.chainSkillUntilTick) this.endChainCombo(f);
     // 시간이 지나면 저절로 차는 궁극기(FISTER)
@@ -776,6 +785,7 @@ export class Sim implements SimView {
       this.events.push({ type: 'superCopyExpired', unitId: f.id });
     }
     if (f.stunnedUntilTick && this.tick < f.stunnedUntilTick) {
+      if (f.action?.kind === 'queenDash') this.interruptQueenDash(f, f.action);
       f.moving = false;
       f.inBush = isInBush(this.grid, f.pos);
       return;
@@ -801,9 +811,17 @@ export class Sim implements SimView {
       f.inBush = isInBush(this.grid, f.pos);
       return;
     }
+    if (f.action?.kind === 'queenDash') {
+      // 돌진 중에 누른 평타는 버퍼에 보관했다가 돌진이 끝나는 순간 처형으로 나간다
+      if (input?.attack && !f.bufferedAttack) f.bufferedAttack = { aim: input.attack.aim, tick: this.tick };
+      this.stepQueenDash(f, f.action);
+      f.inBush = isInBush(this.grid, f.pos);
+      return;
+    }
 
     const move = input ? clampLen(input.move, 1) : { x: 0, y: 0 };
-    if (len(move) > 0.05) {
+    // 속박: 이동 입력을 무시한다(제자리 공격·스킬은 가능)
+    if (len(move) > 0.05 && !this.isRooted(f)) {
       const speed = def.moveSpeed * TICK_DT * (1 - this.slowAt(f));
       const next = moveCircle(this.grid, f.pos, f.radius, move.x * speed, move.y * speed);
       f.moving = dist(next, f.pos) > 1e-4;
@@ -830,8 +848,8 @@ export class Sim implements SimView {
     if (!f.action && input) {
       if (input.super && f.superCharge >= 1 - EPS) {
         this.startAttack(f, def, true, input.super.aim);
-      } else if (input.skill && f.fighterId === 'chainer') {
-        this.useChainSkill(f, input.skill.aim);
+      } else if (input.skill && hasSkillButton(def)) {
+        this.useSkill(f, def, input.skill.aim);
       } else if (input.attack) {
         if (f.ammo >= 1 - EPS) this.startAttack(f, def, false, input.attack.aim);
         else this.events.push({ type: 'noAmmo', unitId: f.id });
@@ -842,8 +860,12 @@ export class Sim implements SimView {
   }
 
   private startAttack(f: Fighter, def: FighterDef, isSuper: boolean, aim: Aim) {
-    const superSourceId = isSuper && f.fighterId === 'chainer' ? f.copiedSuperId : undefined;
+    const superSourceId = isSuper && def.chainKit ? f.copiedSuperId : undefined;
     const spec = shotSpec(def, isSuper, superSourceId);
+    // KARIA R(충격파)은 아직 구현 전: 아무 일도 하지 않고 게이지도 쓰지 않는다
+    if (spec.kind === 'shockwave') return;
+    // 속박 중에는 이동기(돌진·점프)를 쓸 수 없다. 탄·게이지도 쓰지 않는다
+    if (this.isRooted(f) && (spec.kind === 'dash' || spec.kind === 'leap')) return;
     const { dir, ratio } = spec.kind === 'leap' ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined) : resolveAim(this, f, aim, spec.range);
     if (isSuper) {
       f.superCharge = 0;
@@ -854,8 +876,15 @@ export class Sim implements SimView {
     }
     else f.ammo = Math.max(0, f.ammo - 1);
     f.facing = dir;
+    const wasStealth = (f.stealthUntilTick ?? 0) > this.tick;
     this.markCombat(f);
     this.events.push({ type: 'attack', unitId: f.id, isSuper, dir });
+    // KARIA 평타: 돌진 직후면 처형, 아니면 원소 링 한 발
+    if (!isSuper && def.elementKit) {
+      if (this.execActive(f)) this.fireExecution(f, def, spec, wasStealth);
+      else this.fireQueenStrike(f, def, spec, dir, wasStealth);
+      return;
+    }
     // Chainer 패시브 평타: 중첩이 있으면 이번 평타는 주변 원형 타격만 나간다(Q 내리치기는 나가지 않는다)
     if (!isSuper && def.chainKit && f.passiveStacks && f.passiveStacks > 0) {
       f.passiveStacks--;
@@ -899,6 +928,229 @@ export class Sim implements SimView {
     }
   }
 
+  /** 스킬 버튼: 키트에 맞는 스킬로 보낸다 */
+  private useSkill(f: Fighter, def: FighterDef, aim: Aim) {
+    if (def.chainKit) this.useChainSkill(f, aim);
+    else if (def.elementKit) this.useQueenSkill(f, def, aim);
+  }
+
+  private isRooted(f: Fighter): boolean {
+    return (f.rootedUntilTick ?? 0) > this.tick;
+  }
+
+  private endStealth(f: Fighter) {
+    f.stealthUntilTick = undefined;
+    this.events.push({ type: 'stealth', unitId: f.id, on: false });
+  }
+
+  // ───────────── KARIA ─────────────
+
+  /**
+   * 스킬(W·E 한 버튼). 쿨타임(7초, W·E 공유)·속박 중이면 아무 일 없음.
+   * 조준 방향 ±aimConeDeg 안에 보이는 적이 탐색 거리 안에 있으면 E(그 적에게 돌진), 없으면 W(조준 지점 타일의 원소를 흡수하며 돌진).
+   * W는 바닥 타일이면 취소(쿨타임·돌진 없음).
+   */
+  private useQueenSkill(f: Fighter, def: FighterDef, aim: Aim) {
+    const kit = def.elementKit;
+    if (!kit || f.action) return;
+    if (this.isRooted(f)) return;
+    if (this.tick < (f.skillReadyTick ?? 0)) return;
+    let dir: number;
+    let mag = 1;
+    if (aim && len(aim) > MIN_AIM_LEN) {
+      dir = angleOf(aim);
+      mag = Math.min(1, len(aim));
+    } else {
+      dir = resolveAim(this, f, null, kit.targetSearchRange).dir;
+    }
+    const target = this.findQueenTarget(f, dir);
+    if (target) {
+      const dx = target.pos.x - f.pos.x;
+      const dy = target.pos.y - f.pos.y;
+      const u = Math.hypot(dx, dy) > 1e-6 ? Math.atan2(dy, dx) : dir;
+      const full = Math.hypot(dx, dy) + f.radius + target.radius + 0.05;
+      const length = Math.min(kit.dashRange, full);
+      this.startQueenDash(f, def, u, length, 'E', canCrossThinWall(this.grid, f.pos, u, length, target.pos));
+      return;
+    }
+    const reach = kit.absorbRange * mag;
+    const p = { x: f.pos.x + Math.cos(dir) * reach, y: f.pos.y + Math.sin(dir) * reach };
+    const element = absorbElement(this.grid.get(Math.floor(p.x), Math.floor(p.y)));
+    if (!element) return; // 바닥 타일: 취소
+    f.element = element;
+    this.events.push({ type: 'elementAbsorbed', unitId: f.id, element });
+    this.startQueenDash(f, def, dir, Math.min(kit.dashRange, dist(f.pos, p)), 'W', false);
+  }
+
+  /**
+   * E 대상: 조준 방향과의 각도차(중심 기준)가 aimConeDeg 이하이고 (중심 거리 − 반지름) ≤ targetSearchRange인
+   * 보이는 적 중 각도차가 가장 작은(같으면 가까운) 유닛. 연습장 더미도 대상이다.
+   */
+  findQueenTarget(f: Fighter, dir: number): Unit | null {
+    const kit = getFighter(f.fighterId).elementKit;
+    if (!kit) return null;
+    const cone = (kit.aimConeDeg * Math.PI) / 180 + 1e-9;
+    let best: Unit | null = null;
+    let bestAng = Infinity;
+    let bestDist = Infinity;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team || !isVisibleTo(this, u, f.team)) continue;
+      const d = dist(f.pos, u.pos);
+      if (d - u.radius > kit.targetSearchRange) continue;
+      const ang = d > 1e-6 ? Math.abs(angleDiff(angleOf({ x: u.pos.x - f.pos.x, y: u.pos.y - f.pos.y }), dir)) : 0;
+      if (ang > cone) continue;
+      if (ang < bestAng - 1e-9 || (Math.abs(ang - bestAng) <= 1e-9 && d < bestDist)) {
+        best = u;
+        bestAng = ang;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  /** 돌진 시작: 쿨타임(W·E 공유)이 이 순간부터 돈다. 돌진은 다음 틱부터 움직인다 */
+  private startQueenDash(f: Fighter, def: FighterDef, dir: number, length: number, mode: 'W' | 'E', passWall: boolean) {
+    const kit = def.elementKit!;
+    const from = { ...f.pos };
+    f.skillReadyTick = this.tick + secToTicks(kit.skillCooldown);
+    f.facing = dir;
+    f.dashPath = undefined;
+    f.execUntilTick = undefined;
+    f.bufferedAttack = undefined;
+    f.action = { kind: 'queenDash', dir, remaining: length, speed: kit.dashSpeed, hitIds: [], mode, from, ...(passWall ? { passWall: true } : {}) };
+    this.events.push({ type: 'queenDash', unitId: f.id, from, to: { x: from.x + Math.cos(dir) * length, y: from.y + Math.sin(dir) * length }, mode });
+  }
+
+  /** 돌진 한 틱: 이동(벽에 막히면 직전에서 멈춤, 1칸 벽 통과 돌진은 벽을 무시), 경로의 적에게 한 번씩 피해, 둔화는 무시, 속박이면 중단 */
+  private stepQueenDash(f: Fighter, act: Extract<FighterAction, { kind: 'queenDash' }>) {
+    const def = getFighter(f.fighterId);
+    const kit = def.elementKit!;
+    if (this.isRooted(f)) {
+      this.interruptQueenDash(f, act);
+      return;
+    }
+    f.facing = act.dir;
+    const stepLen = Math.min(act.speed * TICK_DT, act.remaining);
+    const dx = Math.cos(act.dir);
+    const dy = Math.sin(act.dir);
+    const from = { ...f.pos };
+    const target = { x: from.x + dx * stepLen, y: from.y + dy * stepLen };
+    let to = target;
+    let blocked = false;
+    if (!act.passWall && circleBlocked(this.grid, target.x, target.y, f.radius)) {
+      blocked = true;
+      to = from;
+      const n = Math.max(1, Math.ceil(stepLen / 0.02));
+      for (let i = 1; i <= n; i++) {
+        const p = { x: from.x + (dx * stepLen * i) / n, y: from.y + (dy * stepLen * i) / n };
+        if (circleBlocked(this.grid, p.x, p.y, f.radius)) break;
+        to = p;
+      }
+    }
+    f.pos = to;
+    f.moving = dist(from, to) > 1e-4;
+    act.remaining -= stepLen;
+
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team || act.hitIds.includes(u.id)) continue;
+      if (!segmentCircle(from, to, u.pos, f.radius + u.radius)) continue;
+      act.hitIds.push(u.id);
+      this.markCombat(f); // 피해를 주면 은신이 풀린다
+      this.damage(u, kit.dashDamage, f.id, false);
+    }
+
+    if (blocked || act.remaining <= 1e-6) {
+      if (act.passWall && circleBlocked(this.grid, f.pos.x, f.pos.y, f.radius)) {
+        // 벽 안에서 끝나게 됐다: 지나온 길로 물러나 처음 비는 곳에 선다
+        let p = { ...f.pos };
+        for (let i = 0; i < 400 && circleBlocked(this.grid, p.x, p.y, f.radius); i++) p = { x: p.x - dx * 0.02, y: p.y - dy * 0.02 };
+        f.pos = p;
+      }
+      this.finishQueenDash(f, def, act);
+    }
+  }
+
+  /** 정상 종료: 경로를 기억하고 처형 창을 연다. 돌진 중에 눌린 평타가 있으면 바로 처형 */
+  private finishQueenDash(f: Fighter, def: FighterDef, act: Extract<FighterAction, { kind: 'queenDash' }>) {
+    const kit = def.elementKit!;
+    if (f.action === act) f.action = null;
+    f.dashPath = { from: { ...act.from }, to: { ...f.pos } };
+    f.execUntilTick = this.tick + secToTicks(kit.execWindow);
+    const buffered = f.bufferedAttack;
+    f.bufferedAttack = undefined;
+    if (!buffered || !f.alive) return;
+    if (f.ammo >= 1 - EPS) this.startAttack(f, def, false, buffered.aim);
+    else this.events.push({ type: 'noAmmo', unitId: f.id });
+  }
+
+  /** 기절·넉백·속박으로 돌진이 끊겼다: 그 자리에서 멈추고 버퍼·처형 창은 없어진다 */
+  private interruptQueenDash(f: Fighter, act: Extract<FighterAction, { kind: 'queenDash' }>) {
+    if (f.action === act) f.action = null;
+    f.bufferedAttack = undefined;
+    f.dashPath = undefined;
+    f.execUntilTick = undefined;
+    if (act.passWall) f.pos = resolveCircle(this.grid, f.pos, f.radius);
+  }
+
+  private execActive(f: Fighter): boolean {
+    return !!f.dashPath && f.execUntilTick !== undefined && this.tick <= f.execUntilTick;
+  }
+
+  /** 일반 Q: 원소 링 한 발(관통). 원소가 있으면 피해 750으로 나가고 원소는 맞든 못 맞든 소모된다 */
+  private fireQueenStrike(f: Fighter, def: FighterDef, spec: ShotSpec, dir: number, wasStealth: boolean) {
+    const kit = def.elementKit!;
+    const element = f.element;
+    f.element = undefined;
+    this.spawnShot(f, { ...spec, damage: element ? kit.elementQDamage : spec.damage }, dir, 0);
+    if (!element) return;
+    const shot = this.projectiles[this.projectiles.length - 1]!;
+    shot.element = element;
+    if (wasStealth) shot.noStealth = true; // 은신을 풀며 쏜 수풀 Q는 다시 은신을 걸지 않는다
+  }
+
+  /** 처형: 방금 돌진한 경로 전체의 띠(폭 = Q 폭)에 있는 모든 적이 Q 피해를 한 번씩. 원소 효과 적용·소모 */
+  private fireExecution(f: Fighter, def: FighterDef, spec: ShotSpec, wasStealth: boolean) {
+    const kit = def.elementKit!;
+    const path = f.dashPath!;
+    const element = f.element;
+    f.element = undefined;
+    f.dashPath = undefined;
+    f.execUntilTick = undefined;
+    if (dist(path.from, path.to) > 1e-6) f.facing = angleOf({ x: path.to.x - path.from.x, y: path.to.y - path.from.y });
+    const half = spec.projectileRadius ?? 0.68;
+    const flags: { noStealth?: boolean; stealthGiven?: boolean } = wasStealth ? { noStealth: true } : {};
+    const base = element ? kit.elementQDamage : spec.damage;
+    this.events.push({ type: 'execution', unitId: f.id, from: { ...path.from }, to: { ...path.to }, ...(element ? { element } : {}) });
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team) continue;
+      if (!segmentCircle(path.from, path.to, u.pos, half + u.radius)) continue;
+      this.damage(u, element === 'earth' ? earthDamage(base, u, kit.earth) : base, f.id, false);
+      if (element) this.applyQueenElement(f, element, u, flags);
+    }
+  }
+
+  /** Q(또는 처형)에 맞은 적에게 원소 효과: 물 = 속박 후 둔화, 수풀 = KARIA 은신(한 번만), 대지 = 피해 보너스(damage 쪽) */
+  private applyQueenElement(owner: Unit | undefined, element: Element, u: Unit, flags: { noStealth?: boolean; stealthGiven?: boolean }) {
+    if (owner?.type !== 'fighter') return;
+    const kit = getFighter(owner.fighterId).elementKit;
+    if (!kit) return;
+    if (element === 'water' && u.type === 'fighter' && u.alive) {
+      const rootTicks = secToTicks(kit.water.rootSec);
+      const rootUntil = this.tick + rootTicks;
+      u.rootedUntilTick = Math.max(u.rootedUntilTick ?? 0, rootUntil);
+      // 속박이 풀린 뒤 이어서 둔화(이미 더 센 둔화가 남아 있으면 그 값을 유지)
+      const prevSlow = (u.slowedUntilTick ?? 0) > this.tick ? (u.slowAmount ?? 0) : 0;
+      u.slowedUntilTick = Math.max(u.slowedUntilTick ?? 0, rootUntil + secToTicks(kit.water.slowSec));
+      u.slowAmount = Math.max(prevSlow, kit.water.slow);
+      this.events.push({ type: 'root', unitId: u.id, untilTick: u.rootedUntilTick });
+    } else if (element === 'grass' && owner.alive && !flags.noStealth && !flags.stealthGiven) {
+      flags.stealthGiven = true;
+      owner.stealthUntilTick = this.tick + secToTicks(kit.grass.stealthSec);
+      owner.revealedUntil = this.tick; // 공격 직후의 노출은 걷고 완전히 사라진다
+      this.events.push({ type: 'stealth', unitId: owner.id, on: true });
+    }
+  }
+
   private addChainStack(f: Fighter) {
     const kit = getFighter(f.fighterId).chainKit;
     if (!kit) return;
@@ -910,6 +1162,7 @@ export class Sim implements SimView {
     const kit = def.chainKit;
     if (!kit || f.action) return;
     if (f.chainSkillPhase === 'chainFlight') return;
+    const rooted = this.isRooted(f);
     if (f.chainSkillPhase === 'w') {
       let target: Unit | undefined;
       let best = Infinity;
@@ -931,7 +1184,7 @@ export class Sim implements SimView {
       // W에도 대상 쪽으로 짧은 돌진이 있다(이미 붙어 있으면 그대로)
       const gap = dist(f.pos, target.pos) - f.radius - target.radius - 0.05;
       const dash = Math.min(kit.wDash, gap);
-      if (dash > 0.05) {
+      if (dash > 0.05 && !rooted) {
         f.action = { kind: 'chainDash', dir: angleOf({ x: target.pos.x - f.pos.x, y: target.pos.y - f.pos.y }), remaining: dash, speed: kit.pullSpeed };
         f.moving = false;
       }
@@ -939,6 +1192,8 @@ export class Sim implements SimView {
       this.events.push({ type: 'melee', unitId: f.id, isSuper: false, dir: angleOf({ x: target.pos.x - f.pos.x, y: target.pos.y - f.pos.y }), range: kit.wRange, spreadDeg: 24, at: { ...target.pos } });
       return;
     }
+    // 속박 중에는 E1·E2(돌진·날아가기)를 쓸 수 없다
+    if (rooted) return;
     if (f.chainSkillPhase === 'chain') {
       // E2: 사슬을 던진다. 맞히면 내가 그 대상에게 날아가고(projectileHit) W 대기로, 못 맞히면 콤보가 끝난다
       const { dir } = resolveAim(this, f, aim, kit.chainRange);
@@ -1006,6 +1261,7 @@ export class Sim implements SimView {
   private markCombat(f: Fighter) {
     f.lastCombatTick = this.tick;
     f.revealedUntil = this.tick + REVEAL_TICKS;
+    if (f.stealthUntilTick !== undefined && f.stealthUntilTick > this.tick) this.endStealth(f);
   }
 
   private fireSpread(f: Fighter, spec: ShotSpec, dir: number) {
@@ -1492,6 +1748,8 @@ export class Sim implements SimView {
   private slowAt(f: Fighter): number {
     let s = 0;
     for (const z of this.zones) if (z.team !== f.team && dist(f.pos, z.pos) <= z.radius + f.radius) s = Math.max(s, z.slow);
+    // 시간제 둔화(KARIA 물 원소): 지대 둔화와는 큰 쪽 하나만
+    if ((f.slowedUntilTick ?? 0) > this.tick) s = Math.max(s, f.slowAmount ?? 0);
     return Math.min(1, s);
   }
 
@@ -1575,7 +1833,7 @@ export class Sim implements SimView {
     const owner = this.getUnit(p.ownerId);
     if (p.stealsSuper) {
       // 같은 Chainer(사슬 키트를 가진 파이터)에게는 무효: 아무것도 복사하지 않는다
-      if (u.type === 'fighter' && owner?.type === 'fighter' && !getFighter(u.fighterId).chainKit) {
+      if (u.type === 'fighter' && owner?.type === 'fighter' && !getFighter(u.fighterId).chainKit && getFighter(u.copiedSuperId ?? u.fighterId).super.kind !== 'shockwave') {
         const sourceId = u.copiedSuperId ?? u.fighterId;
         const kit = getFighter(owner.fighterId).chainKit;
         if (kit) {
@@ -1588,7 +1846,13 @@ export class Sim implements SimView {
       }
       return;
     }
-    this.damage(u, distanceDamage(p, traveled), p.ownerId, p.isSuper, p.superSourceId);
+    let amount = distanceDamage(p, traveled);
+    if (p.element === 'earth' && owner?.type === 'fighter') {
+      const kit = getFighter(owner.fighterId).elementKit;
+      if (kit) amount = earthDamage(amount, u, kit.earth);
+    }
+    this.damage(u, amount, p.ownerId, p.isSuper, p.superSourceId);
+    if (p.element) this.applyQueenElement(owner, p.element, u, p);
     if (p.chainSkill) {
       if (u.type === 'fighter') {
         const untilTick = this.tick + secToTicks(getFighter('chainer').chainKit!.stunDuration);
@@ -1710,6 +1974,21 @@ export class Sim implements SimView {
     return dealt;
   }
 
+  /** 죽거나 부활할 때: 원소·은신·속박·둔화·처형 상태를 모두 지운다 */
+  private clearQueenState(u: Fighter) {
+    u.element = undefined;
+    if (u.stealthUntilTick !== undefined) {
+      u.stealthUntilTick = undefined;
+      this.events.push({ type: 'stealth', unitId: u.id, on: false });
+    }
+    u.rootedUntilTick = undefined;
+    u.slowedUntilTick = undefined;
+    u.slowAmount = undefined;
+    u.bufferedAttack = undefined;
+    u.execUntilTick = undefined;
+    u.dashPath = undefined;
+  }
+
   private heal(u: Fighter, amount: number) {
     if (!u.alive || amount <= 0 || this.over) return;
     const healed = Math.min(amount, u.maxHp - u.hp);
@@ -1726,12 +2005,13 @@ export class Sim implements SimView {
       u.moving = false;
       u.chainSkillPhase = undefined;
       u.chainSkillUntilTick = undefined;
-      if (u.fighterId === 'chainer' && u.copiedSuperId) {
+      if (getFighter(u.fighterId).chainKit && u.copiedSuperId) {
         u.copiedSuperId = undefined;
         u.copiedSuperExpiresTick = undefined;
         u.superCharge = 0;
       }
       u.stunnedUntilTick = undefined;
+      this.clearQueenState(u);
     } else {
       (u as SimDummy).knock = null;
     }
@@ -1818,6 +2098,8 @@ export class Sim implements SimView {
       u.copiedSuperId = undefined;
       u.copiedSuperExpiresTick = undefined;
       u.stunnedUntilTick = undefined;
+      this.clearQueenState(u);
+      u.skillReadyTick = undefined;
       u.revealedUntil = 0;
       u.inBush = isInBush(this.grid, u.pos);
     } else {
@@ -1826,6 +2108,44 @@ export class Sim implements SimView {
     }
     this.events.push({ type: 'respawn', unitId: u.id });
   }
+}
+
+/** 타일이 주는 원소(수풀 = grass, 물, 벽 = 대지). 바닥은 null(W 취소) */
+export function absorbElement(tile: Tile): Element | null {
+  if (tile === Tile.Bush) return 'grass';
+  if (tile === Tile.Water) return 'water';
+  if (tile === Tile.Wall || tile === Tile.HardWall) return 'earth';
+  return null;
+}
+
+/** 대지 원소: 대상 체력이 최대 체력의 hpBelow 이하면 피해 +bonus(레벨 배율은 damage()가 이 값에 곱한다) */
+function earthDamage(amount: number, u: Unit, earth: { hpBelow: number; bonus: number }): number {
+  return u.hp <= u.maxHp * earth.hpBelow ? Math.round(amount * (1 + earth.bonus)) : amount;
+}
+
+/**
+ * E 돌진이 벽을 넘을 수 있는가: 시작점에서 dir로 length만큼 가는 중심선이 벽 타일을 정확히 1개만 지나고,
+ * 그 벽을 빠져나온 지점에서 진행 방향으로 0.5타일 이내에 대상(targetPos 중심)이 있어야 한다.
+ */
+export function canCrossThinWall(grid: Grid, from: Vec2, dir: number, length: number, targetPos: Vec2): boolean {
+  const dx = Math.cos(dir);
+  const dy = Math.sin(dir);
+  const walls = new Map<string, { tx: number; ty: number }>();
+  const n = Math.max(1, Math.ceil(length / 0.02));
+  for (let i = 0; i <= n; i++) {
+    const d = (length * i) / n;
+    const tx = Math.floor(from.x + dx * d);
+    const ty = Math.floor(from.y + dy * d);
+    if (grid.blocksProjectile(tx, ty)) walls.set(`${tx},${ty}`, { tx, ty });
+  }
+  if (walls.size !== 1) return false;
+  const { tx, ty } = [...walls.values()][0]!;
+  // 그 타일을 빠져나오는 거리(슬랩 방법)
+  let tExit = Infinity;
+  if (Math.abs(dx) > 1e-9) tExit = Math.min(tExit, Math.max((tx - from.x) / dx, (tx + 1 - from.x) / dx));
+  if (Math.abs(dy) > 1e-9) tExit = Math.min(tExit, Math.max((ty - from.y) / dy, (ty + 1 - from.y) / dy));
+  const along = (targetPos.x - from.x) * dx + (targetPos.y - from.y) * dy;
+  return along >= tExit - 1e-9 && along - tExit <= 0.5 + 1e-9;
 }
 
 function defaultFacing(team: Team): number {

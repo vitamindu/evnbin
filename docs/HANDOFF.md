@@ -54,13 +54,13 @@ npx playwright test tests/shop.spec.ts --trace off      E2E 일부만 (먼저 np
 - 서버 JSON 저장소(`.data/`)는 커밋하지 않는다.
 
 ## 5. 현재 상태 (2026-11 기준)
-- 캐릭터 11종: RIVET, VOLLEY, BOULDER, HINAKO, FUSE, SHARD, GRIZZLE, PRISM, **REAPER**, **FISTER**, **CHAINER**.
+- 캐릭터 12종: RIVET, VOLLEY, BOULDER, HINAKO, FUSE, SHARD, GRIZZLE, PRISM, **REAPER**, **FISTER**, **CHAINER**, **KARIA**(구현 중).
 - 스킨: SAKURA HINAKO(서사), TRUE FORM REAPER(전설). 둘 다 사용자가 준 glb.
 - 모드: 연습장, TEAM FIGHT, 크리스탈 러시, FIGHTER BALL. 맵 3개(blossom-arena, frost-hollow, meadow-pitch).
 - 계정/경제: 코인·다이아, 파이터 상자, 상점, 시즌 패스, 길드, 파티, 전적, 랭크·랭킹, 관리자(`mineack991`).
 - **장기 계획:** 파이터 13명 추가(`docs/10-fighter-roadmap.md`). 번호·한 줄 디자인이 정해져 있다.
 - **KARIA 구현 진행 중**(사용자 허락: 임시 도형 모델 + 명세 그대로의 스킬 구성. `docs/12-karia-spec.md` §15 단계별). 원본 glb는 쓰지 않는다.
-- **KARIA 구현 자료:** **최종 명세서 `docs/12-karia-spec.md`**(수치, 규칙, 구현 계약, 테스트 20개, 단계별 순서). 배경 기록은 `docs/11-karia-plan.md`. 코드는 아직 없다. 비어 있는 건 초월급 스킨 이름·음원·이름표 모양뿐이다.
+- **KARIA 구현 자료:** **최종 명세서 `docs/12-karia-spec.md`**(수치, 규칙, 구현 계약, 테스트 20개, 단계별 순서). 배경 기록은 `docs/11-karia-plan.md`. **단계 1~4(엔진: 스킬·원소·돌진·처형)와 임시 모델은 구현됨**(`tests/unit/game/karia.test.ts`). R·렌더 이펙트·UI·봇은 아직. 비어 있는 건 초월급 스킨 이름·음원·이름표 모양뿐이다.
 - **할 일:**
   - FISTER 전설 스킨은 **취소됨**(계획 없음). 기본 도형 모델만 쓴다.
   - 남의 스킨 초상화: 서버가 상대가 입은 스킨을 화면에 안 보내서 방·결과·랭킹의 남 칸은 기본 모습이다(필요하면 서버+프로토콜 수정).

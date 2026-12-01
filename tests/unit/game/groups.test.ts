@@ -14,9 +14,9 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     for (const f of FIGHTERS) expect(f.group === 'tank', f.id).toBe(isTankByHp(f.id));
   });
 
-  it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·CHAINER)', () => {
+  it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·CHAINER·KARIA)', () => {
     const ids = FIGHTERS.filter((f) => f.group === 'assassin').map((f) => f.id);
-    expect(ids).toEqual(['reaper', 'fister', 'chainer']);
+    expect(ids).toEqual(['reaper', 'fister', 'chainer', 'karia']);
     for (const f of FIGHTERS) if (f.group === 'assassin') expect(hasMobilitySkill(f), f.id).toBe(true);
   });
 });
