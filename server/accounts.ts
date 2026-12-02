@@ -96,6 +96,8 @@ interface StoredUser {
   /** 전적(최근 HISTORY_KEEP판, 새 것이 앞) */
   history?: MatchRecord[];
   historyTotals?: HistoryTotals;
+  /** 전적 초기화(30판 기준)를 한 번 했다는 표시(새 계정은 처음부터 달려 있다) */
+  historyReset?: number;
   /** 쓸 수 있는 올린 이모지 id(올렸거나 샀다) */
   emojis?: string[];
 }
@@ -147,30 +149,28 @@ function mainFighter(p: Profile): FighterId {
 const isKeptRecord = (r: MatchRecord): boolean => r.ranked === true && !r.players?.some((p) => p.bot);
 
 /**
- * 예전에 쌓인 봇전·비랭크전 전적을 지운다. 지운 판은 합계(판수·승무패·KO 등)에서도 뺀다
- * (기록은 최근 HISTORY_KEEP판만 남아 있어서, 그보다 오래된 판은 구분할 수 없어 합계에 그대로 남는다).
- * 바뀌었으면 true.
+ * 전적 초기화(한 번만): 봇전·비랭크전 기록을 지우고, 합계(판수·승무패·KO 등)를 **남은 기록(최근 30판 이내의 랭크전)만으로 다시 센다**.
+ * 기록이 최근 30판만 남아 있어 그보다 오래된 판은 봇전인지 구분할 수 없으므로 30판 기준으로 맞춘다(사용자 확정).
+ * `historyReset` 표시가 있으면 다시 하지 않는다. 바뀌었으면 true.
  */
-export function purgeHistory(u: { history?: MatchRecord[]; historyTotals?: HistoryTotals }): boolean {
-  const list = u.history;
-  if (!list?.length) return false;
-  const kept = list.filter(isKeptRecord);
-  if (kept.length === list.length) return false;
-  const t = u.historyTotals;
-  if (t) {
-    for (const r of list) {
-      if (isKeptRecord(r)) continue;
-      t.games = Math.max(0, t.games - 1);
-      if (r.outcome === 'win') t.wins = Math.max(0, t.wins - 1);
-      else if (r.outcome === 'draw') t.draws = Math.max(0, t.draws - 1);
-      else t.losses = Math.max(0, t.losses - 1);
-      t.kills = Math.max(0, t.kills - r.kills);
-      t.deaths = Math.max(0, t.deaths - r.deaths);
-      t.damage = Math.max(0, t.damage - r.damage);
-      if (r.mvp) t.mvps = Math.max(0, t.mvps - 1);
-    }
-  }
+export const HISTORY_RESET_VERSION = 1;
+export function purgeHistory(u: { history?: MatchRecord[]; historyTotals?: HistoryTotals; historyReset?: number }): boolean {
+  if ((u.historyReset ?? 0) >= HISTORY_RESET_VERSION) return false;
+  u.historyReset = HISTORY_RESET_VERSION;
+  const kept = (u.history ?? []).filter(isKeptRecord);
   u.history = kept;
+  const t = emptyTotals();
+  for (const r of kept) {
+    t.games++;
+    if (r.outcome === 'win') t.wins++;
+    else if (r.outcome === 'draw') t.draws++;
+    else t.losses++;
+    t.kills += r.kills;
+    t.deaths += r.deaths;
+    t.damage += r.damage;
+    if (r.mvp) t.mvps++;
+  }
+  u.historyTotals = t;
   return true;
 }
 
@@ -358,6 +358,7 @@ export class AccountStore {
         salt: salt.toString('base64'),
         hash: hash.toString('base64'),
         createdAt: this.now(),
+        historyReset: HISTORY_RESET_VERSION, // 새 계정은 초기화할 옛 전적이 없다
         profile: defaultProfile(nickname),
         tokens: [],
       };

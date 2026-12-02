@@ -61,21 +61,25 @@ describe('match history', () => {
     expect(h.totals.wins).toBe(0);
   });
 
-  it('예전 전적 정리: 봇전·비랭크전 기록을 지우고 합계에서도 뺀다(다시 켜도 유지)', async () => {
+  it('예전 전적 초기화(30판 기준): 봇전·비랭크전 기록을 지우고 합계를 남은 기록으로 다시 센다, 한 번만', async () => {
     const { s, d } = mk();
     await s.signup('hist3', 'secret1', '옛날');
-    const data = (s as unknown as { data: { users: Record<string, { history?: MatchRecord[]; historyTotals?: unknown }> } }).data;
+    const data = (s as unknown as { data: { users: Record<string, { history?: MatchRecord[]; historyTotals?: unknown; historyReset?: number }> } }).data;
     const old = [rec(1, 'win'), { ...rec(2, 'win'), ranked: false }, { ...rec(3, 'loss'), ranked: false }, rec(4, 'loss')];
     data.users.hist3!.history = old;
-    data.users.hist3!.historyTotals = { games: 10, wins: 6, draws: 0, losses: 4, kills: 20, deaths: 10, damage: 50000, mvps: 2 };
+    data.users.hist3!.historyTotals = { games: 90, wins: 60, draws: 0, losses: 30, kills: 200, deaths: 100, damage: 500000, mvps: 20 };
+    delete data.users.hist3!.historyReset;
     (s as unknown as { save(): void }).save();
     const again = new AccountStore(d, Date.now, () => {});
     const h = again.history('hist3');
     expect(h.records.map((r) => r.at)).toEqual([1001, 1004]);
-    // 지운 두 판(승 1·패 1, KO 4, 쓰러짐 2, 피해 10000)을 합계에서 뺀다
-    expect(h.totals).toEqual({ games: 8, wins: 5, draws: 0, losses: 3, kills: 16, deaths: 8, damage: 40000, mvps: 2 });
-    // 이미 깨끗하면 바뀌지 않는다
-    expect(purgeHistory({ history: h.records, historyTotals: h.totals })).toBe(false);
+    // 합계는 남은 두 판(승 1·패 1)만으로 다시 센다(30판보다 오래된 판은 합계에서 사라진다)
+    expect(h.totals).toEqual({ games: 2, wins: 1, draws: 0, losses: 1, kills: 4, deaths: 2, damage: 10000, mvps: 0 });
+    // 한 번만: 그 뒤 쌓이는 판은 합계에 그대로 더해지고, 다시 켜도 초기화되지 않는다
+    again.recordMatch('hist3', rec(5, 'win'));
+    const third = new AccountStore(d, Date.now, () => {});
+    expect(third.history('hist3').totals.games).toBe(3);
+    expect(purgeHistory({ history: h.records, historyTotals: h.totals, historyReset: 1 })).toBe(false);
   });
 
   it('summary math', () => {
