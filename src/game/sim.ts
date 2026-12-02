@@ -1303,7 +1303,9 @@ export class Sim implements SimView {
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team) continue;
       if (!segmentCircle(path.from, path.to, u.pos, half + u.radius)) continue;
+      this.nextHitCrit = element === 'earth' && earthApplies(u, kit.earth);
       this.damage(u, element === 'earth' ? earthDamage(base, u, kit.earth) : base, f.id, false);
+      this.nextHitCrit = false;
       if (element) this.applyQueenElement(f, element, u);
     }
     // 처형도 Q: 수풀 원소면 쓰는 순간 은신(이미 은신 중이었다면 걸지 않는다)
@@ -2026,9 +2028,13 @@ export class Sim implements SimView {
     let amount = distanceDamage(p, traveled);
     if (p.element === 'earth' && owner?.type === 'fighter') {
       const kit = getFighter(owner.fighterId).elementKit;
-      if (kit) amount = earthDamage(amount, u, kit.earth);
+      if (kit) {
+        this.nextHitCrit = earthApplies(u, kit.earth);
+        amount = earthDamage(amount, u, kit.earth);
+      }
     }
     this.damage(u, amount, p.ownerId, p.isSuper, p.superSourceId);
+    this.nextHitCrit = false;
     if (p.element) this.applyQueenElement(owner, p.element, u);
     if (p.chainSkill) {
       if (u.type === 'fighter') {
@@ -2128,6 +2134,9 @@ export class Sim implements SimView {
   }
 
   /** scaleByPower=false: 대상 최대 체력 비율로 정해진 피해(Chainer W)는 캐릭터 레벨 배율을 또 곱하지 않는다 */
+  /** 다음 피해가 조건부 추가 피해(치명타 표시)를 받았는가. damage()가 읽고 지운다 */
+  private nextHitCrit = false;
+
   private damage(u: Unit, amount: number, sourceId: EntityId, isSuper: boolean, superSourceId?: FighterId, scaleByPower = true): number {
     if (!isHittable(u) || amount <= 0 || this.over) return 0;
     // 캐릭터 레벨: 모든 피해(공격·궁극기·폭탄·지대)에 같은 배율
@@ -2146,7 +2155,9 @@ export class Sim implements SimView {
       if (ls && ls > 0 && dealt > 0) this.heal(src, Math.round(dealt * ls));
     }
     const killed = u.hp <= 0;
-    this.events.push({ type: 'hit', targetId: u.id, sourceId, damage: amount, pos: { ...u.pos }, isSuper, killed });
+    const crit = this.nextHitCrit;
+    this.nextHitCrit = false;
+    this.events.push({ type: 'hit', targetId: u.id, sourceId, damage: amount, pos: { ...u.pos }, isSuper, killed, ...(crit ? { crit: true as const } : {}) });
     if (killed) this.kill(u, sourceId);
     return dealt;
   }
@@ -2296,8 +2307,12 @@ export function absorbElement(tile: Tile): Element | null {
 }
 
 /** 대지 원소: 대상 체력이 최대 체력의 hpBelow 이하면 피해 +bonus(레벨 배율은 damage()가 이 값에 곱한다) */
+/** 대지 보너스(체력이 기준 이하) 조건이 맞는가 — 맞으면 피해 숫자에 치명타 표시 */
+function earthApplies(u: Unit, earth: { hpBelow: number }): boolean {
+  return u.hp <= u.maxHp * earth.hpBelow;
+}
 function earthDamage(amount: number, u: Unit, earth: { hpBelow: number; bonus: number }): number {
-  return u.hp <= u.maxHp * earth.hpBelow ? Math.round(amount * (1 + earth.bonus)) : amount;
+  return earthApplies(u, earth) ? Math.round(amount * (1 + earth.bonus)) : amount;
 }
 
 /**

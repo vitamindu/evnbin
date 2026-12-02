@@ -358,6 +358,7 @@ describe('원소와 Q', () => {
       foe.lastCombatTick = low.sim.tick; // 회복 대기
       const lowHits = [...tick(low.sim, { [low.me.id]: attack({ x: 1, y: 0 }) }), ...run(low.sim, 20)];
       expect(ofType(lowHits, 'hit')[0]!.damage, `low ${power}`).toBe(Math.round(750 * 1.6) * mult);
+      expect(ofType(lowHits, 'hit')[0]!.crit, `low crit ${power}`).toBe(true); // 치명타 표시(숫자 왼쪽 위 아이콘)
 
       const high = arena([], ['rivet'], power);
       high.me.element = 'earth';
@@ -367,6 +368,7 @@ describe('원소와 Q', () => {
       foe2.lastCombatTick = high.sim.tick;
       const highHits = [...tick(high.sim, { [high.me.id]: attack({ x: 1, y: 0 }) }), ...run(high.sim, 20)];
       expect(ofType(highHits, 'hit')[0]!.damage, `high ${power}`).toBe(750 * mult);
+      expect(ofType(highHits, 'hit')[0]!.crit, `high crit ${power}`).toBeUndefined();
     }
   });
 

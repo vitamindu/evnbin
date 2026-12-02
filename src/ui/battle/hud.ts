@@ -50,6 +50,11 @@ interface UnitBar {
 interface Pop {
   root: HTMLElement;
   label: HTMLElement;
+  /** 숫자 글자(label 안) */
+  num: HTMLElement;
+  /** 조건부 추가 피해(치명타) 표시: 숫자 왼쪽 위 */
+  crit: HTMLElement;
+  hasCrit: boolean;
   active: boolean;
   targetId: EntityId;
   pos: Vec2;
@@ -86,11 +91,14 @@ export class BattleHud {
     this.barLayer = el('div', 'hud-bars');
     this.popLayer = el('div', 'hud-pops');
     for (let i = 0; i < POP_POOL; i++) {
-      const label = txt('', 'pop-label');
+      const num = txt('', 'pop-num');
+      const crit = el('i', 'pop-crit');
+      crit.hidden = true;
+      const label = el('span', 'pop-label', [crit, num]);
       const root = el('div', 'pop', [label]);
       root.hidden = true;
       this.popLayer.append(root);
-      this.pops.push({ root, label, active: false, targetId: -1, pos: { x: 0, y: 0 }, height: 0, amount: 0, age: 0, sinceAdd: 0, jitter: 0, kind: '' });
+      this.pops.push({ root, label, num, crit, hasCrit: false, active: false, targetId: -1, pos: { x: 0, y: 0 }, height: 0, amount: 0, age: 0, sinceAdd: 0, jitter: 0, kind: '' });
     }
     this.veil = el('div', 'ko-veil');
     this.respawnNum = txt('3', 'respawn-num');
@@ -127,18 +135,19 @@ export class BattleHud {
     for (const e of events) {
       if (e.type === 'hit' && e.damage > 0) {
         const kind = e.targetId === s.playerId ? 'taken' : e.isSuper ? 'super' : e.sourceId === s.playerId ? 'dealt' : 'other';
-        this.addPop(e.targetId, e.pos, e.damage, kind);
+        this.addPop(e.targetId, e.pos, e.damage, kind, !!e.crit);
       } else if (e.type === 'heal' && e.amount > 0) {
         this.addPop(e.targetId, e.pos, e.amount, 'heal');
       }
     }
   }
 
-  private addPop(targetId: EntityId, pos: Vec2, damage: number, kind: string) {
+  private addPop(targetId: EntityId, pos: Vec2, damage: number, kind: string, crit = false) {
     // 같은 대상에게 방금 뜬 숫자가 있으면 합친다(산탄 5발이 숫자 5개로 겹치지 않게)
     let p = this.pops.find((q) => q.active && q.targetId === targetId && q.kind === kind && q.sinceAdd < POP_MERGE);
     if (p) {
       p.amount += damage;
+      if (crit) p.hasCrit = true;
       p.sinceAdd = 0;
       p.age = Math.min(p.age, 0.06);
     } else {
@@ -149,6 +158,7 @@ export class BattleHud {
       p.pos = { ...pos };
       p.height = u?.type === 'dummy' ? HEAD_DUMMY : HEAD_FIGHTER;
       p.amount = damage;
+      p.hasCrit = crit;
       p.age = 0;
       p.sinceAdd = 0;
       p.jitter = (Math.random() - 0.5) * 36;
@@ -158,7 +168,8 @@ export class BattleHud {
       }
       p.root.hidden = false;
     }
-    p.label.textContent = `${kind === 'heal' ? '+' : ''}${Math.round(p.amount)}`;
+    p.crit.hidden = !p.hasCrit;
+    p.num.textContent = `${kind === 'heal' ? '+' : ''}${Math.round(p.amount)}`;
   }
 
   /** 탄이 없는데 쐈을 때 탄창 칸을 흔든다 */
