@@ -207,10 +207,11 @@ export interface FighterDef {
   elementKit?: {
     skillName: string;
     skillDescription: string;
-    /** W·E가 공유하는 쿨타임(초). 돌진이 시작되는 순간부터 센다 */
+    /** E(대상 돌진) 쿨타임(초). E 돌진이 시작되는 순간부터 센다. W(원소 흡수 돌진)는 쿨타임이 없고 E 쿨타임도 쓰지 않는다 */
     skillCooldown: number;
-    /** 돌진 최대 거리(타일)와 속도(타일/초), 돌진 경로 피해(1레벨 기본값) */
+    /** E 돌진 최대 거리(타일)와 W 돌진 최대 거리, 속도(타일/초), 돌진 경로 피해(1레벨 기본값, W·E 같음) */
     dashRange: number;
+    wDashRange: number;
     dashSpeed: number;
     dashDamage: number;
     /** E 대상 판정: 조준 방향 ± 이 각도(도), 대상 탐색 거리(타일, 표면 기준) */
@@ -722,7 +723,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Royal Strike',
       description: '원형 왕실 무기를 휘둘러 참격을 날려요. 원소를 흡수했다면 효과가 붙어요.',
       kind: 'burst',
-      damage: 500, // 11레벨 1000(원소가 있으면 elementKit.elementQDamage)
+      damage: 750, // 11레벨 1500(원소가 있으면 elementKit.elementQDamage)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -746,20 +747,21 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 5,
       breaksWalls: false,
       knockback: 0,
-      shockwave: { width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.0, maxHpDamage: 0.25 },
+      shockwave: { width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.5, maxHpDamage: 0.25 },
     },
     elementKit: {
       skillName: 'Royal Authority',
       skillDescription: '적을 보고 쓰면 돌진, 지형을 보고 쓰면 원소를 흡수하며 돌진해요. 돌진 직후 평타를 누르면 경로 전체를 베어요(King\'s Verdict).',
       skillCooldown: 7,
       dashRange: 3,
+      wDashRange: 2,
       dashSpeed: 15,
-      dashDamage: 375, // 11레벨 750
+      dashDamage: 625, // 11레벨 1250
       aimConeDeg: 10,
       targetSearchRange: 3.45,
       absorbRange: 7,
       execWindow: 0.15,
-      elementQDamage: 750, // 11레벨 1500
+      elementQDamage: 1000, // 11레벨 2000
       water: { rootSec: 1, slowSec: 1, slow: 0.2 },
       grass: { stealthSec: 2 },
       earth: { hpBelow: 0.5, bonus: 0.6 },

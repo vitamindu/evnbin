@@ -106,13 +106,13 @@ export class KariaFx {
   private readonly mats = new Map<string, THREE.MeshBasicMaterial>();
   private readonly geos: THREE.BufferGeometry[] = [];
   private readonly iconTex = new Map<Element | 'cancel', THREE.CanvasTexture>();
-  private readonly iconMats = new Map<Element | 'cancel', THREE.MeshBasicMaterial>();
   private readonly ringGeo = this.own(new THREE.TorusGeometry(0.68, 0.08, 10, 40).rotateY(Math.PI / 2));
   private readonly haloGeo = this.own(new THREE.TorusGeometry(0.68, 0.17, 8, 40).rotateY(Math.PI / 2));
   private readonly ringTrailGeo = this.own(bandGeometry(2.2, 1.36));
   private readonly planeGeo = this.own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
   private readonly ankleGeo = this.own(new THREE.TorusGeometry(0.15, 0.03, 6, 20).rotateX(Math.PI / 2));
-  private readonly markerGeo = this.own(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2));
+  private readonly orbGeo = this.own(new THREE.SphereGeometry(0.15, 12, 10));
+  private readonly orbGroups = new Set<THREE.Group>();
   private readonly capsuleGeo = this.own(new THREE.CapsuleGeometry(0.24, 0.55, 4, 10));
 
   private readonly waves = new Map<number, WaveVisual>();
@@ -122,7 +122,7 @@ export class KariaFx {
   private readonly aimRange: THREE.Mesh;
   private readonly aimCircle = new THREE.Group();
   private readonly aimCircleFill: THREE.Mesh;
-  private readonly aimIcon: THREE.Mesh;
+  private readonly aimIcon: THREE.Sprite;
   private readonly aimTargetRing: THREE.Mesh;
 
   // E 대상 외곽선 강조
@@ -154,12 +154,16 @@ export class KariaFx {
     this.aimGroup.add(this.aimRange);
     this.aimCircleFill = new THREE.Mesh(this.own(new THREE.CircleGeometry(0.62, 32).rotateX(-Math.PI / 2)), this.mat('aim-fill', '#ffffff', 0.3));
     const edge = new THREE.Mesh(this.own(new THREE.RingGeometry(0.55, 0.62, 32).rotateX(-Math.PI / 2)), this.mat('aim-edge', '#ffffff', 0.85));
-    this.aimIcon = new THREE.Mesh(this.markerGeo, this.iconMat('water'));
-    this.aimIcon.position.y = 0.02;
+    // 그 칸의 원소는 바닥에 깔지 않고, 원 위에 떠 있는 포인트(핀)로 보여 준다: 가는 막대 + 위에 선 아이콘
+    this.aimIcon = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.iconTexture('water'), transparent: true, depthTest: false }));
+    this.aimIcon.position.y = 1.55;
+    this.aimIcon.scale.set(0.95, 0.95, 1);
+    const pole = new THREE.Mesh(this.own(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 6).translate(0, 0.55, 0)), this.mat('aim-pole', '#ffffff', 0.85));
+    pole.renderOrder = 7;
+    this.aimIcon.renderOrder = 8;
     this.aimCircleFill.renderOrder = 5;
     edge.renderOrder = 6;
-    this.aimIcon.renderOrder = 7;
-    this.aimCircle.add(this.aimCircleFill, edge, this.aimIcon);
+    this.aimCircle.add(this.aimCircleFill, edge, pole, this.aimIcon);
     this.aimGroup.add(this.aimCircle);
     this.aimTargetRing = new THREE.Mesh(this.own(new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2)), this.mat('aim-target', '#ffe14d', 0.95));
     this.aimTargetRing.renderOrder = 7;
@@ -181,18 +185,13 @@ export class KariaFx {
     return m;
   }
 
-  private iconMat(kind: Element | 'cancel'): THREE.MeshBasicMaterial {
-    let m = this.iconMats.get(kind);
-    if (!m) {
-      let t = this.iconTex.get(kind);
-      if (!t) {
-        t = iconTexture(kind);
-        this.iconTex.set(kind, t);
-      }
-      m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-      this.iconMats.set(kind, m);
+  private iconTexture(kind: Element | 'cancel'): THREE.CanvasTexture {
+    let t = this.iconTex.get(kind);
+    if (!t) {
+      t = iconTexture(kind);
+      this.iconTex.set(kind, t);
     }
-    return m;
+    return t;
   }
 
   // ───────────── Q 링 탄 ─────────────
@@ -353,7 +352,15 @@ export class KariaFx {
   }
 
   /** 프레임마다: 충격파 위치 보간 + 반짝임 */
+  private orbMat(element: Element): THREE.MeshBasicMaterial {
+    return this.mat(`orb|${element}`, ELEMENT_COLOR[element], 0.95);
+  }
+
   frame(t: number, alpha: number) {
+    for (const g of this.orbGroups) {
+      if (!g.parent) this.orbGroups.delete(g);
+      else g.rotation.y = t * 3.2;
+    }
     for (const v of this.waves.values()) {
       v.group.position.set(v.prev.x + (v.curr.x - v.prev.x) * alpha, 0, v.prev.y + (v.curr.y - v.prev.y) * alpha);
       (this.mats.get('wave-line') as THREE.MeshBasicMaterial).opacity = 0.8 + 0.2 * Math.sin(t * 30);
@@ -361,8 +368,8 @@ export class KariaFx {
   }
 
   /**
-   * 벽 윤곽 폭발: 접촉 지점에서 가까운 면부터 퍼지며 두께 1.0 띠가 솟았다 사라진다 + 짧은 화면 흔들림.
-   * faces의 x,y는 벽 표면 면의 중앙, dir은 바깥 방향(라디안). 띠는 바깥으로 두께 1.0, 면 방향 길이 1.
+   * 벽 윤곽 폭발: 접촉 지점에서 가까운 면부터 퍼지며 두께 1.5 띠가 솟았다 사라진다 + 짧은 화면 흔들림.
+   * faces의 x,y는 벽 표면 면의 중앙, dir은 바깥 방향(라디안). 띠는 바깥으로 두께 1.5, 면 방향 길이 1.
    */
   blast(pos: Vec2, faces: ReadonlyArray<{ x: number; y: number; dir: number }>) {
     this.shake(0.22, 0.28);
@@ -407,7 +414,7 @@ export class KariaFx {
         const local = time - delays[i]!;
         const rise = Math.min(1, Math.max(0, local / RISE));
         const ease = 1 - (1 - rise) * (1 - rise);
-        const thick = ease * 1.0;
+        const thick = ease * 1.5;
         place(bands, i, thick, thick / 2, rise > 0 ? 1.02 : 0.001);
         // 금색 선은 띠의 바깥 끝에 얇게
         place(edges, i, 0.09, thick, rise > 0 ? 1.02 : 0.001);
@@ -423,23 +430,29 @@ export class KariaFx {
 
   /** 파이터마다 매 스냅샷: 발밑 원소 문양, 속박 발목 고리, 은신 반투명 */
   syncUnit(root: THREE.Object3D, o: { element?: Element; rooted: boolean; ghost: boolean; hidden: boolean }) {
-    let marker = root.userData.elMarker as THREE.Mesh | undefined;
+    // 먹은 원소: 캐릭터 주위를 빙글빙글 도는 작은 구슬 4개(발밑에 깔지 않는다)
+    let orbs = root.userData.elOrbs as THREE.Group | undefined;
     if (o.element) {
-      if (!marker) {
-        marker = new THREE.Mesh(this.markerGeo, this.iconMat(o.element));
-        marker.position.set(0, 0.04, 0);
-        marker.scale.setScalar(1.15);
-        marker.renderOrder = -1;
-        marker.userData.kind = o.element;
-        root.add(marker);
-        root.userData.elMarker = marker;
-      } else if (marker.userData.kind !== o.element) {
-        marker.material = this.iconMat(o.element);
-        marker.userData.kind = o.element;
+      if (!orbs) {
+        orbs = new THREE.Group();
+        orbs.position.y = 0.95;
+        for (let i = 0; i < 4; i++) {
+          const m = new THREE.Mesh(this.orbGeo, this.orbMat(o.element));
+          const a = (i / 4) * Math.PI * 2;
+          m.position.set(Math.cos(a) * 0.78, Math.sin(i * 1.7) * 0.06, Math.sin(a) * 0.78);
+          orbs.add(m);
+        }
+        root.add(orbs);
+        root.userData.elOrbs = orbs;
+        this.orbGroups.add(orbs);
       }
-      marker.visible = true;
-    } else if (marker) {
-      marker.visible = false;
+      if (orbs.userData.kind !== o.element) {
+        for (const m of orbs.children) (m as THREE.Mesh).material = this.orbMat(o.element);
+        orbs.userData.kind = o.element;
+      }
+      orbs.visible = true;
+    } else if (orbs) {
+      orbs.visible = false;
     }
     let rings = root.userData.rootRings as THREE.Group | undefined;
     if (o.rooted) {
@@ -534,7 +547,8 @@ export class KariaFx {
       this.aimCircle.visible = true;
       this.aimCircle.position.set(s.pos.x + Math.cos(s.dir) * reach, 0.05, s.pos.y + Math.sin(s.dir) * reach);
       const kind: Element | 'cancel' = s.element ?? 'cancel';
-      this.aimIcon.material = this.iconMat(kind);
+      (this.aimIcon.material as THREE.SpriteMaterial).map = this.iconTexture(kind);
+      this.aimIcon.material.needsUpdate = true;
       this.aimCircleFill.material = this.mat(`aim-fill|${kind}`, s.element ? ELEMENT_COLOR[s.element] : '#ff3b4a', 0.3);
     }
   }
@@ -569,7 +583,6 @@ export class KariaFx {
     this.waves.clear();
     for (const g of this.geos) g.dispose();
     for (const m of this.mats.values()) m.dispose();
-    for (const m of this.iconMats.values()) m.dispose();
     for (const t of this.iconTex.values()) t.dispose();
     this.hlMat.dispose();
   }

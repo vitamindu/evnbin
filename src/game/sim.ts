@@ -1118,15 +1118,14 @@ export class Sim implements SimView {
   // ───────────── KARIA ─────────────
 
   /**
-   * 스킬(W·E 한 버튼). 쿨타임(7초, W·E 공유)·속박 중이면 아무 일 없음.
+   * 스킬(W·E 한 버튼). 속박 중이면 아무 일 없음. E는 쿨타임 7초, W는 쿨타임 없음(E 쿨타임도 안 씀).
    * 조준 방향 ±aimConeDeg 안에 보이는 적이 탐색 거리 안에 있으면 E(그 적에게 돌진), 없으면 W(조준 지점 타일의 원소를 흡수하며 돌진).
-   * W는 바닥 타일이면 취소(쿨타임·돌진 없음).
+   * W는 바닥 타일이면 취소(돌진 없음). W 돌진은 최대 wDashRange(2)타일.
    */
   private useQueenSkill(f: Fighter, def: FighterDef, aim: Aim) {
     const kit = def.elementKit;
     if (!kit || f.action) return;
     if (this.isRooted(f)) return;
-    if (this.tick < (f.skillReadyTick ?? 0)) return;
     let dir: number;
     let mag = 1;
     if (aim && len(aim) > MIN_AIM_LEN) {
@@ -1137,6 +1136,8 @@ export class Sim implements SimView {
     }
     const target = this.findQueenTarget(f, dir);
     if (target) {
+      // E만 쿨타임(7초)이 있다. 쿨타임 중이면 아무 일 없음
+      if (this.tick < (f.skillReadyTick ?? 0)) return;
       const dx = target.pos.x - f.pos.x;
       const dy = target.pos.y - f.pos.y;
       const u = Math.hypot(dx, dy) > 1e-6 ? Math.atan2(dy, dx) : dir;
@@ -1151,7 +1152,7 @@ export class Sim implements SimView {
     if (!element) return; // 바닥 타일: 취소
     f.element = element;
     this.events.push({ type: 'elementAbsorbed', unitId: f.id, element });
-    this.startQueenDash(f, def, dir, Math.min(kit.dashRange, dist(f.pos, p)), 'W', false);
+    this.startQueenDash(f, def, dir, Math.min(kit.wDashRange, dist(f.pos, p)), 'W', false);
   }
 
   /**
@@ -1180,11 +1181,12 @@ export class Sim implements SimView {
     return best;
   }
 
-  /** 돌진 시작: 쿨타임(W·E 공유)이 이 순간부터 돈다. 돌진은 다음 틱부터 움직인다 */
+  /** 돌진 시작: E면 쿨타임이 이 순간부터 돈다(W는 쿨타임 없음). 돌진은 다음 틱부터 움직인다 */
   private startQueenDash(f: Fighter, def: FighterDef, dir: number, length: number, mode: 'W' | 'E', passWall: boolean) {
     const kit = def.elementKit!;
     const from = { ...f.pos };
-    f.skillReadyTick = this.tick + secToTicks(kit.skillCooldown);
+    // E만 쿨타임을 쓴다(W는 쿨타임도 없고 E 쿨타임도 건드리지 않아서, W 직후 바로 E를 쓸 수 있다)
+    if (mode === 'E') f.skillReadyTick = this.tick + secToTicks(kit.skillCooldown);
     f.facing = dir;
     f.dashPath = undefined;
     f.execUntilTick = undefined;

@@ -240,7 +240,7 @@ test('KARIA 조준 표시: Q·R 직사각형, 스킬 E 하이라이트 / W 원�
   await expect.poll(peek).toMatchObject({ group: false });
 });
 
-test('KARIA 스킬 버튼: W로 원소 흡수 → 가운데 아이콘 + 쿨타임 링, Q 링 탄, 처형 경로', async ({ page }, testInfo) => {
+test('KARIA 스킬 버튼: W로 원소 흡수 → 가운데 아이콘(쿨타임 없음), Q 링 탄, 처형 경로', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
   await openBattle(page, 'karia');
   const w = spotForTile(Tile.Water);
@@ -256,8 +256,8 @@ test('KARIA 스킬 버튼: W로 원소 흡수 → 가운데 아이콘 + 쿨타�
   expect(absorbed.element).toBe('water');
   await expect(stick).toHaveAttribute('data-element', 'water');
   await expect(stick.locator('.knob-el svg')).toHaveCount(1);
-  await expect(stick).toHaveClass(/is-cooldown/);
-  await expect(stick.locator('.stick-tag')).toHaveText(/^[1-7]$/);
+  // W는 쿨타임이 없다(E 쿨타임도 안 쓴다): 버튼은 바로 다시 쓸 수 있는 상태
+  await expect(stick).not.toHaveClass(/is-cooldown/);
   await waitTicks(page, 14);
   await shot(page, 'karia-skill-cooldown.png', testInfo);
 

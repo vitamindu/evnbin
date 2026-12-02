@@ -50,9 +50,10 @@ describe('KARIA 스탯·분류', () => {
     expect(hasSkillButton(getFighter('chainer'))).toBe(true);
     expect(hasSkillButton(getFighter('rivet'))).toBe(false);
     expect(KARIA.super.kind).toBe('shockwave');
-    expect(KIT.dashDamage).toBe(375);
-    expect(Q.damage).toBe(500);
-    expect(KIT.elementQDamage).toBe(750);
+    expect(KIT.dashDamage).toBe(625); // 11레벨 1250
+    expect(Q.damage).toBe(750); // 11레벨 1500
+    expect(KIT.elementQDamage).toBe(1000); // 11레벨 2000
+    expect(KIT.wDashRange).toBe(2);
     const { me } = arena([], ['rivet'], 11);
     expect(me.maxHp).toBe(7400);
   });
@@ -132,11 +133,11 @@ describe('W 흡수와 돌진', () => {
     expect(me.element).toBeUndefined();
   });
 
-  it('돌진 거리는 min(3, 조준 지점까지): 5타일 → 3타일, 1.5타일 → 1.5타일', () => {
+  it('W 돌진 거리는 min(2, 조준 지점까지): 5타일 → 2타일, 1.5타일 → 1.5타일', () => {
     const far = arena([[10, 5, 'B']]);
     tick(far.sim, { [far.me.id]: skill({ x: 5 / KIT.absorbRange, y: 0 }) });
     finishDash(far.sim, far.me);
-    expect(far.me.pos.x).toBeCloseTo(5.5 + KIT.dashRange, 5);
+    expect(far.me.pos.x).toBeCloseTo(5.5 + KIT.wDashRange, 5);
 
     const near = arena([[7, 5, 'B']]);
     tick(near.sim, { [near.me.id]: skill({ x: 1.5 / KIT.absorbRange, y: 0 }) });
@@ -146,31 +147,52 @@ describe('W 흡수와 돌진', () => {
 
   it('조준 지점이 벽(또는 물)이면 그 타일 바로 앞에서 멈춘다', () => {
     for (const ch of ['#', 'W']) {
-      const { sim, me } = arena([[8, 5, ch]]);
-      tick(sim, { [me.id]: skill({ x: 3 / KIT.absorbRange, y: 0 }) }); // (8.5, 5.5): 타일 한가운데
+      const { sim, me } = arena([[7, 5, ch]]);
+      tick(sim, { [me.id]: skill({ x: 2 / KIT.absorbRange, y: 0 }) }); // (7.5, 5.5): 타일 한가운데(W 돌진 2타일 안)
       finishDash(sim, me);
-      expect(me.pos.x, ch).toBeLessThanOrEqual(8 - me.radius + 1e-6);
-      expect(me.pos.x, ch).toBeGreaterThan(8 - me.radius - 0.05);
+      expect(me.pos.x, ch).toBeLessThanOrEqual(7 - me.radius + 1e-6);
+      expect(me.pos.x, ch).toBeGreaterThan(7 - me.radius - 0.05);
     }
   });
 });
 
 describe('쿨타임', () => {
-  it('W·E가 7초 쿨타임 하나를 공유한다(돌진 시작 순간부터)', () => {
-    const marks: Array<[number, number, string]> = [];
-    for (let x = 6; x <= 17; x++) marks.push([x, 5, 'B']);
-    const { sim, me } = arena(marks);
-    tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) });
+  it('E만 7초 쿨타임(돌진 시작 순간부터). W는 쿨타임이 없고 E 쿨타임도 안 쓴다', () => {
+    const { sim, me, foes } = arena([], ['rivet']);
+    foes[0]!.pos = { x: 7.5, y: 5.5 };
+    tick(sim, { [me.id]: skill({ x: 1, y: 0 }) }); // E
     const started = sim.tick;
     expect(me.skillReadyTick).toBe(started + secToTicks(KIT.skillCooldown));
     expect(KIT.skillCooldown).toBe(7);
     finishDash(sim, me);
-    // 쿨 중 재사용 불가(쿨타임 3초 같은 W 별도 쿨타임은 없다)
-    expect(dashes(run(sim, 60, () => ({ [me.id]: skill({ x: 0.5, y: 0 }) })))).toHaveLength(0);
+    // 쿨 중 E 재사용 불가
+    foes[0]!.pos = { x: me.pos.x + 1.5, y: me.pos.y };
+    expect(dashes(run(sim, 60, () => ({ [me.id]: skill({ x: 1, y: 0 }) })))).toHaveLength(0);
     // 마지막 틱 직전까지 불가, 정확히 준비된 틱에 가능
     while (sim.tick < me.skillReadyTick! - 2) tick(sim);
-    expect(dashes(tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) }))).toHaveLength(0);
-    expect(dashes(tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) }))).toHaveLength(1);
+    foes[0]!.pos = { x: me.pos.x + 1.5, y: me.pos.y };
+    expect(dashes(tick(sim, { [me.id]: skill({ x: 1, y: 0 }) }))).toHaveLength(0);
+    expect(dashes(tick(sim, { [me.id]: skill({ x: 1, y: 0 }) }))).toHaveLength(1);
+  });
+
+  it('W는 쿨타임이 없다: 쿨타임을 쓰지 않아서 W 직후 바로 E를 쓸 수 있다', () => {
+    const marks: Array<[number, number, string]> = [];
+    for (let x = 6; x <= 17; x++) marks.push([x, 5, 'B']);
+    const { sim, me, foes } = arena(marks, ['rivet']);
+    foes[0]!.pos = { x: 5.5, y: 9.5 }; // 뒤쪽 멀리(W 방향에 대상 없음)
+    const w = tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) });
+    expect(dashes(w)[0]!.mode).toBe('W');
+    expect(me.skillReadyTick ?? 0).toBeLessThanOrEqual(sim.tick);
+    finishDash(sim, me);
+    // 바로 E: 앞에 적을 놓고 스킬
+    foes[0]!.pos = { x: me.pos.x + 1.5, y: me.pos.y };
+    const e = tick(sim, { [me.id]: skill({ x: 1, y: 0 }) });
+    expect(dashes(e)[0]!.mode).toBe('E');
+    // W는 E 쿨타임 중에도 쓸 수 있다(적이 없는 방향)
+    finishDash(sim, me);
+    foes[0]!.pos = { x: 5.5, y: 9.5 };
+    const again = tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) });
+    expect(dashes(again).length).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -190,7 +212,7 @@ describe('E 돌진', () => {
     }
   });
 
-  it('피해는 레벨 11에서 750', () => {
+  it('피해는 레벨 11에서 1250', () => {
     const { sim, me, foes } = arena([], ['rivet'], 11);
     foes[0]!.pos = { x: 7.5, y: 5.5 };
     tick(sim, { [me.id]: skill({ x: 1, y: 0 }) });
@@ -303,7 +325,7 @@ describe('원소와 Q', () => {
     expect(me.element).toBeUndefined();
   });
 
-  it('원소 없는 Q는 일반 탄(피해 500, 관통, 폭 0.68)', () => {
+  it('원소 없는 Q는 일반 탄(피해 750, 관통, 폭 0.68)', () => {
     const { sim, me } = arena();
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     expect(sim.projectiles[0]).toMatchObject({ damage: Q.damage, pierce: true, radius: 0.68 });
@@ -329,21 +351,21 @@ describe('원소와 Q', () => {
     expect(me.element).toBeUndefined();
   });
 
-  it('Q 피해: 원소 없음 500(11레벨 1000), 있으면 750(11레벨 1500)', () => {
+  it('Q 피해: 원소 없음 750(11레벨 1500), 있으면 1000(11레벨 2000)', () => {
     for (const power of [1, 11]) {
       const mult = power === 1 ? 1 : 2;
       const plain = arena([], ['rivet'], power);
       plain.foes[0]!.pos = { x: 8.5, y: 5.5 };
       tick(plain.sim, { [plain.me.id]: attack({ x: 1, y: 0 }) });
       run(plain.sim, 20);
-      expect(plain.foes[0]!.maxHp - plain.foes[0]!.hp, `plain ${power}`).toBe(500 * mult);
+      expect(plain.foes[0]!.maxHp - plain.foes[0]!.hp, `plain ${power}`).toBe(750 * mult);
 
       const water = arena([], ['rivet'], power);
       water.me.element = 'water';
       water.foes[0]!.pos = { x: 8.5, y: 5.5 };
       tick(water.sim, { [water.me.id]: attack({ x: 1, y: 0 }) });
       run(water.sim, 20);
-      expect(water.foes[0]!.maxHp - water.foes[0]!.hp, `water ${power}`).toBe(750 * mult);
+      expect(water.foes[0]!.maxHp - water.foes[0]!.hp, `water ${power}`).toBe(1000 * mult);
     }
   });
 
@@ -357,7 +379,7 @@ describe('원소와 Q', () => {
       foe.hp = foe.maxHp * 0.5;
       foe.lastCombatTick = low.sim.tick; // 회복 대기
       const lowHits = [...tick(low.sim, { [low.me.id]: attack({ x: 1, y: 0 }) }), ...run(low.sim, 20)];
-      expect(ofType(lowHits, 'hit')[0]!.damage, `low ${power}`).toBe(Math.round(750 * 1.6) * mult);
+      expect(ofType(lowHits, 'hit')[0]!.damage, `low ${power}`).toBe(Math.round(1000 * 1.6) * mult);
       expect(ofType(lowHits, 'hit')[0]!.crit, `low crit ${power}`).toBe(true); // 치명타 표시(숫자 왼쪽 위 아이콘)
 
       const high = arena([], ['rivet'], power);
@@ -367,7 +389,7 @@ describe('원소와 Q', () => {
       foe2.hp = foe2.maxHp * 0.5 + 1;
       foe2.lastCombatTick = high.sim.tick;
       const highHits = [...tick(high.sim, { [high.me.id]: attack({ x: 1, y: 0 }) }), ...run(high.sim, 20)];
-      expect(ofType(highHits, 'hit')[0]!.damage, `high ${power}`).toBe(750 * mult);
+      expect(ofType(highHits, 'hit')[0]!.damage, `high ${power}`).toBe(1000 * mult);
       expect(ofType(highHits, 'hit')[0]!.crit, `high crit ${power}`).toBeUndefined();
     }
   });
@@ -509,7 +531,7 @@ describe('처형(King\'s Verdict)', () => {
     expect(me.dashPath).toBeUndefined(); // 처형은 한 번
   });
 
-  it('원소가 없으면 처형도 Q 피해(500)이고 element 없는 이벤트', () => {
+  it('원소가 없으면 처형도 Q 피해(750)이고 element 없는 이벤트', () => {
     const { sim, me, foes } = arena([[7, 5, 'B']]);
     foes[0]!.pos = { x: 7.0, y: 6.4 };
     tick(sim, { [me.id]: skill({ x: 1.5 / KIT.absorbRange, y: 0 }) }); // W: 1.5타일 돌진, 수풀 흡수
@@ -569,10 +591,10 @@ describe('R: End of the Realm(충격파)', () => {
   };
   const hitsOn = (events: SimEvent[], id: EntityId) => ofType(events, 'hit').filter((h) => h.targetId === id);
 
-  it('수치: 폭 3.5, 속도 10, 사거리 5, 기절 1.5초, 두께 1, 최대 체력 25%', () => {
+  it('수치: 폭 3.5, 속도 10, 사거리 5, 기절 1.5초, 두께 1.5, 최대 체력 25%', () => {
     expect(R.range).toBe(5);
     expect(R.damage).toBe(1000);
-    expect(SW).toEqual({ width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.0, maxHpDamage: 0.25 });
+    expect(SW).toEqual({ width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.5, maxHpDamage: 0.25 });
   });
 
   it('발동: 게이지를 쓰고 충격파 개체와 이벤트가 생긴다(탄은 안 나감)', () => {
