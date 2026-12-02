@@ -2177,12 +2177,12 @@ export class Sim implements SimView {
     u.dashPath = undefined;
   }
 
-  private heal(u: Fighter, amount: number) {
+  private heal(u: Fighter, amount: number, sourceId: EntityId = u.id) {
     if (!u.alive || amount <= 0 || this.over) return;
     const healed = Math.min(amount, u.maxHp - u.hp);
     if (healed <= 0) return;
     u.hp += healed;
-    this.events.push({ type: 'heal', targetId: u.id, amount: healed, pos: { ...u.pos } });
+    this.events.push({ type: 'heal', targetId: u.id, amount: healed, pos: { ...u.pos }, sourceId });
   }
 
   private kill(u: Unit, sourceId: EntityId) {

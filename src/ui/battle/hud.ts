@@ -136,14 +136,14 @@ export class BattleHud {
     const s = this.session;
     if (!s) return;
     for (const e of events) {
-      // 나와 관련된 것만 띄운다: 내가 입힌 피해, 내가 입은 피해, 내가 받은 회복. 다른 사람끼리의 피해·회복은 띄우지 않는다
+      // 나와 관련된 것만 띄운다: 내가 입힌 피해, 내가 입은 피해, 내가 받거나 준 회복. 다른 사람끼리의 피해·회복은 띄우지 않는다
       if (e.type === 'hit' && e.damage > 0) {
         const taken = e.targetId === s.playerId;
         const dealt = e.sourceId === s.playerId;
         if (!taken && !dealt) continue;
         const kind = taken ? 'taken' : e.isSuper ? 'super' : 'dealt';
         this.addPop(e.targetId, e.pos, e.damage, kind, !!e.crit);
-      } else if (e.type === 'heal' && e.amount > 0 && e.targetId === s.playerId) {
+      } else if (e.type === 'heal' && e.amount > 0 && (e.targetId === s.playerId || e.sourceId === s.playerId)) {
         this.addPop(e.targetId, e.pos, e.amount, 'heal');
       }
     }
