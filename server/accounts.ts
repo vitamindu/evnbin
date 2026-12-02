@@ -143,6 +143,37 @@ function mainFighter(p: Profile): FighterId {
   return best;
 }
 
+/** 남기는 전적: 랭크 경기이고 상대·아군에 봇이 없다 */
+const isKeptRecord = (r: MatchRecord): boolean => r.ranked === true && !r.players?.some((p) => p.bot);
+
+/**
+ * 예전에 쌓인 봇전·비랭크전 전적을 지운다. 지운 판은 합계(판수·승무패·KO 등)에서도 뺀다
+ * (기록은 최근 HISTORY_KEEP판만 남아 있어서, 그보다 오래된 판은 구분할 수 없어 합계에 그대로 남는다).
+ * 바뀌었으면 true.
+ */
+export function purgeHistory(u: { history?: MatchRecord[]; historyTotals?: HistoryTotals }): boolean {
+  const list = u.history;
+  if (!list?.length) return false;
+  const kept = list.filter(isKeptRecord);
+  if (kept.length === list.length) return false;
+  const t = u.historyTotals;
+  if (t) {
+    for (const r of list) {
+      if (isKeptRecord(r)) continue;
+      t.games = Math.max(0, t.games - 1);
+      if (r.outcome === 'win') t.wins = Math.max(0, t.wins - 1);
+      else if (r.outcome === 'draw') t.draws = Math.max(0, t.draws - 1);
+      else t.losses = Math.max(0, t.losses - 1);
+      t.kills = Math.max(0, t.kills - r.kills);
+      t.deaths = Math.max(0, t.deaths - r.deaths);
+      t.damage = Math.max(0, t.damage - r.damage);
+      if (r.mvp) t.mvps = Math.max(0, t.mvps - 1);
+    }
+  }
+  u.history = kept;
+  return true;
+}
+
 const emptyTotals = (): HistoryTotals => ({ games: 0, wins: 0, draws: 0, losses: 0, kills: 0, deaths: 0, damage: 0, mvps: 0 });
 
 /** 예전 파일(직급·채팅 없음)을 지금 모양으로 */
@@ -253,6 +284,9 @@ export class AccountStore {
     }
     const t = this.now();
     let migrated = 0;
+    // 전적 정리: 봇전·비랭크전 기록은 지운다(합계에서도 뺀다)
+    let purged = 0;
+    for (const u of Object.values(this.data.users)) if (purgeHistory(u)) purged++;
     // 닉네임이 있는 계정을 먼저 등록하고, 없는 계정(예전 파일)은 아이디로 만든다
     const entries = Object.entries(this.data.users);
     for (const [key, u] of entries) {
@@ -272,10 +306,9 @@ export class AccountStore {
     }
     // 없어진 계정을 가리키는 친구 정리
     for (const u of Object.values(this.data.users)) u.friends = u.friends.filter((f) => this.data.users[f]);
-    if (migrated) {
-      this.log(`[accounts] gave nicknames to ${migrated} older account(s)`);
-      this.save();
-    }
+    if (purged) this.log(`[accounts] removed bot/unranked match history from ${purged} account(s)`);
+    if (migrated) this.log(`[accounts] gave nicknames to ${migrated} older account(s)`);
+    if (migrated || purged) this.save();
   }
 
   /** 아이디에서 쓸 수 있는 닉네임: 10자로 자르고, 겹치면 뒤에 숫자 */
@@ -1008,10 +1041,10 @@ export class AccountStore {
     return { top: entries, me: mine, total: all.length };
   }
 
-  /** 전적 한 판 남기기 */
+  /** 전적 한 판 남기기. 랭크 경기(봇 없는 양 팀 동수 3명 이상)만 남긴다 — 봇전·비랭크전은 기록하지 않는다 */
   recordMatch(key: string, rec: MatchRecord): void {
     const u = this.data.users[key];
-    if (!u) return;
+    if (!u || !isKeptRecord(rec)) return;
     u.history = [rec, ...(u.history ?? [])].slice(0, HISTORY_KEEP);
     const t = (u.historyTotals ??= emptyTotals());
     t.games++;

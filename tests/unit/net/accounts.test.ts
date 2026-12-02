@@ -233,17 +233,10 @@ describe('account HTTP API', () => {
     expect(me.profile.coins).toBe(10);
     expect(me.profile.fighters.volley!.trophies).toBe(0);
     expect(server!.accounts.size).toBe(1); // 게스트는 계정이 생기지 않는다
-    // 전적: 계정에만 한 판이 남는다(나 + 게스트 2명)
+    // 전적: 이 판은 비랭크(양 팀 사람 수가 다름)라서 남지 않는다. 랭크 경기만 기록한다
     const hist = (await (await fetch(base + '/api/history', { headers: { authorization: `Bearer ${token}` } })).json()) as HistoryResponse;
-    expect(hist.records).toHaveLength(1);
-    const rec = hist.records[0]!;
-    expect(rec.outcome).toBe('draw');
-    expect(rec.mode).toBe('teamfight');
-    expect(rec.fighterId).toBe('volley');
-    expect(rec.players).toHaveLength(3);
-    expect(rec.players.filter((p) => p.me).map((p) => p.name)).toEqual(['Hero']);
-    expect(rec.players.every((p) => !p.bot)).toBe(true);
-    expect(hist.totals).toMatchObject({ games: 1, draws: 1, wins: 0, losses: 0 });
+    expect(hist.records).toHaveLength(0);
+    expect(hist.totals.games).toBe(0);
     for (const c of [a, g, bad]) c.ws.close();
   });
 });
