@@ -1277,7 +1277,15 @@ export class Sim implements SimView {
     if (!element) return;
     const shot = this.projectiles[this.projectiles.length - 1]!;
     shot.element = element;
-    if (wasStealth) shot.noStealth = true; // 은신을 풀며 쏜 수풀 Q는 다시 은신을 걸지 않는다
+    // 수풀 원소 Q는 쓰는 순간(안 맞아도) 2초 은신. 단 은신을 풀며 쏜 Q는 다시 은신을 걸지 않는다
+    if (element === 'grass' && !wasStealth) this.grantStealth(f, kit.grass.stealthSec);
+  }
+
+  private grantStealth(f: Fighter, sec: number) {
+    if (!f.alive) return;
+    f.stealthUntilTick = this.tick + secToTicks(sec);
+    f.revealedUntil = this.tick; // 공격 직후의 노출은 걷고 완전히 사라진다
+    this.events.push({ type: 'stealth', unitId: f.id, on: true });
   }
 
   /** 처형: 방금 돌진한 경로 전체의 띠(폭 = Q 폭)에 있는 모든 적이 Q 피해를 한 번씩. 원소 효과 적용·소모 */
@@ -1290,19 +1298,20 @@ export class Sim implements SimView {
     f.execUntilTick = undefined;
     if (dist(path.from, path.to) > 1e-6) f.facing = angleOf({ x: path.to.x - path.from.x, y: path.to.y - path.from.y });
     const half = spec.projectileRadius ?? 0.68;
-    const flags: { noStealth?: boolean; stealthGiven?: boolean } = wasStealth ? { noStealth: true } : {};
     const base = element ? kit.elementQDamage : spec.damage;
     this.events.push({ type: 'execution', unitId: f.id, from: { ...path.from }, to: { ...path.to }, ...(element ? { element } : {}) });
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team) continue;
       if (!segmentCircle(path.from, path.to, u.pos, half + u.radius)) continue;
       this.damage(u, element === 'earth' ? earthDamage(base, u, kit.earth) : base, f.id, false);
-      if (element) this.applyQueenElement(f, element, u, flags);
+      if (element) this.applyQueenElement(f, element, u);
     }
+    // 처형도 Q: 수풀 원소면 쓰는 순간 은신(이미 은신 중이었다면 걸지 않는다)
+    if (element === 'grass' && !wasStealth) this.grantStealth(f, kit.grass.stealthSec);
   }
 
-  /** Q(또는 처형)에 맞은 적에게 원소 효과: 물 = 속박 후 둔화, 수풀 = KARIA 은신(한 번만), 대지 = 피해 보너스(damage 쪽) */
-  private applyQueenElement(owner: Unit | undefined, element: Element, u: Unit, flags: { noStealth?: boolean; stealthGiven?: boolean }) {
+  /** Q(또는 처형)에 맞은 적에게 원소 효과: 물 = 속박 후 둔화, 수풀(은신은 쓰는 순간 걸린다), 대지 = 피해 보너스(damage 쪽) */
+  private applyQueenElement(owner: Unit | undefined, element: Element, u: Unit) {
     if (owner?.type !== 'fighter') return;
     const kit = getFighter(owner.fighterId).elementKit;
     if (!kit) return;
@@ -1315,11 +1324,6 @@ export class Sim implements SimView {
       u.slowedUntilTick = Math.max(u.slowedUntilTick ?? 0, rootUntil + secToTicks(kit.water.slowSec));
       u.slowAmount = Math.max(prevSlow, kit.water.slow);
       this.events.push({ type: 'root', unitId: u.id, untilTick: u.rootedUntilTick });
-    } else if (element === 'grass' && owner.alive && !flags.noStealth && !flags.stealthGiven) {
-      flags.stealthGiven = true;
-      owner.stealthUntilTick = this.tick + secToTicks(kit.grass.stealthSec);
-      owner.revealedUntil = this.tick; // 공격 직후의 노출은 걷고 완전히 사라진다
-      this.events.push({ type: 'stealth', unitId: owner.id, on: true });
     }
   }
 
@@ -2025,7 +2029,7 @@ export class Sim implements SimView {
       if (kit) amount = earthDamage(amount, u, kit.earth);
     }
     this.damage(u, amount, p.ownerId, p.isSuper, p.superSourceId);
-    if (p.element) this.applyQueenElement(owner, p.element, u, p);
+    if (p.element) this.applyQueenElement(owner, p.element, u);
     if (p.chainSkill) {
       if (u.type === 'fighter') {
         const untilTick = this.tick + secToTicks(getFighter('chainer').chainKit!.stunDuration);

@@ -159,10 +159,6 @@ export interface Projectile {
   pierce: boolean;
   /** KARIA Q: 발사 때 소모한 원소(맞은 적마다 효과를 건다) */
   element?: Element;
-  /** KARIA Q: 은신 중에 쏜 탄이면 수풀 원소여도 새 은신을 걸지 않는다 */
-  noStealth?: boolean;
-  /** KARIA Q 수풀: 이미 은신을 걸었는가(한 번만) */
-  stealthGiven?: boolean;
   /** 남은 튕김 횟수. 있고 0보다 크면 벽(부서지지 않은 벽·단단한 벽·맵 끝)에서 반사되어 남은 사거리만큼 더 간다 */
   bounces?: number;
   hitIds: EntityId[];

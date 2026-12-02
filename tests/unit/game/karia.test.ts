@@ -424,13 +424,12 @@ describe('물: 속박 → 둔화', () => {
 });
 
 describe('수풀: 은신', () => {
-  it('적중하면 2초 은신, 적 시야에서 사라진다. 못 맞히면 은신 없음', () => {
+  it('수풀 원소 Q를 쓰는 순간 2초 은신(안 맞아도), 적 시야에서 사라진다', () => {
     const { sim, me, foes } = arena();
     const foe = foes[0]!;
     foe.pos = { x: 5.5 + 2.8, y: 5.5 }; // BUSH_REVEAL_DIST(2.5) 밖
     me.element = 'grass';
-    tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
-    const events = runUntil(sim, () => me.stealthUntilTick !== undefined, 60);
+    const events = tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     expect(ofType(events, 'stealth')).toContainEqual({ type: 'stealth', unitId: me.id, on: true });
     expect(me.stealthUntilTick).toBe(sim.tick + secToTicks(KIT.grass.stealthSec));
     expect(isVisibleTo(sim, me, 1)).toBe(false);
@@ -448,9 +447,9 @@ describe('수풀: 은신', () => {
 
     const miss = arena();
     miss.me.element = 'grass';
+    miss.foes.forEach((f) => (f.pos = { x: 20, y: 20 })); // 아무도 못 맞힌다
     tick(miss.sim, { [miss.me.id]: attack({ x: 1, y: 0 }) });
-    run(miss.sim, 40);
-    expect(miss.me.stealthUntilTick).toBeUndefined();
+    expect(miss.me.stealthUntilTick).toBe(miss.sim.tick + secToTicks(KIT.grass.stealthSec));
     expect(miss.me.element).toBeUndefined();
   });
 

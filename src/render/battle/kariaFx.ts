@@ -253,28 +253,24 @@ export class KariaFx {
 
   /** 돌진 잔상(간단): 경로를 따라 보라 그림자 4개가 차례로 사라지고 바닥에 얇은 띠가 남는다 */
   /**
-   * 숨어 있는(수풀·은신) KARIA의 돌진·처형: 모습은 안 보이고 지나간 자리에 옅은 회색 선만 잠깐 남긴다.
-   * 피해는 그대로 들어간다(판정은 sim이 한다).
+   * 은신 중인 KARIA가 공격을 맞았을 때: 모습은 안 보이고 그 자리에 회색 윤곽선만 잠깐 뜬다.
+   * 몸 모양 캡슐을 뒤집은 얇은 회색 껍질 + 발밑 회색 고리(위치만 알 수 있게).
    */
-  ghostLine(from: Vec2, to: Vec2) {
-    const len = Math.max(0.2, Math.hypot(to.x - from.x, to.y - from.y));
-    const mat = new THREE.MeshBasicMaterial({ color: '#b8bcc8', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
-    const line = new THREE.Mesh(this.planeGeo, mat);
-    line.scale.set(len, 1, 0.14);
-    line.position.set(from.x + (to.x - from.x) / 2, 0.1, from.y + (to.y - from.y) / 2);
-    line.rotation.y = -Math.atan2(to.y - from.y, to.x - from.x);
-    this.addEffect(line, 0.4, (k) => (mat.opacity = 0.3 * (1 - k)), () => mat.dispose());
-  }
-
-  /** 숨은 KARIA의 Q: 링은 안 보이고 옅은 회색 선만 날아간다 */
-  buildGhostShot(): THREE.Group {
-    const mat = this.mat('ghost-shot', '#b8bcc8', 0.28, { side: THREE.DoubleSide });
-    const line = new THREE.Mesh(this.planeGeo, mat);
-    line.scale.set(1.6, 1, 0.12);
-    line.position.x = -0.6;
+  hitOutline(pos: Vec2) {
+    const mat = new THREE.MeshBasicMaterial({ color: '#c9cdd8', transparent: true, opacity: 0.55, depthWrite: false, depthTest: false, side: THREE.BackSide });
+    const shell = new THREE.Mesh(this.capsuleGeo, mat);
+    shell.scale.setScalar(1.18);
+    shell.position.set(pos.x, 0.6, pos.y);
+    shell.renderOrder = 6;
+    const ringMat = new THREE.MeshBasicMaterial({ color: '#c9cdd8', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 28).rotateX(-Math.PI / 2), ringMat);
+    ring.position.set(pos.x, 0.06, pos.y);
     const g = new THREE.Group();
-    g.add(line);
-    return g;
+    g.add(shell, ring);
+    this.addEffect(g, 0.7, (k) => {
+      mat.opacity = 0.55 * (1 - k);
+      ringMat.opacity = 0.5 * (1 - k);
+    }, () => (mat.dispose(), ringMat.dispose(), ring.geometry.dispose()));
   }
 
   dashAfterimage(from: Vec2, to: Vec2, yaw: number) {
