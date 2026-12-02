@@ -211,7 +211,7 @@
   left: 0;
   top: 0;
   transform: translate(-50%, -50%);
-  font-size: 28px;
+  font-size: 23px;
   line-height: 1;
   white-space: nowrap;
   --o: 2.5px;
@@ -222,42 +222,41 @@
   align-items: flex-start;
 }
 .pop-crit {
-  width: 0.62em;
-  height: 0.62em;
-  margin-right: 1px;
-  margin-top: -0.3em;
+  width: 30px;
+  height: 30px;
+  margin: -26px -8px 0 0;
   flex: none;
-  background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 6.4L21 3.6l-3 6.8 5.4 3-6.6 1 .8 7-5.2-4.6L7.6 22l.2-7L1.4 12.6 7.8 10 5 3.6l6 3z' fill='%23ff3b1d' stroke='%23fff' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M12 7.5l1.4 3.6 3.6.4-2.8 2.4.9 3.6L12 15.6l-3.1 1.9.9-3.6L7 11.5l3.6-.4z' fill='%23ffb02e'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
 }
 .pop-crit[hidden] {
   display: none;
 }
 .pop.is-dealt .pop-label {
   color: #ffffff;
-  font-size: 34px;
-  --o: 3px;
-  filter: drop-shadow(0 0 7px #ffcf40);
+  font-size: 28px;
+  --o: 2.5px;
+  filter: drop-shadow(0 0 6px #ffcf40);
 }
 .pop.is-super .pop-label {
   color: var(--yellow);
-  font-size: 36px;
+  font-size: 30px;
   --o: 3px;
 }
 .pop.is-taken .pop-label {
   color: #ff7a7a;
-  font-size: 28px;
+  font-size: 23px;
   --o: 2px;
   filter: drop-shadow(0 0 3px #ff244f);
 }
 .pop.is-heal .pop-label {
   color: #79ff9e;
-  font-size: 29px;
+  font-size: 24px;
   --o: 2px;
   filter: drop-shadow(0 0 4px #22d96c);
 }
 .pop.is-other .pop-label {
   color: #d5dcff;
-  font-size: 22px;
+  font-size: 18px;
 }
 
 /* ───────────── 쓰러짐 / 부활 카운트다운 ───────────── */

@@ -53,7 +53,7 @@ interface Pop {
   /** 숫자 글자(label 안) */
   num: HTMLElement;
   /** 조건부 추가 피해(치명타) 표시: 숫자 왼쪽 위 */
-  crit: HTMLElement;
+  crit: HTMLImageElement;
   hasCrit: boolean;
   active: boolean;
   targetId: EntityId;
@@ -92,7 +92,10 @@ export class BattleHud {
     this.popLayer = el('div', 'hud-pops');
     for (let i = 0; i < POP_POOL; i++) {
       const num = txt('', 'pop-num');
-      const crit = el('i', 'pop-crit');
+      const crit = el('img', 'pop-crit') as HTMLImageElement;
+      crit.src = `${import.meta.env.BASE_URL}effects/crit.webp`;
+      crit.alt = '';
+      crit.draggable = false;
       crit.hidden = true;
       const label = el('span', 'pop-label', [crit, num]);
       const root = el('div', 'pop', [label]);
