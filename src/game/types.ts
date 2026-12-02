@@ -69,8 +69,10 @@ export interface Fighter extends UnitBase {
   stunnedUntilTick?: number;
   /** KARIA: 지금 흡수한 원소(없으면 없음). Q 한 발에 소모, 죽으면 초기화 */
   element?: Element;
-  /** KARIA: 스킬(W·E 공유) 재사용 가능 틱 */
+  /** KARIA: 스킬 재사용 가능 틱(E를 쓰면 7초, W 후 5초 안에 E를 안 쓰면 2초) */
   skillReadyTick?: number;
+  /** KARIA: W를 쓴 뒤 E를 쓸 수 있는 마감 틱(이 안에는 W 재사용 불가, 넘기면 스킬에 짧은 쿨타임) */
+  skillWindowUntil?: number;
   /** 속박 종료 틱: 이동 입력 무시·이동기 사용 불가(공격·스킬은 가능). 하드 CC */
   rootedUntilTick?: number;
   /** 은신 종료 틱: 적 시야에서 사라진다(수풀과 같은 규칙). 공격하면 풀린다 */

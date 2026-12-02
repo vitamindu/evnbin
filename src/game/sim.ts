@@ -770,6 +770,11 @@ export class Sim implements SimView {
     f.moving = false;
     // 은신 시간이 다 되면 풀린다
     if (f.stealthUntilTick !== undefined && this.tick >= f.stealthUntilTick) this.endStealth(f);
+    // KARIA: W 뒤 5초 안에 E를 안 쓰면 스킬 전체에 2초 쿨타임
+    if (f.skillWindowUntil !== undefined && this.tick >= f.skillWindowUntil) {
+      f.skillWindowUntil = undefined;
+      f.skillReadyTick = Math.max(f.skillReadyTick ?? 0, this.tick + secToTicks(getFighter(f.fighterId).elementKit?.wExpireCooldown ?? 2));
+    }
     // 처형 입력 버퍼는 돌진 중에만 유효하다(기절·넉백·속박으로 돌진이 끊기면 사라진다)
     if (f.bufferedAttack && f.action?.kind !== 'queenDash') f.bufferedAttack = undefined;
     // Chainer: E2·W 대기 시간이 지나면 콤보가 끝나고 E1 대기시간으로 돌아간다
@@ -1126,6 +1131,8 @@ export class Sim implements SimView {
     const kit = def.elementKit;
     if (!kit || f.action) return;
     if (this.isRooted(f)) return;
+    // 스킬 쿨타임(E 뒤 7초, W 뒤 5초 안에 E를 안 쓴 뒤 2초) 중이면 아무 일 없음
+    if (this.tick < (f.skillReadyTick ?? 0)) return;
     let dir: number;
     let mag = 1;
     if (aim && len(aim) > MIN_AIM_LEN) {
@@ -1136,8 +1143,6 @@ export class Sim implements SimView {
     }
     const target = this.findQueenTarget(f, dir);
     if (target) {
-      // E만 쿨타임(7초)이 있다. 쿨타임 중이면 아무 일 없음
-      if (this.tick < (f.skillReadyTick ?? 0)) return;
       const dx = target.pos.x - f.pos.x;
       const dy = target.pos.y - f.pos.y;
       const u = Math.hypot(dx, dy) > 1e-6 ? Math.atan2(dy, dx) : dir;
@@ -1146,6 +1151,8 @@ export class Sim implements SimView {
       this.startQueenDash(f, def, u, length, 'E', canCrossThinWall(this.grid, f.pos, u, length, target.pos));
       return;
     }
+    // W는 연속으로 못 쓴다: W 뒤 5초(E를 쓸 수 있는 시간) 안에는 E만 가능
+    if ((f.skillWindowUntil ?? 0) > this.tick) return;
     const reach = kit.absorbRange * mag;
     const p = { x: f.pos.x + Math.cos(dir) * reach, y: f.pos.y + Math.sin(dir) * reach };
     const element = absorbElement(this.grid.get(Math.floor(p.x), Math.floor(p.y)));
@@ -1185,8 +1192,13 @@ export class Sim implements SimView {
   private startQueenDash(f: Fighter, def: FighterDef, dir: number, length: number, mode: 'W' | 'E', passWall: boolean) {
     const kit = def.elementKit!;
     const from = { ...f.pos };
-    // E만 쿨타임을 쓴다(W는 쿨타임도 없고 E 쿨타임도 건드리지 않아서, W 직후 바로 E를 쓸 수 있다)
-    if (mode === 'E') f.skillReadyTick = this.tick + secToTicks(kit.skillCooldown);
+    // E: 쓰는 순간부터 7초 쿨타임(W 뒤에 썼어도 E를 쓴 순간부터). W: 쿨타임 없이 E를 쓸 수 있는 5초 창이 열린다
+    if (mode === 'E') {
+      f.skillReadyTick = this.tick + secToTicks(kit.skillCooldown);
+      f.skillWindowUntil = undefined;
+    } else {
+      f.skillWindowUntil = this.tick + secToTicks(kit.wWindowSec);
+    }
     f.facing = dir;
     f.dashPath = undefined;
     f.execUntilTick = undefined;
@@ -1228,6 +1240,8 @@ export class Sim implements SimView {
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team || act.hitIds.includes(u.id)) continue;
       if (!segmentCircle(from, to, u.pos, f.radius + u.radius)) continue;
+      // W 돌진은 피해가 없다(원소 흡수 + 이동뿐). 피해는 E 돌진만 준다
+      if (act.mode !== 'E') continue;
       act.hitIds.push(u.id);
       this.markCombat(f); // 피해를 주면 은신이 풀린다
       this.damage(u, kit.dashDamage, f.id, false);
@@ -2167,6 +2181,7 @@ export class Sim implements SimView {
   /** 죽거나 부활할 때: 원소·은신·속박·둔화·처형 상태를 모두 지운다 */
   private clearQueenState(u: Fighter) {
     u.element = undefined;
+    u.skillWindowUntil = undefined;
     if (u.stealthUntilTick !== undefined) {
       u.stealthUntilTick = undefined;
       this.events.push({ type: 'stealth', unitId: u.id, on: false });

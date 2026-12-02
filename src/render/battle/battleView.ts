@@ -980,7 +980,9 @@ export class BattleView {
     const tv = found ? this.units.get(found.id) : undefined;
     const p = v.model.root.position;
     let element = null as ReturnType<typeof absorbElement>;
-    if (!found) {
+    // W를 쓴 뒤 5초 안에는 W를 다시 못 쓴다(대상이 없으면 ×)
+    const wLocked = (f.skillWindowUntil ?? 0) > sim.tick;
+    if (!found && !wLocked) {
       const reach = getFighter(f.fighterId).elementKit!.absorbRange * k;
       element = absorbElement(this.grid.get(Math.floor(f.pos.x + Math.cos(dir) * reach), Math.floor(f.pos.y + Math.sin(dir) * reach)));
     }

@@ -144,15 +144,16 @@ export class BattleInput {
     const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
     this.skillStick.setElementKit(skillBtn && !chainer);
     if (skillBtn && !chainer) {
-      // KARIA: 가운데 원소 아이콘 + 7초 쿨타임 링(남은 초는 숫자 태그). 쿨타임은 W·E 공유
+      // KARIA: 가운데 원소 아이콘 + 쿨타임 링(남은 초는 숫자 태그). W를 쓰면 5초 동안 "E n"(E만 가능), 못 쓰고 지나면 2초 쿨타임
       const kit = getFighter(p.fighterId).elementKit;
       const total = Math.max(1, (kit?.skillCooldown ?? 7) * 30);
       const remaining = Math.max(0, (p.skillReadyTick ?? 0) - s.state.tick);
       this.skillStick.setElement(p.element);
       this.skillStick.setCooldownProgress(1 - Math.min(1, remaining / total));
-      this.skillStick.setTag(remaining > 0 ? `${Math.ceil(remaining / 30)}` : '');
+      const window = Math.max(0, (p.skillWindowUntil ?? 0) - s.state.tick);
+      this.skillStick.setTag(remaining > 0 ? `${Math.ceil(remaining / 30)}` : window > 0 ? `E ${Math.ceil(window / 30)}` : '');
       this.skillStick.el.classList.toggle('is-cooldown', remaining > 0);
-      this.skillStick.setWReady(false);
+      this.skillStick.setWReady(remaining <= 0 && window > 0);
     }
     if (chainer) {
       const phase = p.chainSkillPhase;

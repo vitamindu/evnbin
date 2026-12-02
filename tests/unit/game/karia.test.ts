@@ -194,6 +194,57 @@ describe('쿨타임', () => {
     const again = tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) });
     expect(dashes(again).length).toBeGreaterThanOrEqual(0);
   });
+  it('W → E → 7초: W 뒤 5초 안에 E를 쓰면 E를 쓴 순간부터 7초 쿨타임', () => {
+    const marks: Array<[number, number, string]> = [];
+    for (let x = 6; x <= 17; x++) marks.push([x, 5, 'B']);
+    const { sim, me, foes } = arena(marks, ['rivet']);
+    foes[0]!.pos = { x: 5.5, y: 9.5 }; // W 방향에는 대상 없음
+    const w = tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) });
+    expect(dashes(w)[0]!.mode).toBe('W');
+    // W는 쿨타임을 시작하지 않고, 5초짜리 E 창이 열린다
+    expect(me.skillReadyTick ?? 0).toBeLessThanOrEqual(sim.tick);
+    expect(me.skillWindowUntil).toBe(sim.tick + secToTicks(KIT.wWindowSec));
+    finishDash(sim, me);
+    // 창 안에서 W를 또 쓸 수는 없다(대상이 없으면 아무 일 없음)
+    expect(dashes(tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) }))).toHaveLength(0);
+    // E: 쓴 순간부터 7초
+    run(sim, 60);
+    foes[0]!.pos = { x: me.pos.x + 1.5, y: me.pos.y };
+    const e = tick(sim, { [me.id]: skill({ x: 1, y: 0 }) });
+    expect(dashes(e)[0]!.mode).toBe('E');
+    expect(me.skillReadyTick).toBe(sim.tick + secToTicks(7));
+    expect(me.skillWindowUntil).toBeUndefined();
+  });
+
+  it('W 뒤 5초 안에 E를 안 쓰면 스킬에 2초 쿨타임(W도 E도 못 씀), 그 뒤엔 다시 W 가능', () => {
+    const marks: Array<[number, number, string]> = [];
+    for (let x = 6; x <= 17; x++) marks.push([x, 5, 'B']);
+    const { sim, me, foes } = arena(marks, ['rivet']);
+    foes[0]!.pos = { x: 5.5, y: 9.5 };
+    tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) });
+    const until = me.skillWindowUntil!;
+    finishDash(sim, me);
+    while (sim.tick < until - 1) tick(sim);
+    expect(me.skillWindowUntil).toBeDefined();
+    tick(sim); // 창이 끝나는 틱
+    expect(me.skillWindowUntil).toBeUndefined();
+    expect(me.skillReadyTick).toBe(until + secToTicks(2));
+    // 2초 동안은 W도 못 쓴다
+    expect(dashes(run(sim, 30, () => ({ [me.id]: skill({ x: 0.5, y: 0 }) })))).toHaveLength(0);
+    // 2초가 지나면 다시 W 가능
+    while (sim.tick < me.skillReadyTick!) tick(sim);
+    expect(dashes(tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) }))[0]!.mode).toBe('W');
+  });
+
+  it('W 돌진은 피해가 없고, E 돌진만 피해를 준다. 적에게 닿은 W는 은신도 안 풀고 피해도 없다', () => {
+    const marks: Array<[number, number, string]> = [];
+    for (let x = 6; x <= 17; x++) marks.push([x, 5, 'B']);
+    const { sim, me, foes } = arena(marks, ['rivet']);
+    foes[0]!.pos = { x: 6.5, y: 5.9 }; // 경로 위지만 각도가 커서 E 대상은 아님
+    tick(sim, { [me.id]: skill({ x: 0.5, y: 0 }) });
+    finishDash(sim, me);
+    expect(foes[0]!.hp).toBe(foes[0]!.maxHp);
+  });
 });
 
 describe('E 돌진', () => {

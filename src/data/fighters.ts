@@ -207,8 +207,11 @@ export interface FighterDef {
   elementKit?: {
     skillName: string;
     skillDescription: string;
-    /** E(대상 돌진) 쿨타임(초). E 돌진이 시작되는 순간부터 센다. W(원소 흡수 돌진)는 쿨타임이 없고 E 쿨타임도 쓰지 않는다 */
+    /** E(대상 돌진) 쿨타임(초). E를 쓰는 순간부터 센다(W로 시작했어도 E를 쓴 순간부터) */
     skillCooldown: number;
+    /** W 뒤에 E를 쓸 수 있는 시간(초). 이 안에는 W를 다시 못 쓰고, 넘기면 스킬 전체에 wExpireCooldown초 쿨타임 */
+    wWindowSec: number;
+    wExpireCooldown: number;
     /** E 돌진 최대 거리(타일)와 W 돌진 최대 거리, 속도(타일/초), 돌진 경로 피해(1레벨 기본값, W·E 같음) */
     dashRange: number;
     wDashRange: number;
@@ -751,12 +754,14 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     elementKit: {
       skillName: 'Royal Authority',
-      skillDescription: '적을 보고 쓰면 돌진, 지형을 보고 쓰면 원소를 흡수하며 돌진해요. 돌진 직후 평타를 누르면 경로 전체를 베어요(King\'s Verdict).',
+      skillDescription: '적을 보고 쓰면 돌진(E), 지형을 보고 쓰면 원소를 흡수하며 짧게 이동해요(W). W 뒤 5초 안에 E를 쓸 수 있어요. 돌진 직후 평타를 누르면 경로 전체를 베어요(King\'s Verdict).',
       skillCooldown: 7,
+      wWindowSec: 5,
+      wExpireCooldown: 2,
       dashRange: 3,
       wDashRange: 2,
       dashSpeed: 15,
-      dashDamage: 625, // 11레벨 1250
+      dashDamage: 625, // E 돌진 피해, 11레벨 1250(W 돌진은 피해 없음)
       aimConeDeg: 10,
       targetSearchRange: 3.45,
       absorbRange: 7,
