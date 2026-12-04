@@ -1687,6 +1687,7 @@ export class Sim implements SimView {
       knockback: spec.knockback,
       ...(spec.damageFar !== undefined ? { damageFar: spec.damageFar, range: spec.range } : {}),
       pierce: spec.pierce,
+      ...(spec.puddle ? { puddle: spec.puddle } : {}),
       ...(spec.bounces > 0 ? { bounces: spec.bounces } : {}),
       ...(groupId !== undefined ? { groupId } : {}),
       hitIds: [],
@@ -2030,6 +2031,7 @@ export class Sim implements SimView {
         keep.push(p);
         continue;
       }
+      if (p.puddle && !this.over) this.spawnFireZone(p.ownerId, p.team, p.pos, p.puddle, p.isSuper, p.superSourceId);
       if (p.chainSkill) {
         const owner = this.getUnit(p.ownerId);
         // 사슬이 아무에게도 안 맞고 끝났다: 콤보 종료(E1 대기시간)
@@ -2285,6 +2287,24 @@ export class Sim implements SimView {
     }
   }
 
+  /** 불길 구역(Zone.fire) 하나를 만든다: ALEMBIC 웅덩이와 ORBIT 로켓 폭발 지점이 같이 쓴다 */
+  private spawnFireZone(ownerId: EntityId, team: Team, pos: Vec2, puddle: { radius: number; duration: number; slow: number; dps: number }, isSuper: boolean, superSourceId?: FighterId) {
+    this.zones.push({
+      id: this.nextId++,
+      type: 'zone',
+      ownerId,
+      team,
+      pos: { ...pos },
+      radius: puddle.radius,
+      untilTick: this.tick + Math.max(1, secToTicks(puddle.duration)),
+      slow: puddle.slow,
+      dps: puddle.dps,
+      fire: true,
+      isSuper,
+      ...(superSourceId ? { superSourceId } : {}),
+    });
+  }
+
   private stepLobs() {
     if (!this.lobs.length) return;
     const keep: Lob[] = [];
@@ -2305,22 +2325,7 @@ export class Sim implements SimView {
         if (kb && u.alive) this.applyKnockback(u, u.pos.x - l.to.x, u.pos.y - l.to.y, kb, angleOf({ x: l.to.x - l.from.x, y: l.to.y - l.from.y }));
       }
       this.lobKnock.delete(l.id);
-      if (l.puddle && !this.over) {
-        this.zones.push({
-          id: this.nextId++,
-          type: 'zone',
-          ownerId: l.ownerId,
-          team: l.team,
-          pos: { ...l.to },
-          radius: l.puddle.radius,
-          untilTick: this.tick + Math.max(1, secToTicks(l.puddle.duration)),
-          slow: l.puddle.slow,
-          dps: l.puddle.dps,
-          fire: true,
-          isSuper: l.isSuper,
-          ...(l.superSourceId ? { superSourceId: l.superSourceId } : {}),
-        });
-      }
+      if (l.puddle && !this.over) this.spawnFireZone(l.ownerId, l.team, l.to, l.puddle, l.isSuper, l.superSourceId);
     }
     this.lobs = keep;
   }

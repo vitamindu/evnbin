@@ -121,9 +121,9 @@ test('목록 6열 3줄 세로 스크롤 + 신규 3명 카드·상세·역할 칩
     expect(await card.locator('img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), `${id} portrait`).toBe(true);
     await expect(card.locator('.role-chip svg')).toHaveCount(1);
   }
-  await expect(page.locator('.fcard[data-fighter="totem"] .role-chip')).toHaveText('소환형');
-  await expect(page.locator('.fcard[data-fighter="orbit"] .role-chip')).toHaveText('저격형');
-  await expect(page.locator('.fcard[data-fighter="alembic"] .role-chip')).toHaveText('투척형');
+  await expect(page.locator('.fcard[data-fighter="totem"] .role-chip')).toHaveText('딜러');
+  await expect(page.locator('.fcard[data-fighter="orbit"] .role-chip')).toHaveText('딜러');
+  await expect(page.locator('.fcard[data-fighter="alembic"] .role-chip')).toHaveText('딜러');
   // 상세: 능력치 막대가 칸을 넘치지 않는다(ORBIT 사거리 8.5 > STAT_MAX.range 7.5)
   for (const [id, name] of [['totem', 'TOTEM'], ['orbit', 'ORBIT'], ['alembic', 'ALEMBIC']] as const) {
     const card = page.locator(`.fcard[data-fighter="${id}"]`);

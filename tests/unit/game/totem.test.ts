@@ -5,7 +5,7 @@ import { botInput } from '../../../src/game/bot';
 import { secToTicks } from '../../../src/game/rules';
 import { Sim, isTankByHp } from '../../../src/game/sim';
 import type { Dummy, EntityId, FighterInput } from '../../../src/game/types';
-import { attack, center, dummies, fighters, makeSim, ofType, run, runUntil, superIn, testMap, tick } from './helpers';
+import { attack, dummies, fighters, makeSim, ofType, run, runUntil, superIn, testMap, tick, ticksFor } from './helpers';
 
 const TOTEM = getFighter('totem');
 const A = TOTEM.attack;
@@ -24,40 +24,95 @@ describe('TOTEM 스탯·분류', () => {
     expect(TOTEM.moveSpeed).toBeLessThanOrEqual(2.5);
     expect(isTankByHp('totem')).toBe(false);
     expect(hasMobilitySkill(TOTEM)).toBe(false);
-    expect(A.kind).toBe('melee');
+    expect(A.kind).toBe('burst');
     expect(S.kind).toBe('summon');
     expect(FIGHTERS.filter((f) => f.id === 'totem')).toHaveLength(1);
   });
 });
 
-describe('TOTEM 기본 공격 Moss Slam: 앞쪽 부채꼴 즉발', () => {
-  it('부채꼴 안·사거리 안의 적만 즉시 맞는다(뒤·옆 밖·사거리 밖은 안 맞는다), melee 사건과 충전', () => {
-    // TOTEM (3.5, 5.5): 앞 2.5 / 뒤 2 / 사거리 밖 5 / 각도 밖(위로 2.4, 앞으로 1)
-    const sim = makeSim(testMap(20, 13, [[3, 5, 'A'], [6, 5, 'd'], [1, 5, 'd'], [9, 5, 'd'], [4, 2, 'd']]), [{ id: 'totem' }]);
-    const p = fighters(sim)[0]!;
-    const at = (x: number, y: number) => dummies(sim).find((d) => d.spawn.x === x + 0.5 && d.spawn.y === y + 0.5)!;
-    const [front, back, far, side] = [at(6, 5), at(1, 5), at(9, 5), at(4, 2)];
-    expect(front.pos).toEqual(center(6, 5));
-    const ev = tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
-    expect(ofType(ev, 'melee')).toEqual([{ type: 'melee', unitId: p.id, isSuper: false, dir: 0, range: A.range, spreadDeg: A.spreadDeg }]);
-    expect(front.hp).toBe(front.maxHp - A.damage);
-    expect(back.hp).toBe(back.maxHp);
-    expect(far.hp).toBe(far.maxHp);
-    expect(side.hp).toBe(side.maxHp);
-    expect(p.ammo).toBe(p.maxAmmo - 1);
-    expect(p.superCharge).toBeCloseTo(A.superChargePerHit, 9);
-    expect(projectilesOf(sim)).toBe(0);
+describe('TOTEM 기본 공격 Moss Slam: 일직선 관통 충격파', () => {
+  it('수치: 피해 1200(11레벨 2400), 사거리 4.0, 탄속 12, 관통, 맞히는 폭 0.9~1.1', () => {
+    expect(A.kind).toBe('burst');
+    expect(A.damage).toBe(1200);
+    expect(A.damage * powerMult(11)).toBe(2400);
+    expect(A.range).toBe(4);
+    expect(A.projectileSpeed).toBe(12);
+    expect(A.pierce).toBe(true);
+    expect((A.projectileRadius ?? 0) * 2).toBeGreaterThanOrEqual(0.9);
+    expect((A.projectileRadius ?? 0) * 2).toBeLessThanOrEqual(1.1);
   });
 
-  it('벽 뒤의 적은 맞지 않는다', () => {
-    const sim = makeSim(testMap(20, 11, [[3, 5, 'A'], [6, 5, 'd'], [5, 5, 'X']]), [{ id: 'totem' }]);
+  it('앞으로 곧게 나가며 줄 선 적을 모두 한 번씩 관통해 맞힌다(사거리 밖·뒤는 안 맞는다), 충전', () => {
+    // TOTEM (3.5, 5.5): 앞 3 / 앞 4(사거리 끝) / 사거리 밖 6 / 뒤 2
+    const sim = makeSim(testMap(20, 11, [[3, 5, 'A'], [6, 5, 'd'], [7, 5, 'd'], [9, 5, 'd'], [1, 5, 'd']]), [{ id: 'totem' }]);
+    const p = fighters(sim)[0]!;
+    const at = (x: number) => dummies(sim).find((d) => d.spawn.x === x + 0.5)!;
+    const [n1, n2, far, back] = [at(6), at(7), at(9), at(1)];
+    const ev = tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
+    expect(ofType(ev, 'melee')).toHaveLength(0);
+    expect(sim.projectiles).toHaveLength(1);
+    expect(p.ammo).toBe(p.maxAmmo - 1);
+    expect(sim.projectiles[0]!.pierce).toBe(true);
+    expect(Math.hypot(sim.projectiles[0]!.vel.x, sim.projectiles[0]!.vel.y)).toBeCloseTo(A.projectileSpeed, 9);
+    const hits = ofType(run(sim, ticksFor(A.range, A.projectileSpeed) + 10), 'hit');
+    expect(hits.filter((h) => h.targetId === n1.id)).toHaveLength(1); // 한 적에게 한 번
+    expect(hits.filter((h) => h.targetId === n2.id)).toHaveLength(1);
+    expect(n1.hp).toBe(n1.maxHp - A.damage);
+    expect(n2.hp).toBe(n2.maxHp - A.damage);
+    expect(far.hp).toBe(far.maxHp);
+    expect(back.hp).toBe(back.maxHp);
+    expect(p.superCharge).toBeCloseTo(A.superChargePerHit * 2, 9);
+    expect(sim.projectiles).toHaveLength(0);
+  });
+
+  it('폭이 좁다: 옆으로 비껴선 적은 안 맞고, 폭 안(반지름 + 0.5)이면 맞는다', () => {
+    const sim = makeSim(testMap(20, 13, [[3, 6, 'A'], [7, 6, 'd'], [7, 3, 'd']]), [{ id: 'totem' }]);
+    const p = fighters(sim)[0]!;
+    const [inside, outside] = dummies(sim);
+    inside!.pos = { x: 7.5, y: p.pos.y + inside!.radius + (A.projectileRadius ?? 0) - 0.1 };
+    outside!.pos = { x: 7.5, y: p.pos.y + outside!.radius + (A.projectileRadius ?? 0) + 0.2 };
+    tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
+    run(sim, ticksFor(A.range, A.projectileSpeed) + 10);
+    expect(inside!.hp).toBe(inside!.maxHp - A.damage);
+    expect(outside!.hp).toBe(outside!.maxHp);
+  });
+
+  it('사거리 4.0: 몸 중심에서 4.0 + 적 반지름 + 폭 안이면 맞고, 그 너머는 안 맞는다', () => {
+    const sim = makeSim(testMap(20, 11, [[3, 5, 'A'], [7, 5, 'd'], [8, 5, 'd']]), [{ id: 'totem' }]);
+    const p = fighters(sim)[0]!;
+    const [edge, beyond] = dummies(sim);
+    edge!.pos = { x: p.pos.x + A.range + edge!.radius + (A.projectileRadius ?? 0) - 0.15, y: p.pos.y };
+    beyond!.pos = { x: p.pos.x + A.range + beyond!.radius + (A.projectileRadius ?? 0) + 0.3, y: p.pos.y };
+    tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
+    run(sim, ticksFor(A.range, A.projectileSpeed) + 10);
+    expect(edge!.hp).toBe(edge!.maxHp - A.damage);
+    expect(beyond!.hp).toBe(beyond!.maxHp);
+  });
+
+  it('벽 앞의 적은 맞고 벽 뒤의 적은 안 맞는다(벽 판정은 작은 탄처럼)', () => {
+    const sim = makeSim(testMap(20, 11, [[3, 5, 'A'], [5, 5, 'd'], [6, 5, 'X'], [7, 5, 'd']]), [{ id: 'totem' }]);
+    const p = fighters(sim)[0]!;
+    const [before, behind] = dummies(sim);
+    tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
+    run(sim, ticksFor(A.range, A.projectileSpeed) + 10);
+    expect(before!.hp).toBe(before!.maxHp - A.damage);
+    expect(behind!.hp).toBe(behind!.maxHp);
+  });
+
+  it('11레벨(power)이면 피해 2400', () => {
+    const sim = new Sim({
+      map: testMap(20, 11, [[3, 5, 'A'], [6, 5, 'd']]),
+      seed: 1,
+      dummies: true,
+      fighters: [{ fighterId: 'totem', team: 0, controller: 'player', spawnIndex: 0, power: 11 }],
+    });
     const p = fighters(sim)[0]!;
     tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
-    expect(dummies(sim)[0]!.hp).toBe(dummies(sim)[0]!.maxHp);
+    const hits = ofType(run(sim, 30), 'hit');
+    expect(hits[0]!.damage).toBe(2400);
   });
 });
 
-const projectilesOf = (sim: Sim) => sim.projectiles.length;
 
 /** TOTEM 하나와 7타일 앞의 더미 하나. 궁극기를 채워 소환한 상태 */
 function summoned(opts: { power?: number } = {}) {

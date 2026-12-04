@@ -70,7 +70,7 @@ test('T-02 tap title goes to lobby with default fighter RIVET', async ({ page },
   await expect(page.locator('.title')).toHaveCount(0);
   await expect(page.locator('#app')).toHaveAttribute('data-bg', 'lobby');
   await expect(page.locator('.nameplate .np-name')).toHaveText('RIVET');
-  await expect(page.locator('.nameplate .role-chip')).toContainText('산탄형');
+  await expect(page.locator('.nameplate .role-chip')).toContainText('인파이터');
   // docs/02 §1: the first tap also requests fullscreen (allowed only inside a user gesture).
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   await shot(page, testInfo, '02-lobby');
@@ -141,7 +141,7 @@ test('T-05 back twice: lobby nameplate shows VOLLEY', async ({ page }) => {
   await page.locator('.fighters .btn-back').tap();
   await expect(page.locator('.lobby')).toBeVisible();
   await expect(page.locator('.nameplate .np-name')).toHaveText('VOLLEY');
-  await expect(page.locator('.nameplate .role-chip')).toContainText('연사형');
+  await expect(page.locator('.nameplate .role-chip')).toContainText('딜러');
 });
 
 test('T-06 selection persists across reload (VOLLEY)', async ({ page }) => {

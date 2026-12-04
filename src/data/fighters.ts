@@ -794,14 +794,16 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Moss Slam',
-      description: '앞쪽 부채꼴로 이끼 충격파를 내리쳐요. 짧은 거리에서 바로 맞아요.',
-      kind: 'melee',
-      damage: 800, // 11레벨 1600
+      description: '앞으로 곧게 이끼 충격파를 내뱉어요. 폭이 좁고 적을 뚫고 지나가요.',
+      kind: 'burst',
+      damage: 1200, // 11레벨 2400
       count: 1,
-      spreadDeg: 90,
+      spreadDeg: 0,
       burstInterval: 0,
-      range: 3.2,
-      projectileSpeed: 0,
+      range: 4,
+      projectileSpeed: 12,
+      projectileRadius: 0.5, // 맞히는 폭 1.0. 벽 판정은 작은 탄처럼
+      pierce: true,
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.1,
@@ -835,14 +837,15 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.3,
     attack: {
       name: 'Rail Rocket',
-      description: '아주 멀리까지 곧게 날아가는 로켓 한 발. 느리게 다시 채워져요.',
+      description: '느리게 날아가는 로켓 한 발. 터진 자리에 3초 동안 타는 불길이 남아요. 느리게 다시 채워져요.',
       kind: 'burst',
       damage: 1000, // 11레벨 2000
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
-      range: 8.5,
-      projectileSpeed: 16,
+      range: 6.5,
+      projectileSpeed: 8,
+      puddle: { radius: 1, duration: 3, slow: 0, dps: 300 }, // 11레벨 초당 600, 터진 자리(적중·벽·사거리 끝)에 남는 불길 구역
       ammo: 3,
       reload: 3,
       superChargePerHit: 0.25,

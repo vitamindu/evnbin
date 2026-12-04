@@ -1,6 +1,6 @@
 import { el, icon, onTap } from '../core/dom';
 import { sfx } from '../audio/sfx';
-import { getFighter, type FighterId, type Role } from '../data/fighters';
+import { GROUP_LABEL, getFighter, type FighterGroup, type FighterId } from '../data/fighters';
 import { getProfile, onProfileChange } from '../state/profile';
 import { ICONS, type IconName } from './icons';
 
@@ -24,12 +24,15 @@ export function iconEl(name: IconName, className = 'ico') {
   return icon(ICONS[name], className);
 }
 
-const ROLE_ICON: Record<Role, IconName> = { scatter: 'scatter', marksman: 'marksman', tank: 'tank', sniper: 'sniper', thrower: 'scatter', control: 'marksman', brawler: 'tank', bouncer: 'marksman', assassin: 'tank', summoner: 'summon' };
+/** 분류(역할군) 아이콘: 탱커 방패, 딜러 조준, 인파이터 산탄, 서포터 플러스, 암살자 공격 */
+const GROUP_ICON: Record<FighterGroup, IconName> = { tank: 'tank', dealer: 'marksman', fighter: 'scatter', support: 'plus', assassin: 'attack' };
 
+/** 파이터 칩: 재정의한 분류 이름(탱커·딜러·인파이터·서포터·암살자)을 보여 준다(예전 '산탄형' 같은 세부 역할 이름은 쓰지 않는다) */
 export function roleChip(id: FighterId) {
   const f = getFighter(id);
-  const chip = el('span', 'role-chip', [iconEl(id === 'alembic' ? 'flask' : ROLE_ICON[f.role]), txt(f.roleLabel)]);
+  const chip = el('span', 'role-chip', [iconEl(GROUP_ICON[f.group]), txt(GROUP_LABEL[f.group])]);
   chip.style.setProperty('--c', f.palette.primary);
+  chip.dataset.group = f.group;
   return chip;
 }
 

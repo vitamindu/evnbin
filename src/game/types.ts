@@ -144,6 +144,8 @@ export interface Projectile {
   radius: number;
   /** 벽과 부딪히는 반지름(없으면 radius). 넓은 탄(KARIA Q 링)이 좁은 골목에서 바로 사라지지 않게, 맞히는 폭만 넓고 벽 판정은 작은 탄처럼 한다 */
   wallRadius?: number;
+  /** 터진 자리(적중·벽·사거리 끝)에 남기는 불길 구역(ORBIT Rail Rocket). 모양은 ALEMBIC 웅덩이와 같다 */
+  puddle?: { radius: number; duration: number; slow: number; dps: number };
   damage: number;
   /** 남은 비행 거리(타일) */
   remaining: number;
