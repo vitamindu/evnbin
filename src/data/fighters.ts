@@ -262,17 +262,16 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Scrap Cannon',
-      description: '더 넓고 멀리 무거운 리벳 9발을 쏜다. 벽을 부수고 적을 밀쳐 낸다.',
+      description: '더 넓고 멀리 무거운 리벳 7발을 쏜다. 벽을 부수고 적을 밀쳐 낸다.',
       kind: 'spread',
       damage: 320,
       count: 7,
       spreadDeg: 46,
       burstInterval: 0,
-      projectileSpeed: 6.5,
+      projectileSpeed: 7.5, // 탄속을 모두 같게(예전 6.5±25% 제각각) 하고 조금 빠르게
       range: 5.95,
       breaksWalls: true,
       knockback: 2.5,
-      speedJitter: 0.25,
     },
   },
   {
@@ -378,7 +377,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 7.35,
       projectileSpeed: 13,
       ammo: 3,
-      reload: 3.85,
+      reload: 2.57, // 패치: 재장전 속도 +50%(3.85초 → 2.57초)
       superChargePerHit: 0.25,
     },
     super: {

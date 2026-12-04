@@ -1508,6 +1508,7 @@ export class Sim implements SimView {
       pos: { x: owner.pos.x - s * lat, y: owner.pos.y + c * lat },
       vel: fromAngle(dir, spec.projectileSpeed * speedMul),
       radius,
+      ...(radius > PROJECTILE_RADIUS + 1e-6 && !spec.isSuper ? { wallRadius: PROJECTILE_RADIUS } : {}),
       damage: spec.damage,
       remaining: spec.range,
       isSuper: spec.isSuper,
@@ -1979,7 +1980,7 @@ export class Sim implements SimView {
 
       const first = hits[0];
       const reach = !p.pierce && first ? lerpVec(p.pos, to, first.t) : to;
-      const sweep = sweepCircle(this.grid, p.pos, reach, p.radius, p.breaksWalls ? { breakWalls: true } : {});
+      const sweep = sweepCircle(this.grid, p.pos, reach, p.wallRadius ?? p.radius, p.breaksWalls ? { breakWalls: true } : {});
       if (sweep.broken.length) this.broken.push(...sweep.broken);
       const traveled = sweep.hit ? dist(p.pos, sweep.point) : dist(p.pos, reach);
 
@@ -2003,7 +2004,7 @@ export class Sim implements SimView {
         p.remaining -= traveled;
         budget -= traveled;
         if ((p.bounces ?? 0) > 0 && p.remaining > 1e-3) {
-          p.vel = reflectOffWalls(this.grid, p.pos, p.vel, p.radius);
+          p.vel = reflectOffWalls(this.grid, p.pos, p.vel, p.wallRadius ?? p.radius);
           p.bounces = p.bounces! - 1;
           if (budget <= 1e-9) return true;
           continue;

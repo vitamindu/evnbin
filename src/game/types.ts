@@ -138,6 +138,8 @@ export interface Projectile {
   /** 타일/초 */
   vel: Vec2;
   radius: number;
+  /** 벽과 부딪히는 반지름(없으면 radius). 넓은 탄(KARIA Q 링)이 좁은 골목에서 바로 사라지지 않게, 맞히는 폭만 넓고 벽 판정은 작은 탄처럼 한다 */
+  wallRadius?: number;
   damage: number;
   /** 남은 비행 거리(타일) */
   remaining: number;

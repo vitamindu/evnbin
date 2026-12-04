@@ -445,6 +445,16 @@ describe('원소와 Q', () => {
     }
   });
 
+  it('좁은 골목(폭 1칸)에서도 Q가 벽에 걸려 사라지지 않고 끝까지 간다(맞히는 폭만 넓고 벽 판정은 작다)', () => {
+    const marks: Array<[number, number, string]> = [];
+    for (let x = 6; x <= 10; x++) marks.push([x, 4, '#'], [x, 6, '#']);
+    const { sim, me, foes } = arena(marks, ['rivet']);
+    foes[0]!.pos = { x: 8.5, y: 5.5 }; // 골목 한가운데(3타일 안)
+    const events = [...tick(sim, { [me.id]: attack({ x: 1, y: 0 }) }), ...run(sim, 20)];
+    expect(ofType(events, 'hit')).toHaveLength(1);
+    expect(foes[0]!.hp).toBeLessThan(foes[0]!.maxHp);
+  });
+
   it('관통: 맞은 적마다 한 번씩 피해', () => {
     const { sim, me, foes } = arena([], ['rivet', 'rivet']);
     foes[0]!.pos = { x: 7.0, y: 5.5 };

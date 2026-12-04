@@ -152,7 +152,7 @@ export class BattleView {
   private readonly chainMats = new Map<string, THREE.MeshBasicMaterial>();
   private effects: Effect[] = [];
   private readonly shotGeo = new THREE.SphereGeometry(0.22, 14, 10);
-  private readonly shotKits = new Map<boolean, { core: THREE.BufferGeometry; halo: THREE.BufferGeometry; trail: THREE.BufferGeometry; shadow: THREE.BufferGeometry; r: number }>();
+  private readonly shotKits = new Map<string, { core: THREE.BufferGeometry; halo: THREE.BufferGeometry; trail: THREE.BufferGeometry; shadow: THREE.BufferGeometry; r: number }>();
   private readonly trailTex = trailTexture();
   private readonly dotTex = softDotTexture();
   private readonly shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', map: this.dotTex, transparent: true, opacity: 0.32, depthWrite: false });
@@ -302,7 +302,7 @@ export class BattleView {
         const ringShot = !p.isSuper && owner?.type === 'fighter' && !!getFighter(owner.fighterId).elementKit;
         const obj = ringShot
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
-          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper);
+          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper));
         obj.rotation.y = -Math.atan2(p.vel.y, p.vel.x);
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
@@ -484,18 +484,36 @@ export class BattleView {
    * 투사체: 카툰 명암을 받는 둥근 탄 + 밝은 반투명 빛 테두리 + 뒤로 흐려지는 꼬리 + 흐릿한 바닥 그림자.
    * 로컬 +x가 진행 방향(그룹을 y축으로 돌려서 맞춘다).
    */
-  private buildShot(owner: Unit | undefined, isSuper: boolean): THREE.Group {
-    let kit = this.shotKits.get(isSuper);
+  /** 산탄(kind 'spread') 파이터의 탄은 콩알 모양으로 그린다 */
+  private isPeaShot(owner: Unit | undefined, isSuper: boolean): boolean {
+    if (owner?.type !== 'fighter') return false;
+    const d = getFighter(owner.fighterId);
+    return (isSuper ? d.super : d.attack).kind === 'spread';
+  }
+
+  private buildShot(owner: Unit | undefined, isSuper: boolean, pea = false): THREE.Group {
+    const key = `${isSuper ? 's' : 'n'}${pea ? 'p' : ''}`;
+    let kit = this.shotKits.get(key);
     if (!kit) {
-      const r = isSuper ? 0.25 : 0.19;
-      const len = isSuper ? 0.42 : 0.3;
-      const core = new THREE.CapsuleGeometry(r, len, 6, 14).rotateZ(Math.PI / 2);
-      const halo = new THREE.CapsuleGeometry(r * 1.45, len * 1.1, 6, 14).rotateZ(Math.PI / 2);
-      const trailLen = isSuper ? 2.0 : 1.5;
-      const trail = trailGeometry(trailLen, r * 2.3, r * 0.5).translate(-len / 2, 0, 0);
-      const shadow = new THREE.PlaneGeometry(len + r * 3, r * 2.6).rotateX(-Math.PI / 2);
-      kit = { core, halo, trail, shadow, r };
-      this.shotKits.set(isSuper, kit);
+      if (pea) {
+        // 산탄 알갱이(RIVET·BOULDER): 타원형이 아니라 조그만 콩알(동그란 구슬). 판정 크기는 그대로, 보이는 크기만 작다
+        const r = isSuper ? 0.12 : 0.1;
+        const core = new THREE.SphereGeometry(r, 10, 8);
+        const halo = new THREE.SphereGeometry(r * 1.5, 10, 8);
+        const trail = trailGeometry(isSuper ? 0.9 : 0.7, r * 1.6, r * 0.4);
+        const shadow = new THREE.PlaneGeometry(r * 3, r * 3).rotateX(-Math.PI / 2);
+        kit = { core, halo, trail, shadow, r };
+      } else {
+        const r = isSuper ? 0.25 : 0.19;
+        const len = isSuper ? 0.42 : 0.3;
+        const core = new THREE.CapsuleGeometry(r, len, 6, 14).rotateZ(Math.PI / 2);
+        const halo = new THREE.CapsuleGeometry(r * 1.45, len * 1.1, 6, 14).rotateZ(Math.PI / 2);
+        const trailLen = isSuper ? 2.0 : 1.5;
+        const trail = trailGeometry(trailLen, r * 2.3, r * 0.5).translate(-len / 2, 0, 0);
+        const shadow = new THREE.PlaneGeometry(len + r * 3, r * 2.6).rotateX(-Math.PI / 2);
+        kit = { core, halo, trail, shadow, r };
+      }
+      this.shotKits.set(key, kit);
     }
     const color = this.shotColor(owner);
     const glow = this.glow(color);
