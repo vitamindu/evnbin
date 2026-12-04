@@ -13,7 +13,7 @@ import { ChainLine, ChainSprite, burstTexture, type ChainPath } from './chainFx'
 import { ELEMENT_COLOR, KariaFx } from './kariaFx';
 import { NewFighterFx, type FirePool, type LobFx } from './newFighterFx';
 import { Sim, absorbElement } from '../../game/sim';
-import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, LOB_MIN_DIST } from '../../game/rules';
+import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, LOB_MIN_DIST, ZONE_MIN_DIST } from '../../game/rules';
 
 /**
  * 전투 화면의 3D 표현. Lead 담당.
@@ -48,6 +48,8 @@ interface ShotVisual {
   lift?: number;
   /** ORBIT 로켓: 연기 꼬리를 내는 탄 */
   rocket?: { last: Vec2 | null };
+  /** TOTEM 기본 공격: 일직선 이끼 충격파(띠 길이는 지나온 거리, 이끼 먼지는 지나온 길을 따라) */
+  moss?: { origin: Vec2; last: Vec2 | null };
 }
 
 /** 투사체 몸통 색(카툰 명암을 받는다). 빛 테두리·꼬리는 이 색을 흰색 쪽으로 섞은 밝은 색 */
@@ -155,6 +157,8 @@ export class BattleView {
   private readonly nfx: NewFighterFx;
   /** 로켓 탄 id → 팀 색(폭발 때 쓴다) */
   private readonly rocketShots = new Map<EntityId, string>();
+  /** 이끼 충격파 탄 id → 팀 색·진행 방향(끝나는 자리 이펙트에 쓴다) */
+  private readonly mossShots = new Map<EntityId, { color: string; dir: number }>();
   /** ALEMBIC·ORBIT 특수 폭발(터질 때 일반 링 대신 전용 폭발을 그린다): 위치 → 종류 */
   private readonly blastQueue: { x: number; y: number; kind: 'flask' | 'strike'; color: string; big: boolean; age: number }[] = [];
   private readonly firePools = new Map<EntityId, FirePool>();
@@ -312,18 +316,27 @@ export class BattleView {
         const ringShot = !p.isSuper && owner?.type === 'fighter' && !!getFighter(owner.fighterId).elementKit;
         // ORBIT 기본 공격: 길쭉한 로켓(팀 색 몸통 + 연기 꼬리). 탄환 색 규칙은 그대로 우리 파랑 / 상대 빨강
         const isRocket = !p.isSuper && owner?.type === 'fighter' && owner.fighterId === 'orbit';
+        // TOTEM 기본 공격: 일직선 관통 이끼 충격파(긴 띠 + 파편, 가장자리만 팀 색)
+        const isMoss = !p.isSuper && owner?.type === 'fighter' && owner.fighterId === 'totem';
         const obj = isRocket
           ? this.nfx.buildRocket(this.shotColor(owner))
+          : isMoss
+          ? this.nfx.buildMossWave(this.shotColor(owner))
           : ringShot
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
           : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper));
         obj.rotation.y = -Math.atan2(p.vel.y, p.vel.x);
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
-        if (!ringShot && !isRocket && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
+        if (!ringShot && !isRocket && !isMoss && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
         this.scene.add(obj);
-        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}) };
+        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isMoss ? { lift: 0.06, moss: { origin: { ...p.pos }, last: null } } : {}) };
         if (isRocket) this.rocketShots.set(p.id, this.shotColor(owner));
+        if (isMoss) {
+          const dir = Math.atan2(p.vel.y, p.vel.x);
+          this.mossShots.set(p.id, { color: this.shotColor(owner), dir });
+          this.nfx.mossMuzzle(p.pos, dir, this.shotColor(owner));
+        }
         if (isChainShot) {
           s.chain = this.makeChain(p.ownerId, this.shotColor(owner), 1, 0.45);
           s.ownerId = p.ownerId;
@@ -425,7 +438,16 @@ export class BattleView {
         const baseColor = this.shotColor(owner);
         if (l.strike) {
           // ORBIT 상공 포격 한 발: 날아오는 탄이 아니라 지면 낙하 표식(원 + 점점 차는 링) + 마지막에 내리꽂히는 빛줄기
-          const sm = this.nfx.buildStrikeMarker(l.to, l.aoeRadius, baseColor, l.startTick, l.endTick);
+          const marker0 = this.nfx.buildStrikeMarker(l.to, l.aoeRadius, baseColor, l.startTick, l.endTick);
+          // ORBIT 몸에서 발사되어 지정 지점으로 날아가 꽂히는 로켓(발사 순간 ORBIT 위치에서 출발)
+          const rk = this.nfx.buildStrikeRocket(l.to, baseColor, l.startTick, l.endTick, () => {
+            const ou = this.units.get(l.ownerId);
+            return ou ? { x: ou.model.root.position.x, y: ou.model.root.position.z } : null;
+          });
+          const sm: LobFx = {
+            update: (tickF, t) => (marker0.update(tickF, t), rk.update(tickF, t)),
+            dispose: () => (marker0.dispose(), rk.dispose()),
+          };
           const shell = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
           const marker = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
           shell.visible = marker.visible = false;
@@ -650,9 +672,6 @@ export class BattleView {
             // 이끼 골렘 내리치기: 주먹을 찍고 발밑에서 충격 링
             mv.model.attack();
             this.nfx.golemSlam({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.range, this.shotColor(u));
-          } else if (mv && u?.type === 'fighter' && u.fighterId === 'totem' && !e.isSuper) {
-            // TOTEM 기본 공격: 앞쪽 부채꼴 이끼 충격파
-            this.nfx.mossSlam({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, this.shotColor(u));
           } else if (e.spreadDeg >= 360 && u?.type === 'fighter' && getFighter(u.fighterId).chainKit) {
             if (fx?.whirl) this.whirlImage(e.unitId, e.range, fx.whirl);
             else this.chainWhirl(e.unitId, e.range);
@@ -702,6 +721,10 @@ export class BattleView {
             this.rocketShots.delete(e.id);
             if (e.reason === 'range') this.nfx.rocketSmoke(e.pos.x, e.pos.y);
             else this.nfx.rocketBlast(e.pos, rocketColor);
+          } else if (this.mossShots.has(e.id)) {
+            const m = this.mossShots.get(e.id)!;
+            this.mossShots.delete(e.id);
+            this.nfx.mossWaveEnd(e.pos, m.dir, m.color, e.reason === 'wall');
           } else if (e.reason === 'wall') this.spark(e.pos, '#d9c7a0', 0.3);
           break;
         }
@@ -835,6 +858,16 @@ export class BattleView {
     for (const g of this.zones.values()) g.rotation.y = t * 0.3;
     for (const pool of this.firePools.values()) pool.update(t, tickF);
     for (const s of this.shots.values()) {
+      if (s.moss) {
+        const now = { x: s.obj.position.x, y: s.obj.position.z };
+        this.nfx.mossWaveAnim(s.obj, Math.hypot(now.x - s.moss.origin.x, now.y - s.moss.origin.y), t);
+        // 이끼 먼지: 지나온 길을 따라 0.5타일마다 하나
+        const last = s.moss.last ?? now;
+        const n = Math.min(10, Math.floor(Math.hypot(now.x - last.x, now.y - last.y) / 0.5));
+        for (let i = 1; i <= n; i++) this.nfx.mossTrail(lerp(last.x, now.x, i / n), lerp(last.y, now.y, i / n));
+        s.moss.last = n > 0 ? now : last;
+        continue;
+      }
       if (!s.rocket) continue;
       this.nfx.rocketAnim(s.obj, t);
       // 연기는 프레임 수와 상관없이 지나온 길을 따라 0.3타일마다 하나씩(느린 화면에서도 꼬리가 끊기지 않게)
@@ -966,7 +999,7 @@ export class BattleView {
     const kind = slamRadius ? 'lob' : (kindOverride ?? d.kind);
     const range = rangeOverride ?? d.range;
     const color = which === 'attack' ? '#ffffff' : '#ffd23f';
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide });
     const group = new THREE.Group();
     const flat = (geo: THREE.BufferGeometry) => {
       const m = new THREE.Mesh(geo, mat);
@@ -1071,10 +1104,24 @@ export class BattleView {
         flat(new THREE.RingGeometry(0.8, 0.95, 32));
         break;
       }
+      case 'zone': {
+        // SHARD 궁극기 같은 지대: 조준 지점에 깔릴 지대 반지름의 원 + 테두리 링(지점 조준이라 lob처럼 움직인다)
+        const zr = 'zone' in d && d.zone ? d.zone.radius : 2;
+        const target = flat(new THREE.CircleGeometry(zr, 48));
+        target.name = 'lobTarget';
+        flat(new THREE.RingGeometry(zr - 0.08, zr, 48));
+        break;
+      }
+    }
+    // 방어선: 새 종류를 데이터에 추가하고 위 switch에 넣는 것을 잊으면 아무것도 안 보이는 조각이 되므로, 사거리 직선이라도 그린다
+    if (!group.children.length) {
+      const geo = new THREE.PlaneGeometry(range, 0.5);
+      geo.translate(range / 2, 0, 0);
+      flat(geo);
     }
     obj = group;
     obj.position.y = 0.03;
-    obj.userData.kind = kind === 'barrage' ? 'lob' : kind;
+    obj.userData.kind = kind === 'barrage' || kind === 'zone' ? 'lob' : kind;
     obj.userData.range = range;
     this.aimRoot.add(obj);
     this.aimShapes.set(key, obj);
@@ -1125,7 +1172,8 @@ export class BattleView {
     const k = Math.min(1, Math.hypot(a.aim.x, a.aim.y));
     if (shape.userData.kind === 'lob' || shape.userData.kind === 'leap') {
       const r = shape.userData.range as number;
-      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : k;
+      // 최소 거리는 sim과 같다(lob·포격 LOB_MIN_DIST, 지대 ZONE_MIN_DIST): 스틱을 살짝만 끌어도 표시가 내 발밑에 겹치지 않는다
+      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max(Math.min(LOB_MIN_DIST, ZONE_MIN_DIST) / r, k);
       shape.position.set(p.x + Math.cos(dir) * r * kk, 0.03, p.z + Math.sin(dir) * r * kk);
       shape.rotation.y = 0;
       if (shape.userData.slam) {

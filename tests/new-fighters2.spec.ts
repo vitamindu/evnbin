@@ -124,7 +124,7 @@ test('목록 6열 3줄 세로 스크롤 + 신규 3명 카드·상세·역할 칩
   await expect(page.locator('.fcard[data-fighter="totem"] .role-chip')).toHaveText('딜러');
   await expect(page.locator('.fcard[data-fighter="orbit"] .role-chip')).toHaveText('딜러');
   await expect(page.locator('.fcard[data-fighter="alembic"] .role-chip')).toHaveText('딜러');
-  // 상세: 능력치 막대가 칸을 넘치지 않는다(ORBIT 사거리 8.5 > STAT_MAX.range 7.5)
+  // 상세: 능력치 막대가 칸을 넘치지 않는다(신규 파이터가 기준값을 넘어도 막대가 넘치지 않는다)
   for (const [id, name] of [['totem', 'TOTEM'], ['orbit', 'ORBIT'], ['alembic', 'ALEMBIC']] as const) {
     const card = page.locator(`.fcard[data-fighter="${id}"]`);
     await card.scrollIntoViewIfNeeded();
@@ -144,18 +144,41 @@ test('목록 6열 3줄 세로 스크롤 + 신규 3명 카드·상세·역할 칩
   }
 });
 
-test('TOTEM 기본 공격: 앞쪽 90° 부채꼴 이끼 충격파', async ({ page }, testInfo) => {
+/** 장면 안의 보이는 로켓(userData.flame을 가진 개체) 수와 공중에 뜬 수 */
+const rocketsInScene = (page: Page) =>
+  page.evaluate(() => {
+    const v = (window as QaWindow).__fgBattle!.view as unknown as { scene: { traverse: (f: (o: { userData: Record<string, unknown>; visible: boolean; position: { y: number } }) => void) => void } };
+    let visible = 0;
+    let airborne = 0;
+    v.scene.traverse((o) => {
+      if (!o.userData.flame || !o.visible) return;
+      visible++;
+      if (o.position.y > 0.7) airborne++;
+    });
+    return { visible, airborne };
+  });
+
+test('TOTEM 기본 공격: 앞으로 곧게 뻗는 이끼 충격파(긴 띠, 일직선 관통 탄)', async ({ page }, testInfo) => {
   await openBattle(page, 'totem');
   await shot(page, testInfo, 'totem-idle.png');
   await standByDummy(page);
-  await armFreeze(page, new Function(`return ${playerEvent('melee')}()`) as () => boolean, 1);
+  // 충격파가 뜬 틱부터 4틱 뒤 시뮬레이션을 세워(날아가는 충격파가 허공에 멈춘다) 띠가 길게 늘어난 장면을 찍는다
+  const hasWave = 'window.__fgBattle.sim.projectiles.some((p) => p.ownerId === window.__fgBattle.playerId)';
+  await pauseSimWhen(page, new Function(`return ${hasWave}`) as () => boolean, 3);
+  await armFreeze(page, new Function(`return ${hasWave}`) as () => boolean, 4);
   await page.keyboard.press('Space');
   await waitFrozen(page);
-  const melee = await waitForEvent(page, { type: 'melee', unitId: '$player' });
-  expect(melee.spreadDeg).toBe(90);
-  expect(melee.range).toBe(3.2);
-  expect(await fxCount(page)).toBeGreaterThan(0);
-  await shot(page, testInfo, 'totem-q-slam.png');
+  const wave = await page.evaluate(() => {
+    const b = (window as QaWindow).__fgBattle!;
+    const v = b.view as unknown as { shots: Map<number, { moss?: unknown; obj: { visible: boolean; scale: { x: number } } }>; nfx: { effects: unknown[] } };
+    const p = b.sim.projectiles.find((x) => x.ownerId === b.playerId)!;
+    return { moss: [...v.shots.values()].filter((s) => s.moss).length, pierce: p.pierce, radius: p.radius, speed: Math.hypot(p.vel.x, p.vel.y), fx: v.nfx.effects.length };
+  });
+  expect(wave.moss).toBe(1);
+  expect(wave.pierce).toBe(true);
+  expect(wave.radius).toBeCloseTo(0.5, 2); // 맞히는 폭 1.0
+  expect(wave.speed).toBeCloseTo(12, 1);
+  await shot(page, testInfo, 'totem-q-wave.png');
 });
 
 test('TOTEM 궁극기: 골렘이 땅에서 솟는다(소환 이펙트)', async ({ page }, testInfo) => {
@@ -245,7 +268,58 @@ test('ORBIT 기본 공격: 로켓 탄 + 연기 꼬리, 탄창 3칸', async ({ pa
   });
   expect(rocket.rockets).toBeGreaterThanOrEqual(1);
   expect(rocket.smoke).toBeGreaterThan(0);
+  // 몸통은 길쭉한 직육면체(BoxGeometry)다
+  const body = await page.evaluate(() => {
+    const v = (window as QaWindow).__fgBattle!.view as unknown as { shots: Map<number, { rocket?: unknown; obj: { children: { geometry?: { type: string } }[] } }> };
+    const s = [...v.shots.values()].find((x) => x.rocket)!;
+    return s.obj.children.map((c) => c.geometry?.type);
+  });
+  expect(body).toContain('BoxGeometry');
   await shot(page, testInfo, 'orbit-q-rocket.png');
+});
+
+test('ORBIT 기본 공격: 로켓이 터진 자리에 불타는 원형 구역(Zone.fire)이 화면에 나온다', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await openBattle(page, 'orbit');
+  await standByDummy(page);
+  await armFreeze(page, new Function('return window.__fgBattle.sim.zones.some((z) => z.fire)') as () => boolean, 4);
+  await page.keyboard.press('Space');
+  await waitFrozen(page);
+  const st = await page.evaluate(() => {
+    const b = (window as QaWindow).__fgBattle!;
+    const v = b.view as unknown as { firePools: Map<number, { group: { visible: boolean; parent: unknown; position: { x: number; z: number } } }>; zones: Map<number, unknown> };
+    const z = b.sim.zones.find((q) => q.fire)!;
+    const pool = [...v.firePools.values()][0];
+    return { radius: z.radius, ticks: z.untilTick - b.sim.tick, isSuper: z.isSuper, pools: v.firePools.size, attached: !!pool?.group.parent, visible: pool?.group.visible, dx: pool ? pool.group.position.x - z.pos.x : 99, frost: v.zones.size };
+  });
+  expect(st.radius).toBe(1);
+  expect(st.pools).toBe(1);
+  expect(st.attached).toBe(true);
+  expect(st.visible).toBe(true);
+  expect(Math.abs(st.dx)).toBeLessThan(0.01);
+  expect(st.frost).toBe(0);
+  // 지속 3초(90틱)
+  expect(st.ticks).toBeGreaterThan(60);
+  expect(st.ticks).toBeLessThanOrEqual(90);
+  await shot(page, testInfo, 'orbit-q-fire.png');
+});
+
+test('ORBIT 기본 공격: 아무에게도 안 맞고 사거리 끝(또는 벽)에서 터져도 불길 구역이 화면에 나온다', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await openBattle(page, 'orbit');
+  await standByDummy(page);
+  await armFreeze(page, new Function('return window.__fgBattle.sim.zones.some((z) => z.fire)') as () => boolean, 4);
+  // 과녁이 없는 쪽(왼쪽 위 잔디 방향)으로 직접 조준해 쏜다
+  await page.evaluate(() => (window as QaWindow).__fgBattle!.queueAttack({ x: -1, y: 0 }));
+  await waitFrozen(page);
+  const st = await page.evaluate(() => {
+    const b = (window as QaWindow).__fgBattle!;
+    const v = b.view as unknown as { firePools: Map<number, unknown> };
+    return { zones: b.sim.zones.filter((z) => z.fire).length, pools: v.firePools.size };
+  });
+  expect(st.zones).toBe(1);
+  expect(st.pools).toBe(1);
+  await shot(page, testInfo, 'orbit-q-fire-miss.png');
 });
 
 test('ORBIT 궁극기: 낙하 표식(원 + 차오르는 링)이 먼저 깔린다', async ({ page }, testInfo) => {
@@ -265,6 +339,44 @@ test('ORBIT 궁극기: 낙하 표식(원 + 차오르는 링)이 먼저 깔린다
   expect(state.strikes).toBe(6);
   expect(state.markers).toBe(6);
   await shot(page, testInfo, 'orbit-r-markers.png');
+});
+
+test('ORBIT 궁극기: ORBIT 몸에서 로켓이 발사되어 낙하 지점으로 날아간다(땅에서 솟는 빛기둥 없음)', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await openBattle(page, 'orbit');
+  await standByDummy(page);
+  await setSuperCharge(page, 1);
+  // 시전 틱 + 18틱: 첫 발은 0.75 지점, 둘째는 0.42, 셋째는 0.08 지점을 날고 있다(발사 간격 8틱)
+  await page.evaluate(() => {
+    const w = window as QaWindow & { __cast?: number };
+    const sim = w.__fgBattle!.sim as unknown as { step: (i: unknown) => unknown[]; lobs: { strike?: boolean; startTick: number }[]; tick: number };
+    const prev = sim.step;
+    sim.step = function (this: unknown, inputs: unknown) {
+      if (w.__cast !== undefined && sim.tick >= w.__cast + 18) return [];
+      const ev = prev.call(this, inputs);
+      if (w.__cast === undefined && sim.lobs.some((l) => l.strike)) w.__cast = sim.tick;
+      return ev;
+    };
+  });
+  await armFreeze(page, new Function('return window.__cast !== undefined && window.__fgBattle.sim.tick >= window.__cast + 18') as () => boolean, 6);
+  await page.keyboard.press('e');
+  await waitFrozen(page);
+  const { airborne, visible } = await rocketsInScene(page);
+  expect(visible).toBe(3);
+  expect(airborne).toBeGreaterThanOrEqual(2);
+  const info = await page.evaluate(() => {
+    const b = (window as QaWindow).__fgBattle!;
+    const v = b.view as unknown as { scene: { traverse: (f: (o: { geometry?: { type: string; parameters?: { height?: number } } }) => void) => void } };
+    let columns = 0;
+    v.scene.traverse((o) => {
+      // 땅에서 솟는 빛기둥(높이 3.2 원기둥)은 없어야 한다
+      if (o.geometry?.type === 'CylinderGeometry' && o.geometry.parameters?.height === 3.2) columns++;
+    });
+    return { columns, strikes: b.sim.lobs.filter((l) => l.strike).length };
+  });
+  expect(info.columns).toBe(0);
+  expect(info.strikes).toBe(6);
+  await shot(page, testInfo, 'orbit-r-flight.png');
 });
 
 test('ORBIT 궁극기: 0.8초 뒤 차례로 폭발', async ({ page }, testInfo) => {
@@ -366,17 +478,17 @@ async function aimShot(page: Page, testInfo: TestInfo, id: FighterId, which: 'at
   return kind;
 }
 
-test('조준 표시 TOTEM: 90° 부채꼴 3.2타일, 소환 위치 마커', async ({ page }, testInfo) => {
+test('조준 표시 TOTEM: 일직선 4.0타일, 소환 위치 마커', async ({ page }, testInfo) => {
   await openBattle(page, 'totem');
   await standByDummy(page);
-  expect(await aimShot(page, testInfo, 'totem', 'attack', { x: 1, y: 0 }, 'aim-totem-attack.png')).toBe('melee:3.2');
+  expect(await aimShot(page, testInfo, 'totem', 'attack', { x: 1, y: 0 }, 'aim-totem-attack.png')).toBe('burst:4');
   expect(await aimShot(page, testInfo, 'totem', 'super', { x: 1, y: 0 }, 'aim-totem-super.png')).toBe('summon:5');
 });
 
-test('조준 표시 ORBIT: 8.5타일 직선, 포격 조준 원(반경 1.6 + 낙하 점)', async ({ page }, testInfo) => {
+test('조준 표시 ORBIT: 6.5타일 직선, 포격 조준 원(반경 1.6 + 낙하 점)', async ({ page }, testInfo) => {
   await openBattle(page, 'orbit');
   await standByDummy(page);
-  expect(await aimShot(page, testInfo, 'orbit', 'attack', { x: 1, y: 0 }, 'aim-orbit-attack.png')).toBe('burst:8.5');
+  expect(await aimShot(page, testInfo, 'orbit', 'attack', { x: 1, y: 0 }, 'aim-orbit-attack.png')).toBe('burst:6.5');
   expect(await aimShot(page, testInfo, 'orbit', 'super', { x: 0.7, y: 0 }, 'aim-orbit-super.png')).toBe('lob:7');
 });
 

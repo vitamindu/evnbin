@@ -37,7 +37,14 @@
 - 조작 UI(스틱·공격·궁극기)는 손가락이 가리는 위치를 피해서 모서리 쪽에 둔다. 새 HUD 요소는 기존 위치와 겹치는지 스크린샷으로 먼저 본다.
 - 탄환·폭탄·스킨 이펙트는 팀 색(우리 파랑/상대 빨강).
 - 소환물(TOTEM 골렘)도 머리 위 체력 막대를 단다: 이름 '골렘', 소환자 팀 기준 아군 초록 / 적 빨강(`hud.ts`의 `headOf`로 키가 큰 유닛은 막대를 더 높이 붙인다). 발밑 팀 링도 같다.
-- 조준 표시(`BattleView.aimShape`)는 기존 모양을 재사용한다: 부채꼴(`melee`) · 직선(`burst`) · 지점 원(`lob`), 거기에 `summon`(소환 위치 원 + 길)·`barrage`(조준 원 + 낙하 점)·웅덩이 반지름 링을 더했다. 조준 색은 기본 흰색(궁극기 노랑) 반투명이다.
+- 조준 표시(`BattleView.aimShape`)는 스틱을 끌 때 데이터의 `kind`에 맞는 범위·모양을 바닥에 반투명으로 깐다(기본 흰색, 궁극기 노랑, 불투명도 0.36). 아래 §조준 표시 규칙을 지킨다.
+
+### 조준 표시 규칙 (누락 방지)
+- `AttackKind`/`SuperKind`마다 `aimShape`의 `switch (kind)`에 **반드시 한 줄(case)** 이 있어야 한다. 새 kind를 `src/data/fighters.ts`에 추가하면 `aimShape`도 같이 고친다. (`zone`이 빠져 SHARD 궁극기만 범위가 안 보인 적이 있다. 이번 패치에서 고침.)
+- 모양 표: `spread`·`melee` = 부채꼴(`spreadDeg`) · `burst`/`dash` = 직선(길이 `range`, 폭은 `projectileRadius`×2, 없으면 0.35, dash 0.9) · `shockwave` = 폭×거리 직사각형 · `chain`·`steal` = 가는 직선 · `radial` = 내 주변 원 · `lob` = 지점 원(`aoeRadius`, 웅덩이 반지름 링 포함) · `zone` = 지점 원(`zone.radius`) · `leap` = 지점 작은 원 · `summon` = 소환 위치 원 + 길 · `barrage` = 흩어짐 원 + 낙하 점.
+- 지점 조준(`lob`·`zone`·`barrage`·`leap`)은 sim과 같은 최소 거리(`LOB_MIN_DIST`·`ZONE_MIN_DIST` = 1타일)를 쓴다.
+- 방어선: switch에서 아무것도 못 그렸으면(미등록 kind) 사거리 직선이라도 그린다. 그래도 새 kind는 모양을 직접 정의한다.
+- 테스트 `tests/aim-coverage.spec.ts`가 **모든 파이터의 기본 공격·궁극기**에 대해 `setAim`으로 조준을 켜고 `aimRoot`에 보이는 메시(크기 > 0)가 생기는지 검사한다. 새 파이터를 넣으면 목록은 `FIGHTERS`에서 자동으로 따라온다.
 
 ### 전투 스킬 버튼 (KARIA, `sticks.ts`)
 - 스킬 버튼은 파이터마다 모양이 다르다: CHAINER = 사슬 아이콘 + 단계 태그(E1/E2/W), **KARIA = 가운데 현재 원소 아이콘(물방울/잎/바위, 없으면 빈 칸) + 가장자리 7초 쿨타임 링 + 남은 초 숫자 태그**(`.is-element`, 링 `.skill-ring`, 원소는 `data-element`). 준비되면 링이 금색으로 꽉 차고 태그가 사라진다.

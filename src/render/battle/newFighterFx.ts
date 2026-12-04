@@ -3,7 +3,7 @@ import type { Vec2 } from '../../game/types';
 
 /**
  * 신규 파이터 3명(TOTEM·ORBIT·ALEMBIC)의 이펙트. 모두 이 프로젝트의 오리지널 도형이다.
- * - TOTEM: 이끼 충격파(부채꼴), 골렘 솟아오름, 골렘 내리치기·부서짐
+ * - TOTEM: 이끼 충격파(일직선 띠), 골렘 솟아오름, 골렘 내리치기·부서짐
  * - ORBIT: 로켓 탄(연기 꼬리), 로켓 폭발, 상공 포격(낙하 표식·낙하 줄기·폭발·조준 원)
  * - ALEMBIC: 날아가는 플라스크, 깨지며 터지는 폭발, 불길 웅덩이
  * 탄환·폭탄 색 규칙: 탄·병·표식·테두리는 호출하는 쪽이 넘기는 팀 색(우리 파랑 / 상대 빨강)이고,
@@ -36,6 +36,13 @@ const MOSS = '#7fb446';
 const MOSS_LIGHT = '#d9f07a';
 const BARK = '#6b4a2b';
 const STONE = '#7d8274';
+
+/** 포격 로켓 비행 시간(틱): 0.8초 = 엔진의 포격 지연과 같다(첫 발은 시전 순간에 나간다) */
+const STRIKE_FLIGHT_TICKS = 24;
+/** 포격 로켓 발사 높이(ORBIT 가슴)와 호의 꼭대기 높이 */
+const STRIKE_START_Y = 1.0;
+const STRIKE_APEX = 3;
+const UNIT_X = new THREE.Vector3(1, 0, 0);
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
@@ -139,46 +146,95 @@ export class NewFighterFx {
 
   // ───────────── TOTEM ─────────────
 
-  /** 기본 공격: 앞쪽 부채꼴 이끼 충격파. 가장자리는 팀 색 */
-  mossSlam(at: Vec2, dir: number, range: number, spreadDeg: number, teamColor: string) {
-    const spread = THREE.MathUtils.degToRad(spreadDeg);
-    const holder = new THREE.Group();
-    holder.position.set(at.x, 0.08, at.y);
-    holder.rotation.y = -dir;
-    const fillMat = this.basic(MOSS, 0.75, true);
-    const fillGeo = new THREE.CircleGeometry(range, 32, -spread / 2, spread);
-    const fill = new THREE.Mesh(fillGeo, fillMat);
-    fill.rotation.x = -Math.PI / 2;
-    const innerMat = this.basic(MOSS_LIGHT, 0.55, true);
-    const innerGeo = new THREE.CircleGeometry(range * 0.55, 28, -spread / 2, spread);
-    const inner = new THREE.Mesh(innerGeo, innerMat);
-    inner.rotation.x = -Math.PI / 2;
-    inner.position.y = 0.01;
-    const edgeMat = this.basic(teamColor, 0.95, true);
-    const edgeGeo = new THREE.RingGeometry(range - 0.22, range, 32, 1, -spread / 2, spread);
-    const edge = new THREE.Mesh(edgeGeo, edgeMat);
-    edge.rotation.x = -Math.PI / 2;
-    edge.position.y = 0.02;
-    holder.add(fill, inner, edge);
-    this.add(holder, 0.5, (k) => {
-      const e = 1 - Math.pow(1 - Math.min(1, k * 3), 3);
-      holder.scale.setScalar(0.35 + 0.65 * e);
-      fillMat.opacity = 0.75 * (1 - k * k);
-      innerMat.opacity = 0.7 * (1 - k * k);
-      edgeMat.opacity = 1 * (1 - k * k * k);
-    }, () => {
-      for (const g of [fillGeo, innerGeo, edgeGeo]) g.dispose();
-      for (const m of [fillMat, innerMat, edgeMat]) m.dispose();
-    });
-    // 부채꼴 안으로 튀는 이끼 파편 + 땅 먼지
-    this.debris({ x: at.x + Math.cos(dir) * 0.6, y: at.y + Math.sin(dir) * 0.6 }, 12, {
-      colors: [MOSS, MOSS_LIGHT, BARK], speed: range * 2.1, up: 3.6, size: 0.11, geo: 'tetra', y: 0.35, dur: 0.55,
-      spread: [dir - spread / 2, dir + spread / 2],
-    });
-    for (let i = 0; i < 3; i++) {
-      const a = dir + (i - 1) * spread * 0.3;
-      this.puff(at.x + Math.cos(a) * range * 0.55, 0.25, at.y + Math.sin(a) * range * 0.55, 0.32, '#cdbf9a', 0.5, 0.4, 0.5);
+  /**
+   * 기본 공격(일직선 관통 충격파): 로컬 +x가 진행 방향. 바닥에 깔린 긴 이끼 띠(폭 1.0) + 양쪽 가장자리 팀 색 띠 + 머리 쪽 화살촉,
+   * 띠 위로 튀는 이끼·돌 파편. 띠 길이는 mossWaveAnim이 지나온 거리에 맞춰 늘린다(0.7 ~ 2.6타일).
+   * 가장자리 색만 팀 색(우리 파랑 / 상대 빨강)이고 나머지는 이끼 장식색이다.
+   */
+  buildMossWave(teamColor: string): THREE.Group {
+    const g = new THREE.Group();
+    const geos: THREE.BufferGeometry[] = [];
+    const mats: THREE.Material[] = [];
+    const G = <T extends THREE.BufferGeometry>(x: T) => (geos.push(x), x);
+    const M = <T extends THREE.Material>(x: T) => (mats.push(x), x);
+    // 단위 길이 띠: x는 -1..0(머리가 0), z는 -0.5..0.5. 길이는 scale.x로
+    const strip = G(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(-0.5, 0, 0));
+    const body = new THREE.Mesh(strip, M(this.basic(MOSS, 0.72, true)));
+    body.position.y = 0.04;
+    const core = new THREE.Mesh(strip, M(this.basic(MOSS_LIGHT, 0.6, true)));
+    core.scale.z = 0.45;
+    core.position.y = 0.05;
+    const railGeo = G(new THREE.PlaneGeometry(1, 0.1).rotateX(-Math.PI / 2).translate(-0.5, 0, 0));
+    const railMat = M(this.basic(teamColor, 0.95, true));
+    const railL = new THREE.Mesh(railGeo, railMat);
+    const railR = new THREE.Mesh(railGeo, railMat);
+    railL.position.set(0, 0.06, -0.45);
+    railR.position.set(0, 0.06, 0.45);
+    // 머리 화살촉: 폭 1.0의 판정 앞에 붙는 뾰족한 이끼 촉
+    const tip = new THREE.Shape();
+    tip.moveTo(0.5, 0);
+    tip.lineTo(0, 0.5);
+    tip.lineTo(0, -0.5);
+    tip.closePath();
+    const tipMesh = new THREE.Mesh(G(new THREE.ShapeGeometry(tip).rotateX(-Math.PI / 2)), M(this.basic(MOSS_LIGHT, 0.85, true)));
+    tipMesh.position.y = 0.07;
+    const tipEdge = new THREE.Mesh(G(new THREE.RingGeometry(0.34, 0.5, 3, 1, -Math.PI / 3, (Math.PI * 2) / 3).rotateX(-Math.PI / 2)), railMat);
+    tipEdge.position.set(0, 0.08, 0);
+    g.add(body, core, railL, railR, tipMesh, tipEdge);
+    // 띠 위의 파편: 이끼 덩이·돌·가시
+    const cols = [MOSS, MOSS_LIGHT, BARK, STONE];
+    const frags: { m: THREE.Mesh; f: number; z: number; ph: number; s: number }[] = [];
+    const fragGeos = [this.tetra, this.rock, this.cone, this.tetra, this.rock];
+    for (let i = 0; i < 9; i++) {
+      const m = new THREE.Mesh(fragGeos[i % fragGeos.length]!, M(new THREE.MeshToonMaterial({ color: cols[i % cols.length]! })));
+      const s0 = 0.07 + 0.05 * ((i * 7) % 4) / 3;
+      m.scale.setScalar(s0);
+      frags.push({ m, f: (i + 0.5) / 9, z: (((i * 5) % 9) / 8 - 0.5) * 0.8, ph: i * 1.7, s: s0 });
+      g.add(m);
     }
+    g.userData.moss = { body, core, railL, railR, frags };
+    g.userData.dispose = () => {
+      for (const x of geos) x.dispose();
+      for (const m of mats) m.dispose();
+    };
+    return g;
+  }
+
+  /** 이끼 충격파 매 프레임: 띠 길이를 지나온 거리에 맞추고 파편을 튀긴다 */
+  mossWaveAnim(wave: THREE.Object3D, travelled: number, t: number) {
+    const o = wave.userData.moss as { body: THREE.Mesh; core: THREE.Mesh; railL: THREE.Mesh; railR: THREE.Mesh; frags: { m: THREE.Mesh; f: number; z: number; ph: number; s: number }[] } | undefined;
+    if (!o) return;
+    const len = Math.max(0.7, Math.min(2.6, travelled + 0.7));
+    for (const m of [o.body, o.core, o.railL, o.railR]) m.scale.x = len;
+    for (const f of o.frags) {
+      const hop = Math.abs(Math.sin(t * 11 + f.ph));
+      f.m.position.set(-f.f * len, 0.1 + hop * 0.28, f.z + Math.sin(t * 5 + f.ph) * 0.06);
+      f.m.rotation.set(t * 6 + f.ph, t * 4, 0);
+    }
+  }
+
+  /** 충격파 지나간 자리에 남는 이끼 먼지(느린 화면에서도 끊기지 않게 호출하는 쪽이 지나온 길을 따라 부른다) */
+  mossTrail(x: number, z: number) {
+    this.puff(x + (Math.random() - 0.5) * 0.3, 0.12, z + (Math.random() - 0.5) * 0.5, 0.17, '#b9c98a', 0.4, 0.25, 0.6);
+  }
+
+  /** 발사 순간: 손앞에서 이끼 먼지와 파편이 튄다 */
+  mossMuzzle(at: Vec2, dir: number, teamColor: string) {
+    this.groundRing({ x: at.x + Math.cos(dir) * 0.3, y: at.y + Math.sin(dir) * 0.3 }, 0.7, teamColor, 0.3, 0.3);
+    this.debris({ x: at.x + Math.cos(dir) * 0.4, y: at.y + Math.sin(dir) * 0.4 }, 6, {
+      colors: [MOSS, MOSS_LIGHT, BARK], speed: 2.2, up: 2.4, size: 0.08, geo: 'tetra', y: 0.3, dur: 0.4,
+      spread: [dir - 0.6, dir + 0.6],
+    });
+  }
+
+  /** 충격파가 끝나는 자리(벽·사거리 끝·소멸): 이끼 파편과 먼지. 적중이 아니라 모양만 마무리한다 */
+  mossWaveEnd(at: Vec2, dir: number, teamColor: string, wall: boolean) {
+    this.groundRing(at, wall ? 0.9 : 0.7, teamColor, 0.35, 0.3);
+    this.debris(at, wall ? 9 : 6, {
+      colors: [MOSS, MOSS_LIGHT, BARK, STONE], speed: 2.4, up: 3.4, size: 0.1, geo: 'rock', y: 0.2, dur: 0.5,
+      spread: [dir - 1.4, dir + 1.4],
+    });
+    for (let i = 0; i < 3; i++) this.puff(at.x + (i - 1) * 0.25, 0.2, at.y + (i % 2) * 0.2, 0.26, '#cdbf9a', 0.5, 0.4, 0.5);
   }
 
   /** 골렘의 360도 내리치기: 발밑에서 퍼지는 충격 링과 돌 파편 */
@@ -249,8 +305,8 @@ export class NewFighterFx {
   // ───────────── ORBIT ─────────────
 
   /**
-   * 로켓 탄: 로컬 +x가 진행 방향. 몸통·날개는 팀 색, 머리는 밝은 회색, 뒤로 불꽃.
-   * userData.flame을 매 프레임 흔들어 쓴다.
+   * 로켓 탄: 로컬 +x가 진행 방향. **길쭉한 네모(직육면체) 몸통**(팀 색) + 네모 뿔(뾰족한 코) + 꼬리 날개 + 뒤로 불꽃.
+   * userData.flame을 매 프레임 흔들어 쓴다. 길이 약 1.0 · 굵기 0.2.
    */
   buildRocket(teamColor: string): THREE.Group {
     const g = new THREE.Group();
@@ -259,34 +315,41 @@ export class NewFighterFx {
     const G = <T extends THREE.BufferGeometry>(x: T) => (geos.push(x), x);
     const M = <T extends THREE.Material>(x: T) => (mats.push(x), x);
     const bodyMat = M(new THREE.MeshToonMaterial({ color: teamColor }));
-    const body = new THREE.Mesh(G(new THREE.CylinderGeometry(0.1, 0.1, 0.62, 12).rotateZ(-Math.PI / 2)), bodyMat);
+    const body = new THREE.Mesh(G(new THREE.BoxGeometry(0.66, 0.2, 0.2)), bodyMat);
+    // 뾰족한 코: 네 모서리가 몸통과 맞는 사각뿔(원뿔 4각형을 45도 돌려 모서리를 맞춘다)
     const noseMat = M(new THREE.MeshToonMaterial({ color: '#eef1f6' }));
-    const nose = new THREE.Mesh(G(new THREE.ConeGeometry(0.1, 0.26, 12).rotateZ(-Math.PI / 2)), noseMat);
-    nose.position.x = 0.44;
-    const band = new THREE.Mesh(G(new THREE.CylinderGeometry(0.104, 0.104, 0.08, 12).rotateZ(-Math.PI / 2)), noseMat);
-    band.position.x = 0.12;
+    const nose = new THREE.Mesh(G(new THREE.ConeGeometry(0.1414, 0.3, 4).rotateY(Math.PI / 4).rotateZ(-Math.PI / 2)), noseMat);
+    nose.position.x = 0.48;
+    // 몸통 가운데 띠(밝은 회색 네모 고리)
+    const band = new THREE.Mesh(G(new THREE.BoxGeometry(0.09, 0.215, 0.215)), noseMat);
+    band.position.x = 0.1;
+    // 뒤쪽 노즐
+    const nozzle = new THREE.Mesh(G(new THREE.BoxGeometry(0.1, 0.14, 0.14)), M(new THREE.MeshToonMaterial({ color: '#3a3f4c' })));
+    nozzle.position.x = -0.36;
+    // 꼬리 날개 4장(십자)
     const finMat = M(new THREE.MeshToonMaterial({ color: new THREE.Color(teamColor).multiplyScalar(0.6) }));
-    for (let i = 0; i < 3; i++) {
-      const fin = new THREE.Mesh(G(new THREE.BoxGeometry(0.2, 0.2, 0.025)), finMat);
+    for (let i = 0; i < 4; i++) {
+      const fin = new THREE.Mesh(G(new THREE.BoxGeometry(0.2, 0.17, 0.03)), finMat);
       const holder = new THREE.Group();
-      holder.rotation.x = (i / 3) * Math.PI * 2;
-      fin.position.set(-0.27, 0.12, 0);
+      holder.rotation.x = (i / 4) * Math.PI * 2;
+      fin.position.set(-0.24, 0.17, 0);
       holder.add(fin);
       g.add(holder);
     }
-    // 팀 색 빛 테두리(멀리서도 파랑/빨강으로 읽히게)
-    const haloMat = M(new THREE.MeshBasicMaterial({ color: new THREE.Color(teamColor).lerp(new THREE.Color('#ffffff'), 0.4), transparent: true, opacity: 0.42, depthWrite: false }));
-    const halo = new THREE.Mesh(G(new THREE.CapsuleGeometry(0.16, 0.5, 4, 10).rotateZ(Math.PI / 2)), haloMat);
+    // 팀 색 빛 테두리(멀리서도 파랑/빨강으로 읽히게): 몸통을 감싸는 옅은 네모
+    const haloMat = M(new THREE.MeshBasicMaterial({ color: new THREE.Color(teamColor).lerp(new THREE.Color('#ffffff'), 0.4), transparent: true, opacity: 0.4, depthWrite: false }));
+    const halo = new THREE.Mesh(G(new THREE.BoxGeometry(0.9, 0.34, 0.34)), haloMat);
+    halo.position.x = 0.12;
     halo.renderOrder = 2;
     const flameMat = M(new THREE.MeshBasicMaterial({ color: FIRE_HOT, transparent: true, opacity: 0.95, depthWrite: false }));
     const flame = new THREE.Mesh(G(new THREE.ConeGeometry(0.08, 0.5, 8).rotateZ(Math.PI / 2)), flameMat);
-    flame.position.x = -0.55;
+    flame.position.x = -0.62;
     flame.renderOrder = 3;
     const outerMat = M(new THREE.MeshBasicMaterial({ color: FIRE, transparent: true, opacity: 0.6, depthWrite: false }));
     const outer = new THREE.Mesh(G(new THREE.ConeGeometry(0.13, 0.75, 8).rotateZ(Math.PI / 2)), outerMat);
-    outer.position.x = -0.66;
+    outer.position.x = -0.73;
     outer.renderOrder = 2;
-    g.add(body, nose, band, halo, flame, outer);
+    g.add(body, nose, band, nozzle, halo, flame, outer);
     g.userData.flame = [flame, outer];
     g.userData.dispose = () => {
       for (const x of geos) x.dispose();
@@ -304,9 +367,9 @@ export class NewFighterFx {
     f[1]!.scale.set(1.1 - (s - 0.85), 1, 1);
   }
 
-  /** 로켓 뒤에 남는 연기 */
-  rocketSmoke(x: number, z: number) {
-    this.puff(x + (Math.random() - 0.5) * 0.08, 0.55, z + (Math.random() - 0.5) * 0.08, 0.26, '#f1f3f8', 0.8, 0.45, 0.8);
+  /** 로켓 뒤에 남는 연기(탄속 8에 맞춰 짧게 사라진다: 꼬리 길이 약 3타일) */
+  rocketSmoke(x: number, z: number, y = 0.55) {
+    this.puff(x + (Math.random() - 0.5) * 0.08, y, z + (Math.random() - 0.5) * 0.08, 0.24, '#f1f3f8', 0.55, 0.35, 0.8);
   }
 
   /** 로켓 폭발: 주황 불덩이 + 팀 색 충격 링 + 연기 */
@@ -392,7 +455,7 @@ export class NewFighterFx {
   }
 
   /**
-   * 낙하 표식(포격 한 발): 바닥에 외곽 링이 깔리고 안쪽 원이 점점 차오르며, 터지기 직전 위에서 빛줄기가 내리꽂힌다.
+   * 낙하 표식(포격 한 발): 바닥에 외곽 링이 깔리고 안쪽 원이 점점 차오른다(땅에서 솟는 빛기둥은 없다. 로켓은 buildStrikeRocket).
    * 반환값의 update(tickF, t)를 매 프레임, dispose()를 사라질 때 부른다.
    */
   buildStrikeMarker(at: Vec2, radius: number, teamColor: string, startTick: number, endTick: number): { group: THREE.Group } & LobFx {
@@ -416,15 +479,7 @@ export class NewFighterFx {
     const c2 = new THREE.Mesh(crossGeo, crossMat);
     c1.position.y = c2.position.y = 0.06;
     c2.rotation.y = Math.PI / 2;
-    // 낙하 줄기
-    const streakMat = this.basic('#ffffff', 0.9);
-    const streakGeo = new THREE.CylinderGeometry(0.09, 0.16, 3.2, 8);
-    const streak = new THREE.Mesh(streakGeo, streakMat);
-    streak.visible = false;
-    const streakHalo = new THREE.Mesh(streakGeo, this.basic(teamColor, 0.5));
-    streakHalo.scale.set(2, 1, 2);
-    streak.add(streakHalo);
-    group.add(ring, fill, grow, c1, c2, streak);
+    group.add(ring, fill, grow, c1, c2);
     this.scene.add(group);
     const total = Math.max(1, endTick - startTick);
     return {
@@ -439,19 +494,72 @@ export class NewFighterFx {
         crossMat.opacity = 0.9 * blink;
         c1.rotation.y = k * 2;
         c2.rotation.y = k * 2 + Math.PI / 2;
-        // 마지막 0.2초: 하늘에서 내리꽂힌다
-        const left = (endTick - tickF) / 30;
-        if (left < 0.2 && left > -0.05) {
-          streak.visible = true;
-          streak.position.y = 0.2 + Math.max(0, left / 0.2) * 7 + 1.6;
-        } else streak.visible = false;
       },
       dispose: () => {
         group.removeFromParent();
-        (streakHalo.material as THREE.Material).dispose();
-        for (const m of [ringMat, fillMat, growMat, crossMat, streakMat]) m.dispose();
+        for (const m of [ringMat, fillMat, growMat, crossMat]) m.dispose();
         crossGeo.dispose();
-        streakGeo.dispose();
+      },
+    };
+  }
+
+  /**
+   * 포격 로켓 한 발: ORBIT 몸에서 발사되어 지정 지점으로 날아가 정확히 endTick에 꽂힌다(폭발은 sim의 explode 사건이 낸다).
+   * 발사 시각 = endTick - FLIGHT(0.8초)이므로 첫 발은 시전 순간, 이후 발은 0.25초 간격으로 차례로 나간다.
+   * 경로는 위로 솟았다가 내리꽂는 호(꼭대기 높이 3). 로켓 코가 항상 진행 방향을 향한다.
+   * originAt()은 발사 순간 ORBIT의 위치(바닥 평면)를 돌려준다. 몸통은 팀 색(우리 파랑 / 상대 빨강).
+   */
+  buildStrikeRocket(to: Vec2, teamColor: string, startTick: number, endTick: number, originAt: () => Vec2 | null): { obj: THREE.Group } & LobFx {
+    const rocket = this.buildRocket(teamColor);
+    rocket.scale.setScalar(1.3);
+    rocket.visible = false;
+    this.scene.add(rocket);
+    const launch = Math.max(startTick, endTick - STRIKE_FLIGHT_TICKS);
+    const dir = new THREE.Vector3();
+    const from = { x: to.x, y: to.y };
+    let fromSet = false;
+    let last: THREE.Vector3 | null = null;
+    return {
+      obj: rocket,
+      update: (tickF, t) => {
+        if (tickF < launch || tickF >= endTick) {
+          rocket.visible = false;
+          return;
+        }
+        if (!fromSet) {
+          const o = originAt();
+          if (o) {
+            from.x = o.x;
+            from.y = o.y;
+          }
+          fromSet = true;
+        }
+        const k = clamp01((tickF - launch) / Math.max(1, endTick - launch));
+        const y0 = STRIKE_START_Y;
+        const y1 = 0.25;
+        const x = from.x + (to.x - from.x) * k;
+        const z = from.y + (to.y - from.y) * k;
+        const y = y0 + (y1 - y0) * k + 4 * STRIKE_APEX * k * (1 - k);
+        // 진행 방향 = 호의 접선(위로 솟다가 꼭대기에서 눕고, 내리꽂힌다)
+        dir.set(to.x - from.x, (y1 - y0) + 4 * STRIKE_APEX * (1 - 2 * k), to.y - from.y).normalize();
+        rocket.quaternion.setFromUnitVectors(UNIT_X, dir);
+        rocket.position.set(x, y, z);
+        rocket.visible = true;
+        this.rocketAnim(rocket, t);
+        // 연기 꼬리: 지나온 길을 따라 일정 간격(느린 화면에서도 끊기지 않게)
+        const now = rocket.position.clone();
+        if (last) {
+          const n = Math.min(10, Math.floor(last.distanceTo(now) / 0.35));
+          for (let i = 1; i <= n; i++) {
+            const f = i / n;
+            this.rocketSmoke(last.x + (now.x - last.x) * f, last.z + (now.z - last.z) * f, last.y + (now.y - last.y) * f);
+          }
+          if (n > 0) last = now;
+        } else last = now;
+      },
+      dispose: () => {
+        rocket.removeFromParent();
+        (rocket.userData.dispose as (() => void) | undefined)?.();
       },
     };
   }
