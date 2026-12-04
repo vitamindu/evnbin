@@ -3,7 +3,7 @@ import { type QaWindow, idleDummyWithSpot, setSuperCharge, teleport, toDesign, w
 import { PROFILE_KEY, expect, tapToLobby, test } from './fixtures';
 
 /**
- * ORBIT ZEUS(미출시 전설 스킨): 뼈대 있는 glb 모델 + 절차적 뼈 모션 + 번개 테마 코드 이펙트(docs/07 §3·§8-3).
+ * ORBIT ZEUS(전설 스킨, 정식 출시): 뼈대 있는 glb 모델 + 절차적 뼈 모션 + 번개 테마 코드 이펙트(docs/07 §3·§8-3).
  * 관리자 프로필을 localStorage에 심어 연습장에서 확인한다. 이펙트는 0.2~0.5초라 조건이 참이 된 프레임에서
  * 렌더 루프를 멈추고(window.requestAnimationFrame 무력화) 그 장면을 찍는다. 정지는 되돌릴 수 없어 정지 장면은 테스트당 하나.
  */
@@ -214,18 +214,13 @@ test.describe('ORBIT ZEUS', () => {
     await shot(page, testInfo, 'zeus-lobby.png');
   });
 
-  test('일반 계정은 ZEUS를 입을 수도 볼 수도 없다: 프로필에 심어도 기본 모델, 스킨 칩·상점 카드 없음', async ({ page }, testInfo) => {
+  test('일반 계정: 상점에 ZEUS 카드가 있고, 산 계정은 입으면 뼈대 모델이 나온다', async ({ page }, testInfo) => {
     await seed(page, { selected: 'orbit', skins: ['orbit_zeus'], skinSel: { orbit: 'orbit_zeus' } });
     await page.goto('/?qa');
     await tapToLobby(page);
     await page.locator('.side-btn[data-btn="shop"]').tap();
-    await expect(page.locator('.shop-card[data-item^="skin:"]')).toHaveCount(3);
-    await expect(page.locator('.shop-card[data-item="skin:orbit_zeus"]')).toHaveCount(0);
-    await page.locator('.btn-back').first().tap();
-    await page.locator('.side-btn[data-btn="fighters"]').tap();
-    await page.locator('.fcard[data-fighter="orbit"]').tap();
-    await expect(page.locator('.skin-bar')).toBeHidden();
-    await page.locator('.btn-back').first().tap();
+    await expect(page.locator('.shop-card[data-item^="skin:"]')).toHaveCount(4);
+    await expect(page.locator('.shop-card[data-item="skin:orbit_zeus"]')).toHaveCount(1);
     await page.locator('.btn-back').first().tap();
     await page.locator('.btn-play').tap();
     await waitBattleReady(page, 'orbit');
@@ -236,7 +231,7 @@ test.describe('ORBIT ZEUS', () => {
       });
       return n;
     });
-    expect(skinned).toBe(0);
+    expect(skinned).toBeGreaterThan(0);
     await shot(page, testInfo, 'normal-orbit-battle.png');
   });
 

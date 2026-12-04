@@ -106,7 +106,6 @@ export const SKINS: readonly SkinDef[] = [
     rarity: 'legendary',
     model: { type: 'glb', body: 'models/orbit_zeus.glb' },
     effects: { theme: 'thunder' },
-    released: false,
   },
 ];
 

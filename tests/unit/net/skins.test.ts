@@ -58,45 +58,40 @@ describe('skins and admin', () => {
   });
 });
 
-describe('unreleased skins (ZEUS ORBIT)', () => {
+describe('ZEUS ORBIT (정식 출시)', () => {
   const zeus = 'orbit_zeus';
   const giveCrystals = (s: AccountStore, k: string, n: number) => {
     (s as unknown as { data: { users: Record<string, { profile: { crystals: number } }> } }).data.users[k]!.profile.crystals = n;
   };
 
-  it('is flagged unreleased in the data, and the other skins are released', () => {
-    expect(isSkinReleased(getSkin(zeus)!)).toBe(false);
+  it('is a released legendary skin with the thunder theme; unreleased flag still works for future skins', () => {
+    expect(isSkinReleased(getSkin(zeus)!)).toBe(true);
     expect(getSkin(zeus)).toMatchObject({ fighterId: 'orbit', rarity: 'legendary', price: 1000, effects: { theme: 'thunder' } });
-    for (const k of SKINS.filter((x) => x.id !== zeus)) expect(isSkinReleased(k)).toBe(true);
+    expect(isSkinReleased({ released: false })).toBe(false);
+    expect(isSkinReleased({})).toBe(true);
+    for (const k of SKINS) expect(isSkinReleased(k)).toBe(true);
   });
 
-  it('is not in the shop, the season pass rewards or the box contents', () => {
-    expect(SHOP_ITEMS.some((i) => i.kind === 'skin' && i.skinId === zeus)).toBe(false);
+  it('is in the shop but not in the season pass rewards or the box contents', () => {
+    expect(SHOP_ITEMS.some((i) => i.kind === 'skin' && i.skinId === zeus)).toBe(true);
     for (let t = 1; t <= PASS_TIERS; t++) {
       expect(freeReward(t).skin).not.toBe(zeus);
       expect(premiumReward(t).skin).not.toBe(zeus);
     }
-    // 상자는 코인·다이아만 준다(스킨 종류가 없다)
     for (let i = 0; i < 200; i++) for (const it of rollFighterBox(Math.random)) expect(['coins', 'gems']).toContain(it.kind);
   });
 
-  it('a normal account cannot buy it (direct or shop) even with enough diamonds', async () => {
+  it('a normal account buys it with 1000 diamonds and then wears it', async () => {
     const s = store();
     await s.signup('zeus1', 'secret1', '제우스');
-    giveCrystals(s, 'zeus1', 5000);
-    expect(code(() => s.buySkin('zeus1', zeus))).toBe('shop_closed');
-    expect(code(() => s.buyShopItem('zeus1', `skin:${zeus}`))).toBe('bad_request'); // 상점에 없는 상품
-    expect(s.profile('zeus1')!.crystals).toBe(5000);
-    expect(s.profile('zeus1')!.skins ?? []).not.toContain(zeus);
-  });
-
-  it('a normal account cannot wear it even if the id was planted in its profile; it is hidden from the profile', async () => {
-    const s = store();
-    await s.signup('zeus2', 'secret1', '제우스둘');
-    (s as unknown as { data: { users: Record<string, { profile: { skins?: string[] } }> } }).data.users['zeus2']!.profile.skins = [zeus, 'hinako_sakura'];
-    expect(code(() => s.equipSkin('zeus2', 'orbit', zeus))).toBe('not_owned');
-    expect(s.skinFor('zeus2', 'orbit')).toBeUndefined();
-    expect(s.profile('zeus2')!.skins).toEqual(['hinako_sakura']);
+    expect(code(() => s.buySkin('zeus1', zeus))).toBe('not_enough_gems');
+    giveCrystals(s, 'zeus1', 1500);
+    const p = s.buySkin('zeus1', zeus);
+    expect(p.crystals).toBe(500);
+    expect(p.skins).toContain(zeus);
+    expect(code(() => s.buySkin('zeus1', zeus))).toBe('already_owned');
+    expect(s.equipSkin('zeus1', 'orbit', zeus).skinSel?.orbit).toBe(zeus);
+    expect(s.skinFor('zeus1', 'orbit')).toBe(zeus);
   });
 
   it('the admin owns and wears it', async () => {
@@ -104,7 +99,6 @@ describe('unreleased skins (ZEUS ORBIT)', () => {
     const r = await s.signup('mineack991', 'secret1', '관리자');
     expect(r.profile.skins).toContain(zeus);
     expect(s.equipSkin('mineack991', 'orbit', zeus).skinSel?.orbit).toBe(zeus);
-    expect(s.skinFor('mineack991', 'orbit')).toBe(zeus);
     expect(code(() => s.buySkin('mineack991', zeus))).toBe('already_owned');
   });
 });
