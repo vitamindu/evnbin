@@ -28,7 +28,7 @@ describe('ORBIT 스탯·분류', () => {
     expect(A.range).toBe(6.5);
     expect(A.range).toBeLessThan(getFighter('hinako').attack.range);
     expect(A.projectileSpeed).toBe(8);
-    expect(A.damage * powerMult(11)).toBe(2000);
+    expect(A.damage * powerMult(11)).toBe(2350);
     expect(A.ammo).toBeGreaterThanOrEqual(2);
     expect(A.ammo).toBeLessThanOrEqual(3);
     expect(A.reload).toBeGreaterThanOrEqual(2.5);

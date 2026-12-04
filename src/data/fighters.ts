@@ -796,7 +796,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Moss Slam',
       description: '앞으로 곧게 이끼 충격파를 내뱉어요. 폭이 좁고 적을 뚫고 지나가요.',
       kind: 'burst',
-      damage: 1200, // 11레벨 2400
+      damage: 1000, // 11레벨 2000(패치 1.0.11: 2400 → 2000)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -839,7 +839,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Rail Rocket',
       description: '느리게 날아가는 로켓 한 발. 터진 자리에 3초 동안 타는 불길이 남아요. 느리게 다시 채워져요.',
       kind: 'burst',
-      damage: 1000, // 11레벨 2000
+      damage: 1175, // 11레벨 2350(패치 1.0.11: 2000 → 2350)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
