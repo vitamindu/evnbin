@@ -123,3 +123,8 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 7. 화면 스크린샷으로 목록·상세·전투를 직접 본다.
 
 - **ALEMBIC 연출(술 + 독)**: 병 = 반투명 유리(몸통 구 + 긴 목 + 입술 테 + 코르크 + 반짝임) 안에 팀 색 액체(`buildFlask`; 껍데기 Mesh의 `userData.anim`이 출렁임·표면 기울기·기포, `userData.flash`가 착탄 깜빡임). 폭발 `flaskBlast` = 독 물보라 + 팀 색 링 + 유리 파편 + 술방울(팀 색·보라·독초록) + 독 연기 기둥(궁극기는 더 크고 많다). 웅덩이 `buildPoisonPool` = 일렁이는 가장자리의 보라·독초록 액체(판정 반경 안쪽 0.86~0.97에서만 출렁) + 정확한 판정 반경의 팀 색 테두리·안쪽 팀 색 띠 + 부풀다 터지는 거품 + 피어오르는 독 연기 가닥, 끝나기 0.5초 전부터 잦아듦.
+
+## 10. 뼈대 있는(skinned) glb — ORBIT ZEUS (`tools/zeus-rig/`)
+- Meshy 자동 리깅은 가중치가 망가져 있어 쓰지 않고, **직접 뼈대·가중치를 붙이는 스크립트**(`tools/zeus-rig/build.mjs`, 사용법·가중치 규칙은 그 폴더 README)로 `public/models/orbit_zeus.glb`(약 0.69MB, 정점 22k, 뼈 17개: Hips/Spine/Chest/Neck/Head, UpperArm·ForeArm·Hand ×2, UpperLeg·LowerLeg·Foot ×2)를 만든다.
+- 기본 자세는 A자(위팔 60°·팔꿈치 12°로 내림), 키 1.7·발바닥 y=0·정면 +z·왼쪽 +x, 뼈 회전은 모두 단위(rest). 게임 로더(`glbFighter.ts`)는 아직 이 파일을 쓰지 않는다(정적 glb 전제) — 연결은 다음 단계.
+- 확인함(임시 three.js 뷰어, 정면·옆·3/4): 걷기 ±35°/±25°, 오른팔 앞으로 90°, 허리 숙임, 앉기, 팔 들기에서 치마·천이 찢어지지 않음. 남은 결함: 팔 들 때 소매에서 늘어진 천이 가는 줄로 늘어남, 뒤 천이 뒷다리와 함께 올라가 옆으로 뻗음(LBS 한계).
