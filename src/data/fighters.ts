@@ -806,7 +806,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       pierce: true,
       ammo: 3,
       reload: 1.6,
-      superChargePerHit: 0.1,
+      superChargePerHit: 0.2, // 패치 1.0.10: 0.1 → 0.2(2배)
     },
     super: {
       name: 'Rootbound Guardian',
@@ -848,7 +848,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       puddle: { radius: 1, duration: 3, slow: 0, dps: 300 }, // 11레벨 초당 600, 터진 자리(적중·벽·사거리 끝)에 남는 불길 구역
       ammo: 3,
       reload: 3,
-      superChargePerHit: 0.25,
+      superChargePerHit: 0.125, // 패치 1.0.10: 0.25 → 0.125(절반)
     },
     super: {
       name: 'Orbital Barrage',
