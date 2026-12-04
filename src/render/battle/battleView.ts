@@ -392,8 +392,11 @@ export class BattleView {
       zoneSeen.add(z.id);
       if (this.zones.has(z.id) || this.firePools.has(z.id)) continue;
       if (z.fire) {
-        // ALEMBIC 불길 웅덩이: 서리 지대가 아니라 일렁이는 불꽃 원(테두리만 팀 색)
-        const pool = this.nfx.buildFirePool(z.pos, z.radius, z.team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!, z.untilTick, z.id);
+        // Zone.fire: ALEMBIC(소유자 fighterId)은 독 웅덩이, ORBIT 로켓 구역은 불꽃 원(둘 다 테두리만 팀 색)
+        const zo = sim.getUnit(z.ownerId);
+        const poison = (zo?.type === 'fighter' && zo.fighterId === 'alembic') || z.superSourceId === 'alembic';
+        const teamCol = z.team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!;
+        const pool = poison ? this.nfx.buildPoisonPool(z.pos, z.radius, teamCol, z.untilTick, z.id) : this.nfx.buildFirePool(z.pos, z.radius, teamCol, z.untilTick, z.id);
         pool.group.userData.untilTick = z.untilTick;
         this.firePools.set(z.id, pool);
         continue;
@@ -878,12 +881,15 @@ export class BattleView {
       if (l.flask) {
         l.shell.rotation.z = t * 14;
         l.shell.rotation.x = t * 5;
+        (l.shell.userData.anim as ((tt: number) => void) | undefined)?.(t);
       }
       if (k >= 1) {
         const left = Math.max(0, (l.end - tickF) / 30);
         const freq = left > 1 ? 3 : left > 0.4 ? 7 : 14;
         const on = Math.sin(t * freq * Math.PI * 2) > 0;
-        (l.shell.material as THREE.MeshToonMaterial).color.set(on ? '#ffffff' : this.shotColorFromMarker(l));
+        const flash = l.shell.userData.flash as ((o: boolean, c: string) => void) | undefined;
+        if (flash) flash(on, this.shotColorFromMarker(l));
+        else (l.shell.material as THREE.MeshToonMaterial).color.set(on ? '#ffffff' : this.shotColorFromMarker(l));
         l.shell.scale.setScalar(((l.shell.userData.baseScale as number | undefined) ?? 1.1) + (on ? 0.15 : 0));
       }
     }

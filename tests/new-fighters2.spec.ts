@@ -287,13 +287,14 @@ test('ORBIT 기본 공격: 로켓이 터진 자리에 불타는 원형 구역(Zo
   await waitFrozen(page);
   const st = await page.evaluate(() => {
     const b = (window as QaWindow).__fgBattle!;
-    const v = b.view as unknown as { firePools: Map<number, { group: { visible: boolean; parent: unknown; position: { x: number; z: number } } }>; zones: Map<number, unknown> };
+    const v = b.view as unknown as { firePools: Map<number, { group: { visible: boolean; parent: unknown; position: { x: number; z: number }; userData: { kind?: string } } }>; zones: Map<number, unknown> };
     const z = b.sim.zones.find((q) => q.fire)!;
     const pool = [...v.firePools.values()][0];
-    return { radius: z.radius, ticks: z.untilTick - b.sim.tick, isSuper: z.isSuper, pools: v.firePools.size, attached: !!pool?.group.parent, visible: pool?.group.visible, dx: pool ? pool.group.position.x - z.pos.x : 99, frost: v.zones.size };
+    return { radius: z.radius, ticks: z.untilTick - b.sim.tick, isSuper: z.isSuper, pools: v.firePools.size, attached: !!pool?.group.parent, visible: pool?.group.visible, dx: pool ? pool.group.position.x - z.pos.x : 99, frost: v.zones.size, kind: pool?.group.userData.kind };
   });
   expect(st.radius).toBe(1);
   expect(st.pools).toBe(1);
+  expect(st.kind).toBe('fire'); // ORBIT 구역은 불꽃 그대로
   expect(st.attached).toBe(true);
   expect(st.visible).toBe(true);
   expect(Math.abs(st.dx)).toBeLessThan(0.01);
@@ -413,10 +414,19 @@ test('ALEMBIC 기본 공격: 회전하는 플라스크가 포물선으로 날아
   expect(flask).toHaveLength(1);
   expect(flask[0]!.flask).toBe(true);
   expect(flask[0]!.visible).toBe(true);
+  // 술병: 껍데기 안에 유리 몸통·목·코르크·액체가 들어 있고 출렁임 함수가 있다
+  const bottle = await page.evaluate(() => {
+    const v = (window as QaWindow).__fgBattle!.view as unknown as { lobs: Map<number, { shell: { children: unknown[]; userData: Record<string, unknown> } }> };
+    const sh = [...v.lobs.values()][0]!.shell;
+    return { kids: sh.children.length, anim: typeof sh.userData.anim, flash: typeof sh.userData.flash };
+  });
+  expect(bottle.kids).toBeGreaterThanOrEqual(8);
+  expect(bottle.anim).toBe('function');
+  expect(bottle.flash).toBe('function');
   await shot(page, testInfo, 'alembic-q-flight.png');
 });
 
-test('ALEMBIC 기본 공격: 깨지는 폭발 + 불길 웅덩이(테두리 팀 색)', async ({ page }, testInfo) => {
+test('ALEMBIC 기본 공격: 깨지는 폭발 + 독 웅덩이(테두리 팀 색)', async ({ page }, testInfo) => {
   await openBattle(page, 'alembic');
   await standByDummy(page);
   await armFreeze(page, new Function('return window.__fgBattle.sim.zones.some((z) => z.fire)') as () => boolean, 2);
@@ -424,17 +434,18 @@ test('ALEMBIC 기본 공격: 깨지는 폭발 + 불길 웅덩이(테두리 팀 �
   await waitFrozen(page);
   const st = await page.evaluate(() => {
     const b = (window as QaWindow).__fgBattle!;
-    const v = b.view as unknown as { firePools: Map<number, unknown>; zones: Map<number, unknown> };
-    return { fire: b.sim.zones.filter((z) => z.fire).length, pools: v.firePools.size, frost: v.zones.size };
+    const v = b.view as unknown as { firePools: Map<number, { group: { userData: { kind?: string } } }>; zones: Map<number, unknown> };
+    return { fire: b.sim.zones.filter((z) => z.fire).length, pools: v.firePools.size, frost: v.zones.size, kind: [...v.firePools.values()][0]?.group.userData.kind };
   });
   expect(st.fire).toBe(1);
-  expect(st.pools).toBe(1); // 서리 지대 그림이 아니라 불길 웅덩이
+  expect(st.pools).toBe(1); // 서리 지대 그림이 아니라 웅덩이
+  expect(st.kind).toBe('poison'); // ORBIT 불길(fire)과 다른 독 웅덩이
   expect(st.frost).toBe(0);
   expect(await fxCount(page)).toBeGreaterThan(0);
   await shot(page, testInfo, 'alembic-q-pool.png');
 });
 
-test('ALEMBIC 궁극기: 큰 플라스크 폭발 + 넓은 불길 웅덩이', async ({ page }, testInfo) => {
+test('ALEMBIC 궁극기: 큰 플라스크 폭발 + 넓은 독 웅덩이', async ({ page }, testInfo) => {
   await openBattle(page, 'alembic');
   await standByDummy(page);
   await setSuperCharge(page, 1);
@@ -443,6 +454,8 @@ test('ALEMBIC 궁극기: 큰 플라스크 폭발 + 넓은 불길 웅덩이', asy
   await waitFrozen(page);
   const r = await page.evaluate(() => (window as QaWindow).__fgBattle!.sim.zones.find((z) => z.fire)!.radius);
   expect(r).toBeCloseTo(1.8, 2);
+  const kind = await page.evaluate(() => [...((window as QaWindow).__fgBattle!.view as unknown as { firePools: Map<number, { group: { userData: { kind?: string } } }> }).firePools.values()][0]?.group.userData.kind);
+  expect(kind).toBe('poison');
   await shot(page, testInfo, 'alembic-r-pool.png');
 });
 

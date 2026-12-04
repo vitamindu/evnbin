@@ -5,7 +5,7 @@ import type { Vec2 } from '../../game/types';
  * 신규 파이터 3명(TOTEM·ORBIT·ALEMBIC)의 이펙트. 모두 이 프로젝트의 오리지널 도형이다.
  * - TOTEM: 이끼 충격파(일직선 띠), 골렘 솟아오름, 골렘 내리치기·부서짐
  * - ORBIT: 로켓 탄(연기 꼬리), 로켓 폭발, 상공 포격(낙하 표식·낙하 줄기·폭발·조준 원)
- * - ALEMBIC: 날아가는 플라스크, 깨지며 터지는 폭발, 불길 웅덩이
+ * - ALEMBIC: 술병(유리 + 출렁이는 액체), 유리 파편·술 튐·독 연기 폭발, 독 웅덩이(거품·독 연기). ORBIT 불길 구역(Zone.fire)과는 다른 렌더
  * 탄환·폭탄 색 규칙: 탄·병·표식·테두리는 호출하는 쪽이 넘기는 팀 색(우리 파랑 / 상대 빨강)이고,
  * 불꽃·이끼·연기는 그 위에 얹는 장식색이다.
  */
@@ -32,6 +32,11 @@ export interface FirePool {
 const FIRE = '#ff8a1f';
 const FIRE_HOT = '#ffd35a';
 const EMBER = '#ff5a1a';
+const POISON = '#7c3aa8';
+const POISON_LIGHT = '#c78cf0';
+const POISON_GREEN = '#6bbf3a';
+const POISON_DARK = '#2a1a36';
+const SMOKE_POISON = '#9a78b8';
 const MOSS = '#7fb446';
 const MOSS_LIGHT = '#d9f07a';
 const BARK = '#6b4a2b';
@@ -57,6 +62,7 @@ export class NewFighterFx {
   private readonly discGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
   private readonly ownGeos: THREE.BufferGeometry[] = [];
   private poolTex: THREE.CanvasTexture | null = null;
+  private poisonTex: THREE.CanvasTexture | null = null;
 
   constructor(private readonly scene: THREE.Scene) {}
 
@@ -85,6 +91,7 @@ export class NewFighterFx {
     this.effects = [];
     for (const g of [this.sphere, this.box, this.tetra, this.rock, this.cone, this.ringGeo, this.discGeo, ...this.ownGeos]) g.dispose();
     this.poolTex?.dispose();
+    this.poisonTex?.dispose();
   }
 
   private basic(color: string, opacity = 1, doubleSide = false) {
@@ -115,10 +122,10 @@ export class NewFighterFx {
   }
 
   /** 파편: 위로 튀었다가 떨어지며 사라지는 조각 여러 개 */
-  private debris(at: Vec2, n: number, opts: { colors: string[]; speed: number; up: number; size: number; geo?: 'tetra' | 'rock' | 'box' | 'cone'; y?: number; dur?: number; spread?: [number, number] }) {
+  private debris(at: Vec2, n: number, opts: { colors: string[]; speed: number; up: number; size: number; geo?: 'tetra' | 'rock' | 'box' | 'cone' | 'drop'; y?: number; dur?: number; spread?: [number, number] }) {
     const group = new THREE.Group();
     const mats = opts.colors.map((c) => new THREE.MeshToonMaterial({ color: c, transparent: true }));
-    const geo = opts.geo === 'rock' ? this.rock : opts.geo === 'box' ? this.box : opts.geo === 'cone' ? this.cone : this.tetra;
+    const geo = opts.geo === 'rock' ? this.rock : opts.geo === 'box' ? this.box : opts.geo === 'cone' ? this.cone : opts.geo === 'drop' ? this.sphere : this.tetra;
     const parts: { m: THREE.Mesh; vx: number; vy: number; vz: number; s: number; sx: number; sy: number }[] = [];
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(geo, mats[i % mats.length]!);
@@ -567,66 +574,92 @@ export class NewFighterFx {
   // ───────────── ALEMBIC ─────────────
 
   /**
-   * 날아가는 플라스크. 몸통(액체)이 Mesh 본체이고(터지기 직전 깜빡임이 이 재질 색을 바꾼다),
-   * 유리 구·목·마개가 자식이다. 액체 색 = 팀 색(폭탄 색 규칙).
-   * userData.dispose로 모델 전용 geometry·재질을 정리한다.
+   * 날아가는 술병(둥근 몸통 + 긴 목 + 코르크). 반투명 유리 안에 출렁이는 액체(색 = 팀 색: 우리 파랑 / 상대 빨강).
+   * 반환 Mesh는 빈 껍데기(회전·위치용)이고 userData.anim(t)이 액체 출렁임, userData.flash(on, color)가 착탄 깜빡임,
+   * userData.dispose가 전용 geometry·재질 정리다.
    */
   buildFlask(teamColor: string, scale = 1): THREE.Mesh {
     const geos: THREE.BufferGeometry[] = [];
     const mats: THREE.Material[] = [];
     const G = <T extends THREE.BufferGeometry>(x: T) => (geos.push(x), x);
     const M = <T extends THREE.Material>(x: T) => (mats.push(x), x);
-    const liquid = new THREE.Mesh(G(new THREE.SphereGeometry(0.2, 16, 12)), M(new THREE.MeshToonMaterial({ color: teamColor })));
-    const glass = new THREE.Mesh(G(new THREE.SphereGeometry(0.27, 16, 12)), M(new THREE.MeshBasicMaterial({ color: '#e8fbff', transparent: true, opacity: 0.38, depthWrite: false })));
-    const neck = new THREE.Mesh(G(new THREE.CylinderGeometry(0.07, 0.085, 0.28, 10)), glass.material);
-    neck.position.y = 0.34;
-    const cork = new THREE.Mesh(G(new THREE.CylinderGeometry(0.075, 0.06, 0.1, 8)), M(new THREE.MeshToonMaterial({ color: '#8a5a30' })));
-    cork.position.y = 0.52;
-    const haloMat = M(new THREE.MeshBasicMaterial({ color: new THREE.Color(teamColor).lerp(new THREE.Color('#ffffff'), 0.4), transparent: true, opacity: 0.35, depthWrite: false }));
-    const halo = new THREE.Mesh(G(new THREE.SphereGeometry(0.42, 12, 10)), haloMat);
-    liquid.add(glass, neck, cork, halo);
-    liquid.scale.setScalar(scale);
-    liquid.userData.baseScale = scale;
-    liquid.userData.dispose = () => {
+    const rootMat = M(new THREE.MeshToonMaterial({ color: teamColor }));
+    const root = new THREE.Mesh(G(new THREE.BufferGeometry()), rootMat);
+    const glassColor = new THREE.Color(teamColor).lerp(new THREE.Color('#ffffff'), 0.75);
+    const glassMat = M(new THREE.MeshBasicMaterial({ color: glassColor, transparent: true, opacity: 0.3, depthWrite: false }));
+    const liquidMat = M(new THREE.MeshToonMaterial({ color: teamColor, transparent: true, opacity: 0.92 }));
+    // 몸통 유리(둥근 배) + 목 + 입술 테
+    const body = new THREE.Mesh(G(new THREE.SphereGeometry(0.29, 18, 14)), glassMat);
+    const neck = new THREE.Mesh(G(new THREE.CylinderGeometry(0.062, 0.1, 0.4, 10)), glassMat);
+    neck.position.y = 0.43;
+    const lip = new THREE.Mesh(G(new THREE.CylinderGeometry(0.095, 0.085, 0.045, 10)), glassMat);
+    lip.position.y = 0.64;
+    const cork = new THREE.Mesh(G(new THREE.CylinderGeometry(0.075, 0.058, 0.11, 8)), M(new THREE.MeshToonMaterial({ color: '#8a5a30' })));
+    cork.position.y = 0.7;
+    // 유리 윤곽선(뒷면 테두리만 진하게 보여 유리 두께감)
+    const rimMat = M(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, side: THREE.BackSide, depthWrite: false }));
+    const rim = new THREE.Mesh(G(new THREE.SphereGeometry(0.3, 18, 14)), rimMat);
+    // 액체(몸통 아래쪽 2/3)
+    const liquid = new THREE.Mesh(G(new THREE.SphereGeometry(0.235, 16, 12)), liquidMat);
+    liquid.position.y = -0.03;
+    const surfaceMat = M(new THREE.MeshBasicMaterial({ color: new THREE.Color(teamColor).lerp(new THREE.Color('#ffffff'), 0.5), transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+    const surface = new THREE.Mesh(G(new THREE.CircleGeometry(0.2, 14).rotateX(-Math.PI / 2)), surfaceMat);
+    surface.position.y = 0.09;
+    // 유리 반짝임
+    const glint = new THREE.Mesh(G(new THREE.SphereGeometry(0.05, 8, 6)), M(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 })));
+    glint.scale.set(0.8, 1.8, 0.8);
+    glint.position.set(-0.15, 0.1, 0.2);
+    const bubble = new THREE.Mesh(G(new THREE.SphereGeometry(0.03, 6, 5)), M(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7 })));
+    root.add(liquid, surface, body, rim, neck, lip, cork, glint, bubble);
+    root.scale.setScalar(scale);
+    root.userData.baseScale = scale;
+    root.userData.anim = (t: number) => {
+      // 출렁임: 액체가 한쪽으로 쏠렸다 돌아오고, 표면이 기울며, 기포가 오른다
+      const w = Math.sin(t * 9);
+      liquid.scale.set(1 + 0.07 * w, 0.88 - 0.06 * w, 1 - 0.07 * w);
+      liquid.position.x = 0.025 * w;
+      surface.rotation.z = 0.45 * Math.sin(t * 9 + 0.6);
+      surface.rotation.x = 0.3 * Math.cos(t * 7);
+      surface.position.y = 0.07 + 0.02 * w;
+      const k = (t * 1.3) % 1;
+      bubble.position.set(0.06 * Math.sin(t * 6), -0.12 + k * 0.2, 0.1);
+      bubble.scale.setScalar(1 - k * 0.5);
+    };
+    root.userData.flash = (on: boolean, color: string) => {
+      liquidMat.color.set(on ? '#ffffff' : color);
+      rootMat.color.set(on ? '#ffffff' : color);
+    };
+    root.userData.dispose = () => {
       for (const x of geos) x.dispose();
       for (const m of mats) m.dispose();
     };
-    return liquid;
+    return root;
   }
 
-  /** 플라스크 폭발: 깨진 유리 + 불덩이 + 불꽃 혀 + 팀 색 충격 링 */
+  /**
+   * 술병 폭발: 유리 파편 + 쏟아지는 술(액체 튐, 팀 색) + 독 웅덩이가 번지는 첫 순간 + 독 연기 한 줄기.
+   * 궁극기(big)는 더 크고 많다.
+   */
   flaskBlast(at: Vec2, radius: number, teamColor: string, big: boolean) {
-    this.fireball(at, radius * 1.0, big ? 0.55 : 0.4, 0.5);
-    this.groundRing(at, radius * 1.3, teamColor, big ? 0.55 : 0.4, 0.25);
-    if (big) this.groundRing(at, radius * 0.85, FIRE_HOT, 0.4, 0.2, 0.09);
-    this.debris(at, big ? 14 : 9, { colors: ['#dff6ff', '#bfeaff', '#ffffff'], speed: radius * 2.4, up: 4.4, size: big ? 0.11 : 0.08, geo: 'tetra', y: 0.4, dur: 0.6 });
-    // 불꽃 혀
-    const n = big ? 8 : 5;
-    const g = new THREE.Group();
-    const mats: THREE.MeshBasicMaterial[] = [];
-    const tongues: { m: THREE.Mesh; h: number }[] = [];
+    // 번지는 독 물보라(납작한 구) + 팀 색 충격 링
+    const splashMat = this.basic(POISON, 0.75);
+    const splash = new THREE.Mesh(this.sphere, splashMat);
+    splash.position.set(at.x, 0.1, at.y);
+    this.add(splash, big ? 0.5 : 0.38, (k) => {
+      const r = radius * (0.25 + 0.75 * (1 - Math.pow(1 - k, 2)));
+      splash.scale.set(r, 0.18 * (1 - k * 0.7), r);
+      splashMat.opacity = 0.75 * (1 - k);
+    }, () => splashMat.dispose());
+    this.groundRing(at, radius * 1.2, teamColor, big ? 0.55 : 0.4, 0.25);
+    if (big) this.groundRing(at, radius * 0.8, POISON_GREEN, 0.4, 0.2, 0.09);
+    // 유리 파편
+    this.debris(at, big ? 14 : 9, { colors: ['#dff6ff', '#bfeaff', '#ffffff'], speed: radius * 2.2, up: 4.6, size: big ? 0.12 : 0.085, geo: 'tetra', y: 0.5, dur: 0.65 });
+    // 쏟아지는 술방울(팀 색 + 독색)
+    this.debris(at, big ? 20 : 12, { colors: [teamColor, POISON, teamColor, POISON_GREEN], speed: radius * 2.8, up: 5.2, size: big ? 0.1 : 0.075, geo: 'drop', y: 0.45, dur: 0.7 });
+    // 독 연기 한 줄기: 쌓이며 피어오르는 연기 덩이
+    const n = big ? 7 : 5;
     for (let i = 0; i < n; i++) {
-      const mat = this.basic(i % 2 ? FIRE : FIRE_HOT, 0.9);
-      mats.push(mat);
-      const m = new THREE.Mesh(this.cone, mat);
-      const a = (i / n) * Math.PI * 2 + 0.4;
-      const rr = radius * (0.25 + 0.5 * ((i * 7) % 5) / 5);
-      m.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr);
-      tongues.push({ m, h: (big ? 1.3 : 0.9) * (0.7 + 0.3 * ((i * 3) % 4) / 3) });
-      g.add(m);
-    }
-    g.position.set(at.x, 0.05, at.y);
-    this.add(g, 0.5, (k) => {
-      const e = Math.sin(Math.PI * Math.min(1, k * 1.15));
-      for (const t of tongues) {
-        t.m.scale.set(0.17, Math.max(0.01, t.h * e), 0.17);
-        t.m.position.y = (t.h * e) / 2;
-      }
-      for (const m of mats) m.opacity = 0.9 * (1 - k * k);
-    }, () => mats.forEach((m) => m.dispose()));
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + 1;
-      this.puff(at.x + Math.cos(a) * radius * 0.3, 0.5, at.y + Math.sin(a) * radius * 0.3, 0.3, '#8c8791', 0.8, 0.8, 0.45);
+      this.puff(at.x + Math.sin(i * 1.7) * 0.12, 0.3 + i * 0.28, at.y + Math.cos(i * 1.3) * 0.12, big ? 0.42 : 0.3, i % 2 ? SMOKE_POISON : POISON_GREEN, 0.9, 0.8, 0.5);
     }
   }
 
@@ -656,6 +689,7 @@ export class NewFighterFx {
    */
   buildFirePool(at: Vec2, radius: number, teamColor: string, untilTick: number, seed: number): FirePool {
     const group = new THREE.Group();
+    group.userData.kind = 'fire';
     group.position.set(at.x, 0, at.y);
     const mats: THREE.Material[] = [];
     const geos: THREE.BufferGeometry[] = [];
@@ -722,6 +756,189 @@ export class NewFighterFx {
           e.m.position.set(e.x + Math.sin(k * 6 + e.phase * 9) * 0.1, 0.1 + k * 1.1, e.z);
           e.m.scale.setScalar(0.05 * (1 - k) * fade);
         }
+      },
+      dispose: () => {
+        group.removeFromParent();
+        for (const m of mats) m.dispose();
+        for (const g of geos) g.dispose();
+      },
+    };
+  }
+
+  // ───────────── 독 웅덩이(ALEMBIC의 Zone.fire) ─────────────
+
+  private poisonTexture(): THREE.CanvasTexture {
+    if (this.poisonTex) return this.poisonTex;
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(150,70,200,0.95)');
+    grad.addColorStop(0.5, 'rgba(105,45,150,0.92)');
+    grad.addColorStop(0.85, 'rgba(60,120,50,0.88)');
+    grad.addColorStop(1, 'rgba(36,70,32,0.85)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    this.poisonTex = new THREE.CanvasTexture(c);
+    this.poisonTex.colorSpace = THREE.SRGBColorSpace;
+    return this.poisonTex;
+  }
+
+  /**
+   * 독 웅덩이: 끈적한 보라·독초록 액체(일렁이는 가장자리) + 팀 색 테두리(판정 반경과 같은 지름의 원) +
+   * 부풀어 터지는 거품 + 피어오르는 독 연기 가닥. 끝나기 0.5초 전부터 잦아든다.
+   * 액체 가장자리는 판정 반경 안쪽에서만 일렁이고, 테두리 링이 정확한 판정 경계다.
+   */
+  buildPoisonPool(at: Vec2, radius: number, teamColor: string, untilTick: number, seed: number): FirePool {
+    const group = new THREE.Group();
+    group.position.set(at.x, 0, at.y);
+    const mats: THREE.Material[] = [];
+    const geos: THREE.BufferGeometry[] = [];
+    const M = <T extends THREE.Material>(m: T) => (mats.push(m), m);
+    let s = seed * 9301 + 49297;
+    const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    const N = 56;
+    // 일렁이는 액체 면(부채꼴 N개 삼각형, 매 프레임 가장자리 정점만 움직인다)
+    const makeBlob = (mat: THREE.Material, y: number) => {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array((N + 2) * 3);
+      const uv = new Float32Array((N + 2) * 2);
+      const idx: number[] = [];
+      for (let i = 0; i < N; i++) idx.push(0, i + 2, i + 1);
+      idx.push(0, 1, N + 1);
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geos.push(geo);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = y;
+      mesh.frustumCulled = false;
+      return { mesh, pos, uv, geo };
+    };
+    const baseMat = M(new THREE.MeshBasicMaterial({ map: this.poisonTexture(), transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+    const base = makeBlob(baseMat, 0.045);
+    const sheenMat = M(this.basic(POISON_LIGHT, 0.3, true));
+    const sheen = makeBlob(sheenMat, 0.055);
+    const darkMat = M(this.basic(POISON_DARK, 0.5, true));
+    const dark = makeBlob(darkMat, 0.035);
+    const p1 = rnd() * 6.28, p2 = rnd() * 6.28, p3 = rnd() * 6.28;
+    const fillBlob = (b: { pos: Float32Array; uv: Float32Array; geo: THREE.BufferGeometry }, t: number, sc: number, ph: number) => {
+      b.pos[0] = 0; b.pos[1] = 0; b.pos[2] = 0;
+      b.uv[0] = 0.5; b.uv[1] = 0.5;
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        // 가장자리 일렁임: 반경의 0.86~0.97 안에서만 출렁인다(판정 원 밖으로 나가지 않는다)
+        const rr = radius * sc * (0.915 + 0.05 * Math.sin(3 * a + t * 1.4 + p1 + ph) + 0.03 * Math.sin(5 * a - t * 1.9 + p2 + ph) + 0.015 * Math.sin(9 * a + t * 2.6 + p3));
+        const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+        const o = (i + 1) * 3;
+        b.pos[o] = x; b.pos[o + 1] = 0; b.pos[o + 2] = z;
+        b.uv[(i + 1) * 2] = 0.5 + (x / radius) * 0.5;
+        b.uv[(i + 1) * 2 + 1] = 0.5 + (z / radius) * 0.5;
+      }
+      b.geo.attributes.position!.needsUpdate = true;
+      b.geo.attributes.uv!.needsUpdate = true;
+    };
+    // 팀 색 테두리: 판정 반경과 같은 지름(우리 파랑 / 상대 빨강)
+    const ringMat = M(this.basic(teamColor, 0.95, true));
+    const ringGeo = new THREE.RingGeometry(radius - 0.14, radius, 64).rotateX(-Math.PI / 2);
+    geos.push(ringGeo);
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.y = 0.065;
+    // 테두리 안쪽에 팀 색이 은은히 번지는 띠(멀리서도 범위가 보이게)
+    const bandMat = M(this.basic(teamColor, 0.22, true));
+    const bandGeo = new THREE.RingGeometry(radius * 0.8, radius - 0.14, 64).rotateX(-Math.PI / 2);
+    geos.push(bandGeo);
+    const band = new THREE.Mesh(bandGeo, bandMat);
+    band.position.y = 0.058;
+    group.userData.kind = 'poison';
+    group.add(dark.mesh, base.mesh, sheen.mesh, band, ring);
+
+    // 거품: 액체 위에서 부풀다가 톡 터진다
+    const bubbleMat = M(new THREE.MeshBasicMaterial({ color: '#c9f27a', transparent: true, opacity: 0.6, depthWrite: false }));
+    const bubbleRimMat = M(new THREE.MeshBasicMaterial({ color: '#f1ffd0', transparent: true, opacity: 0.8, side: THREE.BackSide, depthWrite: false }));
+    const bubbles: { m: THREE.Mesh; r: THREE.Mesh; phase: number; rate: number; size: number; x: number; z: number; cycle: number }[] = [];
+    const bubbleCount = Math.max(7, Math.round(radius * 8));
+    for (let i = 0; i < bubbleCount; i++) {
+      const m = new THREE.Mesh(this.sphere, bubbleMat);
+      const r = new THREE.Mesh(this.sphere, bubbleRimMat);
+      m.add(r);
+      r.scale.setScalar(1.06);
+      group.add(m);
+      bubbles.push({ m, r, phase: rnd(), rate: 0.55 + rnd() * 0.5, size: 0.09 + rnd() * 0.1, x: 0, z: 0, cycle: -1 });
+    }
+    // 터진 거품이 남기는 작은 물방울(터지는 순간 위로 톡)
+    const smokeMat = M(this.basic(SMOKE_POISON, 0.4));
+    const smokeGreenMat = M(this.basic(POISON_GREEN, 0.3));
+    const strands: { puffs: THREE.Mesh[]; x: number; z: number; phase: number; sway: number; rate: number }[] = [];
+    const strandCount = Math.max(3, Math.round(radius * 2.4));
+    for (let i = 0; i < strandCount; i++) {
+      const a = rnd() * Math.PI * 2;
+      const rr = Math.sqrt(rnd()) * radius * 0.65;
+      const puffs: THREE.Mesh[] = [];
+      for (let j = 0; j < 5; j++) {
+        const m = new THREE.Mesh(this.sphere, (i + j) % 3 === 0 ? smokeGreenMat : smokeMat);
+        puffs.push(m);
+        group.add(m);
+      }
+      strands.push({ puffs, x: Math.cos(a) * rr, z: Math.sin(a) * rr, phase: rnd(), sway: rnd() * 6.28, rate: 0.28 + rnd() * 0.12 });
+    }
+    this.scene.add(group);
+    return {
+      group,
+      update: (t, tickF) => {
+        const left = (untilTick - tickF) / 30;
+        const fade = left < 0.5 ? clamp01(left / 0.5) : 1;
+        fillBlob(base, t, 1, 0);
+        fillBlob(dark, t, 1.0, 1.7);
+        fillBlob(sheen, t * 0.8, 0.7, 3.1);
+        sheen.mesh.position.x = Math.sin(t * 0.6) * radius * 0.08;
+        sheen.mesh.position.z = Math.cos(t * 0.5) * radius * 0.08;
+        baseMat.opacity = 0.95 * (0.3 + 0.7 * fade);
+        darkMat.opacity = 0.5 * fade;
+        sheenMat.opacity = (0.25 + 0.08 * Math.sin(t * 2.3)) * fade;
+        ringMat.opacity = 0.95 * (0.85 + 0.15 * Math.sin(t * 4)) * (0.35 + 0.65 * fade);
+        bandMat.opacity = 0.22 * (0.3 + 0.7 * fade);
+        for (const b of bubbles) {
+          const u = t * b.rate + b.phase;
+          const cyc = Math.floor(u);
+          const k = u - cyc;
+          if (cyc !== b.cycle) {
+            b.cycle = cyc;
+            const h = Math.sin((cyc + 1) * 12.9898 + b.phase * 78.233) * 43758.5453;
+            const f1 = h - Math.floor(h);
+            const h2 = Math.sin((cyc + 2) * 4.1414 + b.phase * 37.719) * 24634.6345;
+            const f2 = h2 - Math.floor(h2);
+            const a = f1 * Math.PI * 2;
+            const rr = Math.sqrt(f2) * radius * 0.78;
+            b.x = Math.cos(a) * rr;
+            b.z = Math.sin(a) * rr;
+          }
+          // 0~0.8: 부풀기, 0.8~1: 터지며(살짝 커졌다 사라짐)
+          const grow = k < 0.8 ? k / 0.8 : 1 + (k - 0.8) * 1.6;
+          const alpha = k < 0.8 ? 1 : 1 - (k - 0.8) / 0.2;
+          const sz = b.size * grow * fade;
+          b.m.position.set(b.x, 0.07 + sz * 0.3, b.z);
+          b.m.scale.set(sz, Math.max(0.001, sz * 0.75), sz);
+          b.m.visible = fade > 0.02 && alpha > 0.02;
+          bubbleMat.opacity = 0.6;
+          bubbleRimMat.opacity = 0.8;
+          if (!b.m.visible) continue;
+          b.m.scale.multiplyScalar(0.5 + 0.5 * alpha);
+        }
+        for (const st of strands) {
+          for (let j = 0; j < st.puffs.length; j++) {
+            const u = (t * st.rate + st.phase + j / st.puffs.length) % 1; // 0(바닥)~1(위)
+            const p = st.puffs[j]!;
+            const wob = Math.sin(t * 1.6 + st.sway + u * 5) * 0.2 * u;
+            p.position.set(st.x + wob, 0.12 + u * 1.7, st.z + Math.cos(t * 1.3 + st.sway + u * 4) * 0.15 * u);
+            const size = (0.1 + u * 0.22) * fade;
+            p.scale.setScalar(Math.max(0.001, size));
+            p.visible = fade > 0.02;
+          }
+        }
+        smokeMat.opacity = 0.4 * fade;
+        smokeGreenMat.opacity = 0.3 * fade;
       },
       dispose: () => {
         group.removeFromParent();
