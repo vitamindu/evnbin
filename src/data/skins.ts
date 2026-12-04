@@ -44,8 +44,8 @@ export interface SkinEffects {
   superCast?: string;
   /** 스킨 이펙트의 어두운 정도(0~1): 팀 색을 검은색 쪽으로 (1 - shade)만큼 섞는다. 없으면 기본 밝은 팀 색. 작을수록 검은 느낌, 색조는 팀 색(우리 파랑 / 상대 빨강) 그대로 */
   shade?: number;
-  /** 코드로 그리는 이펙트 테마(이미지 파일 없음). 'thunder' = 번개창·전기장·번개 폭발·번개 불꽃(ORBIT) */
-  theme?: 'thunder';
+  /** 코드로 그리는 이펙트 테마(이미지 파일 없음). 'thunder' = 번개창·전기장·번개 폭발·번개 불꽃(ORBIT), 'ember' = 불꽃탄·총구 불꽃·피격 불티(VOLLEY) */
+  theme?: 'thunder' | 'ember';
   /** Chainer: 모든 사슬(Q·E2·R·조준)을 이 이미지로 그린다. 가로로 눕힌 사슬(왼쪽→오른쪽), 길이에 맞춰 이어 붙인다 */
   chain?: string;
   /** Chainer 패시브(원형 타격): 빠르게 도는 소용돌이 고리 이미지(정사각, 가운데 정렬) */
@@ -106,6 +106,17 @@ export const SKINS: readonly SkinDef[] = [
     rarity: 'legendary',
     model: { type: 'glb', body: 'models/orbit_zeus.glb' },
     effects: { theme: 'thunder' },
+  },
+  {
+    // 미출시(관리자 전용). id는 계정에 저장되므로 바꾸지 않는다. 표시 이름만 HIGH NOON VOLLEY
+    id: 'volley_ember',
+    fighterId: 'volley',
+    name: 'HIGH NOON VOLLEY',
+    price: RARITY_PRICE.legendary,
+    rarity: 'legendary',
+    model: { type: 'glb', body: 'models/volley_ember.glb' },
+    effects: { theme: 'ember' },
+    released: false,
   },
 ];
 

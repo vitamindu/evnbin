@@ -72,6 +72,12 @@ export class ShowcaseView implements View {
     this.yaw = this.opts.baseYaw;
   }
 
+  /** 기본 방향(정면)으로 즉시 돌려 세운다(화면에 다시 들어올 때 뒷모습으로 남아 있지 않게) */
+  faceFront() {
+    this.yaw = this.opts.baseYaw;
+    if (this.current) this.current.root.rotation.y = this.yaw;
+  }
+
   celebrate() {
     this.current?.celebrate();
   }

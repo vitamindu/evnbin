@@ -3,6 +3,7 @@ import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../config';
 import { getFighter } from '../../data/fighters';
 import { getSkin, type SkinEffects } from '../../data/skins';
 import { ThunderFx } from './thunderFx';
+import { EmberFx } from './emberFx';
 import type { EntityId, Fighter, SimEvent, SimView, Team, Unit, Vec2 } from '../../game/types';
 import type { Grid } from '../../game/world';
 import { isVisibleTo } from '../../game/visibility';
@@ -51,6 +52,8 @@ interface ShotVisual {
   rocket?: { last: Vec2 | null };
   /** ORBIT ZEUS 번개창(rocket과 같이 켜진다): 연기 대신 번쩍임 꼬리, 번개 줄기를 계속 다시 굴린다 */
   thunder?: true;
+  /** VOLLEY HIGH NOON 불꽃탄: 날아가며 불티를 흩날린다(진행 방향·팀 색·궁극기 여부를 기억) */
+  ember?: { last: Vec2 | null; dir: number; color: string; big: boolean };
   /** TOTEM 기본 공격: 일직선 이끼 충격파(띠 길이는 지나온 거리, 이끼 먼지는 지나온 길을 따라) */
   moss?: { origin: Vec2; last: Vec2 | null };
 }
@@ -161,6 +164,9 @@ export class BattleView {
   /** ORBIT ZEUS 스킨의 번개 테마 이펙트(번개창·전기장·번개 폭발·번개 불꽃) */
   private readonly thunder: ThunderFx;
   private readonly thunderShots = new Map<EntityId, string>();
+  /** VOLLEY HIGH NOON 스킨의 불꽃 테마 이펙트(불꽃탄·총구 불꽃·화약 연기·피격 불티) */
+  private readonly ember: EmberFx;
+  private readonly emberShots = new Map<EntityId, { color: string; big: boolean }>();
   /** 로켓 탄 id → 팀 색(폭발 때 쓴다) */
   private readonly rocketShots = new Map<EntityId, string>();
   /** 이끼 충격파 탄 id → 팀 색·진행 방향(끝나는 자리 이펙트에 쓴다) */
@@ -250,6 +256,7 @@ export class BattleView {
     this.aimRoot.add(this.karia.aimGroup);
     this.nfx = new NewFighterFx(this.scene);
     this.thunder = new ThunderFx(this.scene);
+    this.ember = new EmberFx(this.scene);
   }
 
   /** 화면 흔들림(벽 윤곽 폭발 등): amp 타일, dur 초에 걸쳐 약해진다 */
@@ -330,7 +337,11 @@ export class BattleView {
         const isDisc = !ringShot && !isRocket && !isChainShot && !fxSuper && p.radius > 0.4;
         // ZEUS 스킨: 로켓 대신 번개창(색은 같은 팀 색 규칙)
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
-        const obj = isSpear
+        // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
+        const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
+        const obj = isEmber
+          ? this.ember.buildBullet(this.shotColor(owner), !!p.isSuper)
+          : isSpear
           ? this.thunder.buildSpear(this.shotColor(owner))
           : isRocket
           ? this.nfx.buildRocket(this.shotColor(owner))
@@ -342,9 +353,14 @@ export class BattleView {
         obj.rotation.y = -Math.atan2(p.vel.y, p.vel.x);
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
-        if (!ringShot && !isRocket && !isDisc && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
+        if (!ringShot && !isRocket && !isDisc && !isEmber && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
         this.scene.add(obj);
-        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}) };
+        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}) };
+        if (isEmber) {
+          const dir = Math.atan2(p.vel.y, p.vel.x);
+          this.emberShots.set(p.id, { color: this.shotColor(owner), big: !!p.isSuper });
+          this.ember.muzzleFlash(p.pos, dir, this.shotColor(owner), !!p.isSuper);
+        }
         if (isSpear) this.thunderShots.set(p.id, this.shotColor(owner));
         else if (isRocket) this.rocketShots.set(p.id, this.shotColor(owner));
         if (isMoss) {
@@ -664,6 +680,10 @@ export class BattleView {
         case 'attack': {
           const v = this.units.get(e.unitId);
           v?.model.attack();
+          if (v && v.unit.type === 'fighter' && this.skinFx(e.unitId)?.theme === 'ember') {
+            this.ember.gunSmoke(v.curr, e.dir, e.isSuper);
+            if (e.isSuper) this.ember.heatRing(v.curr, this.shotColor(v.unit));
+          }
           const trail = this.skinFx(e.unitId)?.trail;
           if (trail && v && v.unit.type === 'fighter') {
             const spec = e.isSuper ? getFighter(v.unit.fighterId).super : getFighter(v.unit.fighterId).attack;
@@ -676,6 +696,7 @@ export class BattleView {
           if (v && 'hit' in v.model) v.model.hit();
           // 은신 중인 KARIA가 맞으면(내 눈에는 숨어 있다) 모습 대신 회색 윤곽선만 잠깐 뜬다
           if (v?.hidden && v.unit.type === 'fighter' && v.unit.stealthUntilTick !== undefined) this.karia.hitOutline(v.curr);
+          if (this.skinFx(e.sourceId)?.theme === 'ember') this.ember.emberHit(e.pos, this.shotColor(this.units.get(e.sourceId)?.unit), e.isSuper);
           if (this.skinFx(e.sourceId)?.theme === 'thunder') this.thunder.thunderHit(e.pos, this.shotColor(this.units.get(e.sourceId)?.unit));
           const hitFx = this.skinFx(e.sourceId)?.hit;
           if (hitFx) this.fxHit(hitFx, this.shotColor(this.units.get(e.sourceId)?.unit), e.pos, e.isSuper);
@@ -775,7 +796,11 @@ export class BattleView {
         case 'projectileEnd': {
           const rocketColor = this.rocketShots.get(e.id);
           const spearColor = this.thunderShots.get(e.id);
-          if (spearColor) {
+          const emberShot = this.emberShots.get(e.id);
+          if (emberShot) {
+            this.emberShots.delete(e.id);
+            if (e.reason === 'wall') this.ember.wallEmbers(e.pos, emberShot.color);
+          } else if (spearColor) {
             this.thunderShots.delete(e.id);
             if (e.reason !== 'range') this.thunder.spearBlast(e.pos, spearColor);
             else this.thunder.spearTrail(e.pos.x, e.pos.y);
@@ -923,6 +948,16 @@ export class BattleView {
     for (const g of this.zones.values()) g.rotation.y = t * 0.3;
     for (const pool of this.firePools.values()) pool.update(t, tickF);
     for (const s of this.shots.values()) {
+      if (s.ember) {
+        this.ember.bulletAnim(s.obj, t);
+        // 불티는 프레임 수와 상관없이 지나온 길을 따라 0.45타일마다
+        const now = { x: s.obj.position.x, y: s.obj.position.z };
+        const last = s.ember.last ?? now;
+        const n = Math.min(8, Math.floor(Math.hypot(now.x - last.x, now.y - last.y) / 0.45));
+        for (let i = 1; i <= n; i++) this.ember.trailSpark(lerp(last.x, now.x, i / n), lerp(last.y, now.y, i / n), s.obj.position.y, s.ember.dir, s.ember.color, s.ember.big);
+        s.ember.last = n > 0 ? now : last;
+        continue;
+      }
       if (s.moss) {
         const now = { x: s.obj.position.x, y: s.obj.position.z };
         // 이끼 먼지: 지나온 길을 따라 0.5타일마다 하나
@@ -952,6 +987,7 @@ export class BattleView {
     }
     this.nfx.frame(dt);
     this.thunder.frame(dt);
+    this.ember.frame(dt);
     this.karia.frame(t, alpha);
     if (this.ballView) {
       const bv = this.ballView;
@@ -1708,6 +1744,7 @@ export class BattleView {
     this.karia.dispose();
     this.nfx.dispose();
     this.thunder.dispose();
+    this.ember.dispose();
     for (const pool of this.firePools.values()) pool.dispose();
     this.map.dispose();
     this.shotGeo.dispose();

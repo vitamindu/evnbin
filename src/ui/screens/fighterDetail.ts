@@ -37,8 +37,9 @@ export function createFighterDetailScreen(ctx: AppContext) {
     camPos: [0, 1.35, 8.2],
     lookAtY: 0.95,
     ndcX: 0.4,
+    // 손을 떼면 정면(기본 방향)으로 돌아온다. 예전에는 계속 천천히 돌아서(returnToBase: false) 보는 순간에 뒷모습이 나올 수 있었다
     baseYaw: -0.3,
-    returnToBase: false,
+    returnToBase: true,
   });
   let current: FighterId = getProfile().selected;
 
@@ -224,7 +225,10 @@ export function createFighterDetailScreen(ctx: AppContext) {
   const screen: Screen & { setFighter(id: FighterId): void } = {
     el: root,
     bg: 'detail',
-    onShow: () => ctx.stage.setView(view),
+    onShow: () => {
+      view.faceFront();
+      ctx.stage.setView(view);
+    },
     setFighter,
   };
   setFighter(current);

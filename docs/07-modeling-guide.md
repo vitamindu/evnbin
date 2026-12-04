@@ -76,6 +76,7 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - 필수: `id`(소문자_밑줄), `fighterId`, `name`, `price`(`RARITY_PRICE[rarity]`), `rarity`('epic' 서사 100다이아 / 'legendary' 전설 1000다이아), `model`.
 - 전설은 `effects`로 이펙트까지 바꾼다. 스킨 id는 계정에 저장되므로 **한 번 정하면 바꾸지 않는다.**
 - **미출시**: `released: false`(`isSkinReleased`, `RELEASED_SKINS`). 상점 카드·시즌 패스 보상·상자에서 제외, 서버 `buySkin`/`buyShopItem`은 `shop_closed`, `owns()`는 관리자만 통과(일반 계정이 프로필에 id를 심어도 못 입고 `present`가 목록에서 뺀다), 클라 `ownsSkin`·상세 화면 스킨 칩도 같은 규칙. 부팅 glb 미리 받기에는 **포함**된다(관리자가 쓰므로). 출시하려면 이 줄만 지운다.
+- 현재 미출시 스킨: `volley_ember`(HIGH NOON VOLLEY, 표시 이름만 사용자 지정. id는 중립적으로 둔다). ZEUS는 정식 출시됐다.
 - 추가하면 같이 고칠 것: 상점(자동), 시즌 패스 보상(필요 시), `tests/unit/net/skins.test.ts`(자동), E2E `shop.spec.ts`의 카드 수, `T-33`의 glb 목록, `docs/01-core-mechanics.md`의 스킨 절.
 - 관리자 계정은 모든 스킨을 가진다. 테스트에서 특정 스킨을 입히려면 localStorage 프로필을 `{ selected, skins: [id], skinSel: { 캐릭터: id } }`로 심는다(`tests/new-fighters.spec.ts` 참고).
 
@@ -123,6 +124,15 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - 색 규칙: 팀 색을 밝게 + 흰 코어만(노랑·보라 없음). 성능: 지오메트리 공유, 재질은 (색, 불투명도) 캐시, 번개는 24꼭짓점 리본.
 - 눈으로 확인함(`tests/zeus.spec.ts` 정지 화면): 창 비행, 전기장, 포격 표식 문양·창 비행·폭발, 피격 불꽃.
 
+## 8-4. 불꽃 코드 이펙트 (HIGH NOON VOLLEY, `src/render/battle/emberFx.ts`)
+- `SkinEffects.theme: 'ember'` + 쏜 파이터가 VOLLEY면 BattleView가 기본 공격·궁극기(둘 다 `burst`) 탄을 `EmberFx`로 바꾼다(`ShotVisual.ember`). 쏜 사람의 스킨(`skinFx(ownerId)`) 기준.
+- **불꽃탄**(`buildBullet`): 흰·옅은 주황 코어 + 팀 색 밝은 껍질 + 팀 색 발광 + 뒤로 끌리는 팀 색 꼬리(안쪽 밝게). 궁극기(Overdrive 12발)는 1.45배 굵고 꼬리가 길며 팀 색 열기 잔상 꼬리가 한 겹 더 붙는다("붉은 열기"가 아니라 팀 색: 우리 팀이면 파랑이어야 하므로). 날아가며 지나온 길 0.45타일마다 불티(`trailSpark`, 프레임 수와 상관없음)가 뒤로 흩날린다. 판정 반지름에 맞춘 확대는 건너뛴다.
+- **총구 불꽃**(`muzzleFlash`, 탄이 생길 때마다 몸 앞 0.42타일): 별 모양 원뿔 5개 + 구, 0.18초. 몸에 가려지지 않게 `depthTest: false`. **화약 연기**(`gunSmoke`)는 `attack` 사건마다 몸 옆에서 회색 조각 3~5개가 0.6~0.85초 피어올라 사라진다. 궁극기는 발밑 열기 링(`heatRing`, 팀 색)이 더 번진다.
+- **피격**(`emberHit`, `hit` 사건): 번쩍임 + 불티 10~14알 + 팀 색 링. 쏜 사람의 팀 색(적에게는 빨강). 탄이 벽에 닿으면(`projectileEnd` reason `wall`) `wallEmbers` 불씨. 관통 궁극기는 `hit` 사건마다 불티가 튄다.
+- **색 규칙**: 발광·테두리·꼬리 주색은 호출하는 쪽이 넘기는 팀 색(우리 파랑 `#1e63f0` / 상대 빨강 `#e01b2b`). 코어의 흰·옅은 주황, 작은 불티(흰·옅은 주황 `#ffc27a`·팀 색 밝은색)와 회색 연기만 장식색이다.
+- **성능**: 지오메트리(구·원뿔·사면체·링)는 하나씩 공유, 재질은 (색, 불투명도, onTop)별 캐시, **불티는 200개 고정 풀·연기는 20개 고정 풀**을 돌려 쓴다(풀이 차면 가장 오래된 것을 다시 쓴다). 발사체 하나 = 메쉬 5~6개.
+- 눈으로 확인함(`tests/volley-skin.spec.ts`, 정지 화면 + 2배 해상도로 따로 확인): 기본 공격 불꽃탄(흰 코어 + 파란 발광·꼬리), 궁극기 12발 사슬(굵은 탄 + 열기 꼬리), 피격 불티(적에게 빨강), 총구 섬광·화약 연기. 저사양(swiftshader 7fps)에서는 총구 섬광(0.18초)이 한두 프레임이라 일반 정지 화면에는 거의 안 잡힌다.
+
 ## 9. 새 파이터를 넣는 순서 (체크리스트)
 1. `src/data/fighters.ts`: `FighterId`·`Role`(필요 시)·항목. `docs/01-core-mechanics.md`의 캐릭터 표를 같이 고친다.
 2. `src/ui/widgets.ts`의 `ROLE_ICON`(역할 아이콘)과 `accountApi.ts`의 오프라인 기본 진행도(현재 하드코딩 목록이라 **직접 추가**해야 한다).
@@ -146,4 +156,5 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - 관절(정규화 좌표, 왼쪽 +x, 엉덩이 이동 전; 모양에서 직접 찾음): Hips y1.00, Spine 1.12, Chest 1.33, Neck 1.43, Head 1.50(z 0.18~0.20); UpperArm x0.233 y1.366, ForeArm x0.448, Hand x0.654, 끝 x0.852; UpperLeg (0.10, 0.92), LowerLeg (0.13, 0.52), Foot (0.15, 0.13), 발끝 (0.155, 0.03, 0.34). 사타구니는 y≈0.80(가운데 정점이 비는 구간이 끝나는 곳). 점·뼈 선을 정면/옆면에 겹쳐 확인함.
 - 자세: A자(위팔 55° 내림, 팔꿈치 12°). 55°에서 가시 어깨 갑옷이 머리·모자·몸통과 겹치지 않고 손끝이 코트 자락 가장자리에 걸치지 않는다(65°까지 올리면 손이 코트에 파묻힌다 -> 쓰지 않음). 견갑은 팔 가중치에 포함. 코트는 ZEUS와 같은 규칙(허리 Hips -> 아래로 다리 비중 최대 65%). 허리 소품(권총·칼집)은 코트 규칙대로 Hips 위주로 붙는다. 모자는 Head.
 - 확인함(임시 three.js 뷰어, 정면·옆·3/4): 걷기 A·B(다리 ±35°·팔 ±25°), 무릎 굽힘 걷기, 공격(UpperArm_R -90°), 허리 숙임(Spine 35°+Chest 20°)에서 찢어지거나 가는 줄로 늘어나는 곳 없음.
-- 남은 결함: 무릎을 크게 굽힌 뒤다리 쪽 코트 자락 끝이 작은 뾰족한 조각으로 늘어난다(LBS 한계), 공격 때 오른쪽 천 견갑이 약간 구겨진다. 스킨 데이터·로더 연결은 아직 안 했다(`src/` 미변경).
+- 남은 결함: 무릎을 크게 굽힌 뒤다리 쪽 코트 자락 끝이 작은 뾰족한 조각으로 늘어난다(LBS 한계), 공격 때 오른쪽 천 견갑이 약간 구겨진다. - **스킨 연결(했음)**: `volley_ember`(HIGH NOON VOLLEY, 전설 1000다이아, `effects.theme: 'ember'`, **`released: false` 미출시·관리자 전용**, `src/data/skins.ts`). 로더·뼈 모션은 ZEUS 코드를 그대로 쓴다(`glbFighter.ts`·`boneMotion.ts` 변경 없음). 공격 모션(오른팔 앞 90° + 팔 모으기)이 총잡이에도 어색하지 않아 파이터별 변형은 두지 않았다(눈으로 확인함: 오른팔이 앞으로 올라가고 코트가 찢어지지 않는다). 승리·선택(`celebrate`)은 기존과 같다. 이펙트는 §8-4.
+- **상세 화면 뒷모습 원인과 수정**: `fighterDetail.ts`의 `ShowcaseView`가 `returnToBase: false`라 모델이 **계속 천천히 돌았다**(0.35rad/s, 약 18초에 한 바퀴). 화면에 들어온 시점·스크린샷을 찍는 시점에 따라 뒷모습이 나왔고(같은 키 모델은 `setFighter`가 yaw를 다시 안 맞춰 다시 들어와도 돌던 각도 그대로), 코트·망토가 큰 ZEUS·VOLLEY 스킨에서 눈에 띄었다. 수정: 상세 화면도 로비처럼 `returnToBase: true`(손을 떼면 정면 기본 각도로 돌아옴) + `onShow`에서 `ShowcaseView.faceFront()`로 정면에 즉시 세운다. 모델 방향(+z 정면) 자체는 문제가 없었다.
