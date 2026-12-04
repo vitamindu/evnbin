@@ -14,6 +14,15 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     for (const f of FIGHTERS) expect(f.group === 'tank', f.id).toBe(isTankByHp(f.id));
   });
 
+  it('새 딜러 TOTEM·ORBIT·ALEMBIC은 딜러이고 이동기가 없다', () => {
+    for (const id of ['totem', 'orbit', 'alembic'] as const) {
+      const f = FIGHTERS.find((x) => x.id === id)!;
+      expect(f.group, id).toBe('dealer');
+      expect(hasMobilitySkill(f), id).toBe(false);
+    }
+    expect(FIGHTERS).toHaveLength(15);
+  });
+
   it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·CHAINER·KARIA)', () => {
     const ids = FIGHTERS.filter((f) => f.group === 'assassin').map((f) => f.id);
     expect(ids).toEqual(['reaper', 'fister', 'chainer', 'karia']);

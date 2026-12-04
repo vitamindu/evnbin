@@ -190,6 +190,9 @@ function fakeModule(): AccountModule {
         fister: { trophies: 0, power: 1 },
         chainer: { trophies: 0, power: 1 },
         karia: { trophies: 0, power: 1 },
+        totem: { trophies: 0, power: 1 },
+        orbit: { trophies: 0, power: 1 },
+        alembic: { trophies: 0, power: 1 },
       },
     };
   };

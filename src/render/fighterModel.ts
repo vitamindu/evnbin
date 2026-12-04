@@ -785,6 +785,92 @@ function buildKaria(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
+// ───────────────────────── TOTEM / ORBIT / ALEMBIC: 최소 도형 모델(오리지널, 정식 모델은 다음 단계) ─────────────────────────
+function buildTotem(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.6, torsoH: 0.54, torsoD: 0.44, headR: 0.38, headLift: 0.86,
+    legR: 0.12, legLen: 0.2, legX: 0.15, armR: 0.1, armLen: 0.28, shoeH: 0.12,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.secondary, shoes: c.dark, skin: c.skin });
+  const r = p.headR;
+  addEyes(rig.head, g, r, { size: 0.2, spread: 0.32, y: -0.04 });
+  // 이끼 덮개 + 뿔 같은 나뭇가지
+  const moss = part(g.add(new THREE.SphereGeometry(r * 1.05, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42)), toon(c.accent));
+  moss.position.y = r * 0.1;
+  rig.head.add(moss);
+  for (const sx of [-1, 1]) {
+    const horn = part(g.add(new THREE.ConeGeometry(0.06, 0.34, 8)), toon(c.secondary));
+    horn.position.set(sx * r * 0.7, r * 1.05, 0);
+    horn.rotation.z = -sx * 0.45;
+    rig.head.add(horn);
+  }
+  // 등에 작은 토템 기둥
+  const pole = part(g.add(new THREE.CylinderGeometry(0.08, 0.1, 0.7, 10)), toon(c.secondary));
+  pole.position.set(0, rig.torso.position.y + 0.2, -p.torsoD / 2 - 0.1);
+  rig.body.add(pole);
+  const face = part(g.add(new THREE.SphereGeometry(0.1, 12, 10)), toon(c.accent));
+  face.position.set(0, rig.torso.position.y + 0.55, -p.torsoD / 2 - 0.1);
+  rig.body.add(face);
+  return rig;
+}
+
+function buildOrbit(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.5, torsoH: 0.52, torsoD: 0.38, headR: 0.37, headLift: 0.85,
+    legR: 0.1, legLen: 0.24, legX: 0.13, armR: 0.09, armLen: 0.27, shoeH: 0.12,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.dark, shoes: c.dark, skin: c.skin, hands: c.secondary });
+  const r = p.headR;
+  addEyes(rig.head, g, r, { size: 0.2, spread: 0.32, y: -0.04 });
+  // 헤드셋 고리 + 한쪽 눈 망원경
+  const hoop = part(g.add(new THREE.TorusGeometry(r * 1.02, 0.04, 8, 28, Math.PI)), toon(c.secondary));
+  hoop.rotation.set(0, Math.PI / 2, 0);
+  hoop.position.y = r * 0.1;
+  rig.head.add(hoop);
+  const scope = part(g.add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 12)), toon(c.accent));
+  scope.rotation.x = Math.PI / 2;
+  scope.position.set(r * 0.4, r * 0.1, r * 0.95);
+  rig.head.add(scope);
+  // 등에 작은 위성 접시
+  const dish = part(g.add(new THREE.SphereGeometry(0.22, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.4)), toon(c.secondary));
+  dish.rotation.x = Math.PI * 0.8;
+  dish.position.set(0, rig.torso.position.y + 0.3, -p.torsoD / 2 - 0.12);
+  rig.body.add(dish);
+  return rig;
+}
+
+function buildAlembic(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.54, torsoH: 0.5, torsoD: 0.4, headR: 0.38, headLift: 0.86,
+    legR: 0.11, legLen: 0.18, legX: 0.14, armR: 0.09, armLen: 0.26, shoeH: 0.12,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.secondary, legs: c.dark, shoes: c.dark, skin: c.skin, hands: c.primary });
+  const r = p.headR;
+  addEyes(rig.head, g, r, { size: 0.2, spread: 0.32, y: -0.04 });
+  // 보안경(이마 위)
+  for (const sx of [-1, 1]) {
+    const lens = part(g.add(new THREE.CylinderGeometry(r * 0.2, r * 0.2, 0.06, 18)), toon(c.accent));
+    lens.rotation.x = Math.PI / 2 - 0.5;
+    lens.position.set(sx * r * 0.3, r * 0.62, r * 0.66);
+    rig.head.add(lens);
+  }
+  // 허리의 앞치마 띠 + 손에 든 플라스크
+  const apron = part(g.add(new RoundedBoxGeometry(p.torsoW * 0.8, p.torsoH * 0.6, 0.05, 2, 0.02)), toon(c.primary));
+  apron.position.set(0, rig.torso.position.y - 0.05, p.torsoD / 2 + 0.02);
+  rig.body.add(apron);
+  rig.armR.rotation.set(-0.7, 0, 0.25);
+  const flask = part(g.add(new THREE.SphereGeometry(0.15, 16, 12)), toon(c.primary));
+  flask.position.copy(rig.handR.position).add(new THREE.Vector3(0, -0.04, 0.12));
+  rig.armR.add(flask);
+  const neck = part(g.add(new THREE.CylinderGeometry(0.04, 0.05, 0.14, 8)), toon(c.accent));
+  neck.position.copy(flask.position).add(new THREE.Vector3(0, 0.17, 0));
+  rig.armR.add(neck);
+  return rig;
+}
+
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -798,6 +884,9 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   fister: buildFister,
   chainer: buildChainer,
   karia: buildKaria,
+  totem: buildTotem,
+  orbit: buildOrbit,
+  alembic: buildAlembic,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */

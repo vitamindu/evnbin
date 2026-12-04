@@ -202,6 +202,31 @@ describe('3대3 봇 경기(BLOSSOM ARENA)', () => {
     expect(ofType(events, 'hit').length).toBeGreaterThan(0);
   });
 
+  it('TOTEM·ORBIT·ALEMBIC 봇도 오류 없이 싸운다(골렘·포격·웅덩이를 쓰고 벽 안에 들어가지 않음)', () => {
+    const six: Spec[] = [
+      { id: 'totem', team: 0, spawnIndex: 0 },
+      { id: 'orbit', team: 0, spawnIndex: 1 },
+      { id: 'alembic', team: 0, spawnIndex: 2 },
+      { id: 'alembic', team: 1, spawnIndex: 0 },
+      { id: 'totem', team: 1, spawnIndex: 1 },
+      { id: 'orbit', team: 1, spawnIndex: 2 },
+    ];
+    const { sim, botIds } = makeBotSim(BLOSSOM_ARENA, six, 'teamfight', 5);
+    const events: SimEvent[] = [];
+    for (let i = 0; i < 60 * 30; i++) {
+      events.push(...runBots(sim, botIds, 1));
+      for (const f of fighters(sim)) {
+        expect(Number.isFinite(f.pos.x) && Number.isFinite(f.pos.y)).toBe(true);
+        if (f.alive && !isAirborne(f)) expect(circleBlocked(sim.grid, f.pos.x, f.pos.y, f.radius)).toBe(false);
+      }
+      for (const u of sim.units) if (u.type === 'dummy' && u.behavior === 'golem' && u.alive) expect(circleBlocked(sim.grid, u.pos.x, u.pos.y, u.radius)).toBe(false);
+    }
+    expect(new Set(ofType(events, 'attack').map((e) => e.unitId)).size).toBeGreaterThanOrEqual(4);
+    expect(ofType(events, 'hit').length).toBeGreaterThan(0);
+    const types = new Set(events.map((e) => e.type));
+    expect(types.has('summon') || types.has('barrage') || sim.zones.length > 0 || types.has('explode')).toBe(true);
+  });
+
   it('경기가 끝까지 진행되고 matchEnd는 한 번', () => {
     const { sim, botIds } = makeBotSim(BLOSSOM_ARENA, lineup, 'teamfight', 11);
     const events = runBots(sim, botIds, TEAMFIGHT_TICKS + 30);

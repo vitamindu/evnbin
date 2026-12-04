@@ -76,19 +76,18 @@ test('T-02 tap title goes to lobby with default fighter RIVET', async ({ page },
   await shot(page, testInfo, '02-lobby');
 });
 
-test('T-03 FIGHTERS button opens list: 12 fighters, RIVET SELECTED', async ({ page }, testInfo) => {
+test('T-03 FIGHTERS button opens list: 15 fighters, RIVET SELECTED', async ({ page }, testInfo) => {
   await gotoLobby(page);
   await page.locator('.side-btn[data-btn="fighters"]').tap();
   await expect(page.locator('.fighters')).toBeVisible();
   await expect(page.locator('#app')).toHaveAttribute('data-bg', 'fighters');
 
   const cards = page.locator('.fighter-grid .fcard');
-  await expect(cards).toHaveCount(12);
-  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(12);
-  await expect(page.locator('.fcard[data-fighter] .fcard-name')).toHaveText(['RIVET', 'VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA']);
-  // 12명은 한 줄 6칸을 꽉 채워서 '곧 추가' 카드는 없다
-  await expect(page.locator('.fcard-soon')).toHaveCount(0);
-  await expect(page.locator('.fighters-count')).toHaveText('12 / 12 보유');
+  await expect(cards).toHaveCount(16); // 15명 + '곧 추가' 카드 1장
+  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(15);
+  await expect(page.locator('.fcard[data-fighter] .fcard-name')).toHaveText(['RIVET', 'VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'TOTEM', 'ORBIT', 'ALEMBIC']);
+  await expect(page.locator('.fcard-soon')).toHaveCount(1);
+  await expect(page.locator('.fighters-count')).toHaveText('15 / 15 보유');
 
   const rivet = page.locator('.fcard[data-fighter="rivet"]');
   await expect(rivet).toHaveClass(/is-selected/);
@@ -168,13 +167,13 @@ test('T-07 detail arrows cycle through every fighter and wrap to RIVET', async (
 
   const next = page.locator('.arrow-next');
   const prev = page.locator('.arrow-prev');
-  for (const expected of ['VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'RIVET']) {
+  for (const expected of ['VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'TOTEM', 'ORBIT', 'ALEMBIC', 'RIVET']) {
     await next.tap();
     await expect(name).toHaveText(expected);
     // SELECT label tracks whether the shown fighter is the selected one (RIVET by default).
     await expect(selectBtn).toHaveText(expected === 'RIVET' ? '선택됨' : '선택');
   }
-  for (const expected of ['KARIA', 'CHAINER', 'FISTER', 'REAPER', 'PRISM', 'GRIZZLE', 'SHARD', 'FUSE', 'HINAKO', 'BOULDER', 'VOLLEY', 'RIVET']) {
+  for (const expected of ['ALEMBIC', 'ORBIT', 'TOTEM', 'KARIA', 'CHAINER', 'FISTER', 'REAPER', 'PRISM', 'GRIZZLE', 'SHARD', 'FUSE', 'HINAKO', 'BOULDER', 'VOLLEY', 'RIVET']) {
     await prev.tap();
     await expect(name).toHaveText(expected);
   }

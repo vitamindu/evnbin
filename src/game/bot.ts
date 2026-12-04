@@ -298,7 +298,12 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       return !retreating && d <= s.range * 0.9 && los ? jitteredAim(sim, f.pos, target.pos) : undefined;
     case 'lob':
     case 'zone':
+    case 'barrage':
+      // 상공 포격(ORBIT)·큰 플라스크(ALEMBIC)는 지점 조준: 사거리 안의 표적 위로
       return d <= s.range ? jitteredAim(sim, f.pos, target.pos, d / s.range) : undefined;
+    case 'summon':
+      // 골렘(TOTEM): 적이 시야 안 가까이(사거리 + 2) 있으면 그쪽으로 불러낸다
+      return !retreating && d <= s.range + 2 ? jitteredAim(sim, f.pos, target.pos) : undefined;
     default:
       return d - target.radius <= s.range * 0.85 && (los || s.breaksWalls) ? jitteredAim(sim, f.pos, target.pos) : undefined;
   }

@@ -70,6 +70,52 @@ describe('결정성', () => {
   });
 });
 
+/** TOTEM(골렘)·ORBIT(포격)·ALEMBIC(불길 웅덩이)과 상대 파이터·더미가 섞인 360틱 시나리오 */
+function scenarioNew(seed: number) {
+  const sim = makeSim(
+    ARENA,
+    [
+      { id: 'totem', team: 0, spawnIndex: 0 },
+      { id: 'orbit', team: 0, spawnIndex: 1 },
+      { id: 'alembic', team: 0, spawnIndex: 2 },
+      { id: 'rivet', team: 1, spawnIndex: 0 },
+      { id: 'totem', team: 1, spawnIndex: 1 },
+    ],
+    { seed },
+  );
+  const fs = fighters(sim);
+  const log: SimEvent[][] = [];
+  for (let i = 0; i < 360; i++) {
+    if (i === 30 || i === 200) for (const f of fs) f.superCharge = 1;
+    const inputs: Record<number, FighterInput> = {};
+    fs.forEach((f, k) => {
+      const a = i * 0.05 + k * 1.1;
+      const input: FighterInput = { move: { x: (f.team === 0 ? 0.7 : -0.7) * (i < 120 ? 1 : Math.cos(a)), y: Math.sin(a * 1.3) * 0.5 } };
+      if ((i + k * 5) % 9 === 0) input.attack = { aim: k % 2 === 0 ? null : { x: f.team === 0 ? 1 : -1, y: Math.sin(a) * 0.4 } };
+      if (i >= 31 && (i - 31 - k * 3) % 15 === 0 && f.alive && f.superCharge >= 1) input.super = { aim: null };
+      if (i >= 201 && (i - 201 - k * 3) % 15 === 0 && f.alive && f.superCharge >= 1) input.super = { aim: { x: f.team === 0 ? 0.8 : -0.8, y: 0.1 } };
+      inputs[f.id] = input;
+    });
+    log.push(tick(sim, inputs));
+  }
+  return { sim, log };
+}
+
+describe('결정성: TOTEM·ORBIT·ALEMBIC', () => {
+  it('같은 시드·같은 입력 → 같은 결과(골렘·포격·불길 웅덩이 포함), 시나리오가 세 궁극기를 실제로 거친다', () => {
+    const a = scenarioNew(11);
+    const b = scenarioNew(11);
+    const dump = (r: ReturnType<typeof scenarioNew>) => JSON.stringify({ base: snapshot(r.sim, r.log), zones: r.sim.zones, waves: r.sim.shockwaves });
+    expect(dump(b)).toBe(dump(a));
+    const types = new Set(a.log.flat().map((e) => e.type));
+    for (const t of ['summon', 'barrage', 'explode', 'melee', 'hit'] as const) expect(types.has(t), `event ${t}`).toBe(true);
+    expect(a.sim.units.some((u) => u.type === 'dummy' && u.behavior === 'golem')).toBe(true);
+    // 다른 시드는 다른 포격 지점 때문에 달라진다
+    const c = scenarioNew(12);
+    expect(dump(c)).not.toBe(dump(a));
+  });
+});
+
 describe('순수성', () => {
   const files: string[] = [];
   const walk = (dir: string) => {

@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -26,7 +26,7 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin';
+export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
@@ -44,7 +44,9 @@ export type SuperKind =
   | 'leap' // 조준 지점으로 높이 뛰어 벽을 넘어 이동, 뛴 자리에 폭탄을 떨어뜨림
   | 'zone' // 조준 지점(포물선)에 일정 시간 남는 지대: 안의 적을 느리게 하고 계속 피해
   | 'steal' // 직선 사슬로 첫 파이터의 궁극기를 복사
-  | 'shockwave'; // 충격파를 밀어 벽 윤곽을 따라 폭발(KARIA)
+  | 'shockwave' // 충격파를 밀어 벽 윤곽을 따라 폭발(KARIA)
+  | 'summon' // 소환물(이끼 골렘)을 불러낸다(TOTEM)
+  | 'barrage'; // 조준한 지점 주변에 지연 뒤 여러 발이 연달아 떨어지는 상공 포격(ORBIT)
 
 export interface AttackDef {
   name: string;
@@ -90,6 +92,8 @@ export interface AttackDef {
   chainSlam?: { radius: number; delay: number; chainDamage: number };
   /** 투사체 반지름(타일). 없으면 기본. 넓은 링 탄(KARIA)용 */
   projectileRadius?: number;
+  /** lob: 터진 자리에 남는 불길 웅덩이(ALEMBIC). 아군은 안 다치고, 안의 적이 0.5초마다 피해(초당 dps). slow는 보통 0 */
+  puddle?: { radius: number; duration: number; slow: number; dps: number };
 }
 
 export interface SuperDef {
@@ -119,6 +123,12 @@ export interface SuperDef {
   pierce?: boolean;
   /** zone: 지대 반지름(타일), 유지 시간(초), 이동 속도 감소 비율(0~1), 초당 피해 */
   zone?: { radius: number; duration: number; slow: number; dps: number };
+  /** lob: 터진 자리에 남는 불길 웅덩이(ALEMBIC 궁극기). 모양은 zone과 같다 */
+  puddle?: { radius: number; duration: number; slow: number; dps: number };
+  /** summon(TOTEM): 소환물(골렘). hp·damage는 1레벨 기본값(소환한 파이터의 레벨 배율을 받는다) */
+  summon?: { hp: number; damage: number; attackInterval: number; reach: number; speed: number; duration: number; radius: number; spawnDist: number; spawnDelay: number };
+  /** barrage(ORBIT): 조준 지점 주변 scatter 안에서 delay초 뒤 시작해 interval초 간격으로 shots발. 발마다 반지름 radius에 damage */
+  barrage?: { shots: number; delay: number; interval: number; radius: number; scatter: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** leap: true면 폭탄 대신 착지 지점 둘레(aoeRadius)에 damage 피해 + 넉백(내려찍기) */
@@ -769,6 +779,133 @@ export const FIGHTERS: readonly FighterDef[] = [
       water: { rootSec: 1, slowSec: 1, slow: 0.2 },
       grass: { stealthSec: 2 },
       earth: { hpBelow: 0.5, bonus: 0.6 },
+    },
+  },
+  {
+    id: 'totem',
+    model: { type: 'primitive' },
+    name: 'TOTEM',
+    role: 'summoner',
+    roleLabel: '소환형',
+    group: 'dealer',
+    tagline: '이끼 낀 숲의 주술사. 잠든 돌덩이를 깨워 함께 싸운다.',
+    palette: { primary: '#5f8f3a', secondary: '#6b4a2b', accent: '#d9f07a', skin: '#e4b88e', dark: '#26371a' },
+    hp: 3200, // 11레벨 6400
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Moss Slam',
+      description: '앞쪽 부채꼴로 이끼 충격파를 내리쳐요. 짧은 거리에서 바로 맞아요.',
+      kind: 'melee',
+      damage: 800, // 11레벨 1600
+      count: 1,
+      spreadDeg: 90,
+      burstInterval: 0,
+      range: 3.2,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1.6,
+      superChargePerHit: 0.1,
+    },
+    super: {
+      name: 'Rootbound Guardian',
+      description: '이끼 골렘을 불러내요. 10초 동안 가장 가까운 적에게 걸어가 내리쳐요. 골렘은 체력이 있어 적이 부술 수 있고, 새로 부르면 이전 골렘은 사라져요.',
+      kind: 'summon',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5,
+      breaksWalls: false,
+      knockback: 0,
+      // 11레벨: 체력 4800, 내리치기 1000
+      summon: { hp: 2400, damage: 500, attackInterval: 1.1, reach: 0.9, speed: 2, duration: 10, radius: 0.46, spawnDist: 1.2, spawnDelay: 0.5 },
+    },
+  },
+  {
+    id: 'orbit',
+    model: { type: 'primitive' },
+    name: 'ORBIT',
+    role: 'sniper',
+    roleLabel: '저격형',
+    group: 'dealer',
+    tagline: '위성 관측소의 관측병. 하늘에서 본 것은 반드시 맞힌다.',
+    palette: { primary: '#3d5a99', secondary: '#dfe6f5', accent: '#ff9f43', skin: '#e9c7a4', dark: '#141c36' },
+    hp: 2500, // 11레벨 5000
+    moveSpeed: 2.3,
+    attack: {
+      name: 'Rail Rocket',
+      description: '아주 멀리까지 곧게 날아가는 로켓 한 발. 느리게 다시 채워져요.',
+      kind: 'burst',
+      damage: 1000, // 11레벨 2000
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 8.5,
+      projectileSpeed: 16,
+      ammo: 3,
+      reload: 3,
+      superChargePerHit: 0.25,
+    },
+    super: {
+      name: 'Orbital Barrage',
+      description: '조준한 곳 주변에 잠시 뒤 포격 6발이 연달아 떨어져요. 아군은 다치지 않아요.',
+      kind: 'barrage',
+      damage: 600, // 11레벨 1200(발당)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 7,
+      breaksWalls: false,
+      knockback: 0,
+      aoeRadius: 1,
+      barrage: { shots: 6, delay: 0.8, interval: 0.25, radius: 1, scatter: 1.6 },
+    },
+  },
+  {
+    id: 'alembic',
+    model: { type: 'primitive' },
+    name: 'ALEMBIC',
+    role: 'thrower',
+    roleLabel: '투척형',
+    group: 'dealer',
+    tagline: '연금술 공방의 조수. 터지는 것보다 타오르는 것이 오래 간다.',
+    palette: { primary: '#d9822b', secondary: '#4a2a5e', accent: '#ffe27a', skin: '#f0c9a0', dark: '#2a1437' },
+    hp: 2700, // 11레벨 5400
+    moveSpeed: 2.3,
+    attack: {
+      name: 'Ember Flask',
+      description: '병을 벽 너머로 던져요. 터진 자리에 4초 동안 타는 불길 웅덩이가 남아요.',
+      kind: 'lob',
+      damage: 200, // 11레벨 400(폭발)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 5.8,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 2,
+      superChargePerHit: 0.05,
+      aoeRadius: 0.9,
+      fuse: 0.1,
+      puddle: { radius: 1.1, duration: 4, slow: 0, dps: 450 }, // 11레벨 초당 900
+    },
+    super: {
+      name: 'Grand Alembic',
+      description: '큰 플라스크를 던져 크게 터뜨리고, 넓은 불길 웅덩이를 6초 동안 남겨요.',
+      kind: 'lob',
+      damage: 600, // 11레벨 1200
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5.8,
+      breaksWalls: false,
+      knockback: 0,
+      aoeRadius: 1.8,
+      fuse: 0.25,
+      puddle: { radius: 1.8, duration: 6, slow: 0, dps: 500 }, // 11레벨 초당 1000
     },
   },
 ];

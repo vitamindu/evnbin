@@ -15,7 +15,7 @@ export interface DummyModel {
   dispose(): void;
 }
 
-const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0' };
+const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0', golem: '#6f9a3c' };
 
 export function buildDummyModel(behavior: DummyBehavior): DummyModel {
   const root = new THREE.Group();

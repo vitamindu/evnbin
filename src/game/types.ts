@@ -22,7 +22,7 @@ export type EntityId = number;
 export type ControllerKind = 'player' | 'bot';
 
 /** 연습용 더미의 행동 */
-export type DummyBehavior = 'idle' | 'patrol' | 'turret';
+export type DummyBehavior = 'idle' | 'patrol' | 'turret' | 'golem';
 
 /** 피해를 받을 수 있는 개체의 공통 필드 */
 export interface UnitBase {
@@ -124,6 +124,10 @@ export interface Dummy extends UnitBase {
   nextFireTick?: number;
   /** 기절(KARIA R 등): 이 틱 전까지 patrol·turret이 멈춘다 */
   stunnedUntilTick?: number;
+  /** golem(TOTEM 소환물): 소환한 파이터의 id. 소환한 쪽 팀이고, KO 점수·궁극기 충전을 주지 않는다 */
+  ownerId?: EntityId;
+  /** golem: 이 틱이 되면 사라진다 */
+  expireTick?: number;
 }
 
 export type Unit = Fighter | Dummy;
@@ -192,6 +196,10 @@ export interface Lob {
   chainDamage?: number;
   /** slam: 사슬 피해를 이미 줬는가 */
   chainDone?: boolean;
+  /** 터진 자리에 남기는 불길 웅덩이(ALEMBIC) */
+  puddle?: { radius: number; duration: number; slow: number; dps: number };
+  /** 상공 포격(ORBIT)의 한 발: 날아오는 탄이 아니라 위에서 떨어지는 지점 폭발. from = to. 아군 피해·벽 시야 무시 */
+  strike?: boolean;
 }
 
 /**
@@ -258,6 +266,10 @@ export type SimEvent =
   | { type: 'shockwaveBlast'; id: EntityId; unitId: EntityId; pos: Vec2; faces: Array<{ x: number; y: number; dir: number }> }
   /** 충격파가 벽 없이 사거리 끝에서 사라짐(폭발·피해 없음) */
   | { type: 'shockwaveEnd'; id: EntityId; pos: Vec2 }
+  /** TOTEM 궁극기: 골렘 소환(replaced: 이전 골렘을 지웠는가) */
+  | { type: 'summon'; unitId: EntityId; golemId: EntityId; pos: Vec2; replaced: boolean }
+  /** ORBIT 궁극기: 포격 시작(center 주변 scatter 안에 shots발이 delay 뒤부터 떨어진다) */
+  | { type: 'barrage'; unitId: EntityId; center: Vec2; shots: number; delayTicks: number }
   | { type: 'noAmmo'; unitId: EntityId }
   | { type: 'score'; team: Team; score: [number, number]; killerId: EntityId; victimId: EntityId }
   | { type: 'matchEnd'; winner: Team | -1; score: [number, number] }
@@ -297,6 +309,10 @@ export interface Zone {
   slow: number;
   dps: number;
   superSourceId?: FighterId;
+  /** 불길 웅덩이(ALEMBIC). 없으면 서리 지대 */
+  fire?: boolean;
+  /** 피해 숫자 표시를 궁극기 것으로 할지(없으면 true: 서리 지대 호환) */
+  isSuper?: boolean;
 }
 
 /**
