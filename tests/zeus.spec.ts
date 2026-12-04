@@ -219,7 +219,7 @@ test.describe('ORBIT ZEUS', () => {
     await page.goto('/?qa');
     await tapToLobby(page);
     await page.locator('.side-btn[data-btn="shop"]').tap();
-    await expect(page.locator('.shop-card[data-item^="skin:"]')).toHaveCount(4);
+    await expect(page.locator('.shop-card[data-item^="skin:"]')).toHaveCount(5);
     await expect(page.locator('.shop-card[data-item="skin:orbit_zeus"]')).toHaveCount(1);
     await page.locator('.btn-back').first().tap();
     await page.locator('.btn-play').tap();

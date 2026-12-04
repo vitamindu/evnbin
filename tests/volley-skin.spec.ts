@@ -3,7 +3,7 @@ import { type QaWindow, idleDummyWithSpot, setSuperCharge, teleport, toDesign, w
 import { PROFILE_KEY, expect, tapToLobby, test } from './fixtures';
 
 /**
- * HIGH NOON VOLLEY(`volley_ember`, 미출시 전설 스킨): 뼈대 있는 glb 모델 + 같은 뼈 모션 + 불꽃 테마 코드 이펙트(docs/07 §10·§8-4).
+ * HIGH NOON VOLLEY(`volley_ember`, 전설 스킨, 정식 출시): 뼈대 있는 glb 모델 + 같은 뼈 모션 + 불꽃 테마 코드 이펙트(docs/07 §10·§8-4).
  * 관리자 프로필을 localStorage에 심어 연습장에서 확인한다(tests/zeus.spec.ts와 같은 방식).
  * 이펙트는 0.1~0.6초라 조건이 참이 된 프레임에서 렌더 루프를 멈추고(window.requestAnimationFrame 무력화) 그 장면을 찍는다. 정지 장면은 테스트당 하나.
  */
@@ -254,13 +254,13 @@ test.describe('HIGH NOON VOLLEY', () => {
     await shot(page, testInfo, 'volley-lobby.png');
   });
 
-  test('일반 계정: 상점에 카드가 없고, 프로필에 id를 심어도 입을 수 없다(기본 VOLLEY가 나온다)', async ({ page }, testInfo) => {
+  test('일반 계정: 상점에 카드가 있고, 산 계정은 입으면 뼈대 모델이 나온다', async ({ page }, testInfo) => {
     await seed(page, { selected: 'volley', skins: ['volley_ember'], skinSel: { volley: 'volley_ember' } });
     await page.goto('/?qa');
     await tapToLobby(page);
     await page.locator('.side-btn[data-btn="shop"]').tap();
-    await expect(page.locator('.shop-card[data-item^="skin:"]')).toHaveCount(4);
-    await expect(page.locator('.shop-card[data-item="skin:volley_ember"]')).toHaveCount(0);
+    await expect(page.locator('.shop-card[data-item^="skin:"]')).toHaveCount(5);
+    await expect(page.locator('.shop-card[data-item="skin:volley_ember"]')).toHaveCount(1);
     await page.locator('.btn-back').first().tap();
     await page.locator('.btn-play').tap();
     await waitBattleReady(page, 'volley');
@@ -271,7 +271,7 @@ test.describe('HIGH NOON VOLLEY', () => {
       });
       return n;
     });
-    expect(skinned).toBe(0);
+    expect(skinned).toBeGreaterThan(0);
     await shot(page, testInfo, 'normal-volley-battle.png');
   });
 

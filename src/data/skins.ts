@@ -116,7 +116,6 @@ export const SKINS: readonly SkinDef[] = [
     rarity: 'legendary',
     model: { type: 'glb', body: 'models/volley_ember.glb' },
     effects: { theme: 'ember' },
-    released: false,
   },
 ];
 

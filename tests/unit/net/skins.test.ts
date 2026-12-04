@@ -103,20 +103,20 @@ describe('ZEUS ORBIT (정식 출시)', () => {
   });
 });
 
-describe('unreleased skins (HIGH NOON VOLLEY)', () => {
+describe('HIGH NOON VOLLEY (정식 출시)', () => {
   const skin = 'volley_ember';
   const giveCrystals = (s: AccountStore, k: string, n: number) => {
     (s as unknown as { data: { users: Record<string, { profile: { crystals: number } }> } }).data.users[k]!.profile.crystals = n;
   };
 
-  it('is flagged unreleased in the data with the ember theme; every other skin is released', () => {
-    expect(isSkinReleased(getSkin(skin)!)).toBe(false);
+  it('is a released legendary skin with the ember theme', () => {
+    expect(isSkinReleased(getSkin(skin)!)).toBe(true);
     expect(getSkin(skin)).toMatchObject({ fighterId: 'volley', name: 'HIGH NOON VOLLEY', rarity: 'legendary', price: 1000, effects: { theme: 'ember' }, model: { type: 'glb', body: 'models/volley_ember.glb' } });
-    for (const k of SKINS.filter((x) => x.id !== skin)) expect(isSkinReleased(k)).toBe(true);
+    for (const k of SKINS) expect(isSkinReleased(k)).toBe(true);
   });
 
-  it('is not in the shop, the season pass rewards or the box contents', () => {
-    expect(SHOP_ITEMS.some((i) => i.kind === 'skin' && i.skinId === skin)).toBe(false);
+  it('is in the shop but not in the season pass rewards or the box contents', () => {
+    expect(SHOP_ITEMS.some((i) => i.kind === 'skin' && i.skinId === skin)).toBe(true);
     for (let t = 1; t <= PASS_TIERS; t++) {
       expect(freeReward(t).skin).not.toBe(skin);
       expect(premiumReward(t).skin).not.toBe(skin);
@@ -124,23 +124,17 @@ describe('unreleased skins (HIGH NOON VOLLEY)', () => {
     for (let i = 0; i < 200; i++) for (const it of rollFighterBox(Math.random)) expect(['coins', 'gems']).toContain(it.kind);
   });
 
-  it('a normal account cannot buy it (direct or shop) even with enough diamonds', async () => {
+  it('a normal account buys it with 1000 diamonds and then wears it', async () => {
     const s = store();
     await s.signup('volley1', 'secret1', '볼리');
-    giveCrystals(s, 'volley1', 5000);
-    expect(code(() => s.buySkin('volley1', skin))).toBe('shop_closed');
-    expect(code(() => s.buyShopItem('volley1', `skin:${skin}`))).toBe('bad_request');
-    expect(s.profile('volley1')!.crystals).toBe(5000);
-    expect(s.profile('volley1')!.skins ?? []).not.toContain(skin);
-  });
-
-  it('a normal account cannot wear it even if the id was planted in its profile; it is hidden from the profile', async () => {
-    const s = store();
-    await s.signup('volley2', 'secret1', '볼리둘');
-    (s as unknown as { data: { users: Record<string, { profile: { skins?: string[] } }> } }).data.users['volley2']!.profile.skins = [skin, 'hinako_sakura'];
-    expect(code(() => s.equipSkin('volley2', 'volley', skin))).toBe('not_owned');
-    expect(s.skinFor('volley2', 'volley')).toBeUndefined();
-    expect(s.profile('volley2')!.skins).toEqual(['hinako_sakura']);
+    expect(code(() => s.buySkin('volley1', skin))).toBe('not_enough_gems');
+    giveCrystals(s, 'volley1', 1500);
+    const p = s.buySkin('volley1', skin);
+    expect(p.crystals).toBe(500);
+    expect(p.skins).toContain(skin);
+    expect(code(() => s.buySkin('volley1', skin))).toBe('already_owned');
+    expect(s.equipSkin('volley1', 'volley', skin).skinSel?.volley).toBe(skin);
+    expect(s.skinFor('volley1', 'volley')).toBe(skin);
   });
 
   it('the admin owns and wears it', async () => {
@@ -148,7 +142,6 @@ describe('unreleased skins (HIGH NOON VOLLEY)', () => {
     const r = await s.signup('mineack991', 'secret1', '관리자');
     expect(r.profile.skins).toContain(skin);
     expect(s.equipSkin('mineack991', 'volley', skin).skinSel?.volley).toBe(skin);
-    expect(s.skinFor('mineack991', 'volley')).toBe(skin);
     expect(code(() => s.buySkin('mineack991', skin))).toBe('already_owned');
   });
 });
