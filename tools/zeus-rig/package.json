@@ -2,7 +2,7 @@
   "name": "zeus-rig-tool",
   "private": true,
   "type": "module",
-  "description": "ORBIT ZEUS 스킨 glb 제작 도구 (원본 Meshy glb -> 줄이기 -> 뼈대·가중치 -> meshopt glb)",
+  "description": "ZEUS·VOLLEY 스킨 glb 제작 도구 (원본 Meshy glb -> 줄이기 -> 뼈대·가중치 -> meshopt glb)",
   "scripts": { "build": "node build.mjs" },
   "dependencies": {
     "@gltf-transform/core": "^4.2.0",

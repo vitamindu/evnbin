@@ -1,0 +1,140 @@
+{
+ "name": "volley",
+ "defaultOut": "public/models/volley_ember.glb",
+ "meshName": "VolleyBody",
+ "skinName": "VolleySkin",
+ "materialName": "volley",
+ "height": 1.7,
+ "srcYMin": -0.951416015625,
+ "srcYMax": 0.9447119832038879,
+ "ratio": 0.085,
+ "error": 0.004,
+ "armDown": 55,
+ "elbowBend": 12,
+ "joints": {
+  "Hips": [
+   0,
+   1.0,
+   0.2
+  ],
+  "Spine": [
+   0,
+   1.12,
+   0.205
+  ],
+  "Chest": [
+   0,
+   1.33,
+   0.2
+  ],
+  "Neck": [
+   0,
+   1.43,
+   0.18
+  ],
+  "Head": [
+   0,
+   1.5,
+   0.18
+  ],
+  "Shoulder": [
+   0.04,
+   1.3655,
+   0.184
+  ],
+  "UpperArm": [
+   0.233,
+   1.3655,
+   0.184
+  ],
+  "ForeArm": [
+   0.448,
+   1.358,
+   0.17
+  ],
+  "Hand": [
+   0.654,
+   1.341,
+   0.188
+  ],
+  "HandTip": [
+   0.852,
+   1.335,
+   0.188
+  ],
+  "UpperLeg": [
+   0.1,
+   0.92,
+   0.2
+  ],
+  "LowerLeg": [
+   0.13,
+   0.52,
+   0.2
+  ],
+  "Foot": [
+   0.15,
+   0.13,
+   0.18
+  ],
+  "Toe": [
+   0.155,
+   0.03,
+   0.34
+  ]
+ },
+ "weights": {
+  "neck": [
+   1.4,
+   1.46
+  ],
+  "head": [
+   1.48,
+   1.55
+  ],
+  "spine": [
+   1.0,
+   1.12
+  ],
+  "chest": [
+   1.12,
+   1.33
+  ],
+  "armSkin": [
+   0.09,
+   0.19
+  ],
+  "armPose": [
+   0.13,
+   0.27
+  ],
+  "armX": [
+   0.14,
+   0.3
+  ],
+  "elbowHalf": 0.1,
+  "wristHalf": 0.05,
+  "clothNear": [
+   0.1,
+   0.25
+  ],
+  "legBlend": [
+   0.86,
+   1.0
+  ],
+  "clothLegMax": 0.65,
+  "clothLegY": [
+   1.0,
+   0.45
+  ],
+  "knee": [
+   0.6,
+   0.44
+  ],
+  "ankle": [
+   0.2,
+   0.09
+  ],
+  "ankleClothReduce": 0.6
+ }
+}

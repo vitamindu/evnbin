@@ -1,7 +1,9 @@
 // ORBIT ZEUS 스킨 glb 제작 스크립트 (설명은 README.md).
 // 원본(Meshy, 리깅 없음) -> 관절 좌표계로 정규화 -> 정적으로 줄이기 -> A자세 굳히기 -> 뼈대·가중치 -> meshopt glb
 //
-//   node build.mjs <원본.glb> [--out ../../public/models/orbit_zeus.glb] [--ratio 0.08] [--work 임시폴더]
+//   node build.mjs <원본.glb> --config zeus.json|volley.json [--out 출력.glb] [--ratio 0.08] [--tex 1024] [--work 임시폴더]
+//
+// 모델마다 다른 값(관절 좌표·정규화 계수·팔 각도·가중치 구간)은 전부 설정 JSON에 있다.
 //
 import { Document, NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
@@ -17,11 +19,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------------------------------------------------------------- 인자
 const args = process.argv.slice(2);
-const opt = { out: path.join(HERE, '../../public/models/orbit_zeus.glb'), ratio: 0.08, error: 0.004, work: null, tex: 1024 };
+const opt = { out: null, ratio: null, error: null, work: null, tex: 1024, config: path.join(HERE, 'zeus.json') };
 let input = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--out') opt.out = path.resolve(args[++i]);
+  else if (a === '--config') { const c = args[++i]; opt.config = fs.existsSync(c) ? path.resolve(c) : path.join(HERE, c); }
   else if (a === '--ratio') opt.ratio = parseFloat(args[++i]);
   else if (a === '--error') opt.error = parseFloat(args[++i]);
   else if (a === '--work') opt.work = path.resolve(args[++i]);
@@ -29,28 +32,25 @@ for (let i = 0; i < args.length; i++) {
   else input = path.resolve(a);
 }
 if (!input) {
-  console.error('사용법: node build.mjs <원본.glb> [--out 출력.glb] [--ratio 0.08] [--work 임시폴더] [--tex 1024]');
+  console.error('사용법: node build.mjs <원본.glb> --config zeus.json|volley.json [--out 출력.glb] [--ratio 0.08] [--work 임시폴더] [--tex 1024]');
   process.exit(1);
 }
 opt.work ??= fs.mkdtempSync(path.join(os.tmpdir(), 'zeus-rig-'));
 fs.mkdirSync(opt.work, { recursive: true });
 
-// ---------------------------------------------------------------- 상수
-// 원본 좌표 -> 관절 좌표계(발바닥 y=0, 키 1.7). 원본 bbox: y -0.87854 ~ 0.91106
-const SC = 1.69986 / (0.91106498 + 0.87853998);
-const DY = 0.87853998 * SC;
-// 원본 몸이 z 방향으로 치우쳐 있다(엉덩이 z=0.2003). 마지막에 엉덩이를 x,z=0으로 옮긴다.
-const J0 = {
-  Hips: [0.0035, 1.0644, 0.2003], Spine: [0, 1.1673, 0.2129], Chest: [0, 1.3731, 0.1867],
-  Neck: [0, 1.4355, 0.1668], Head: [0, 1.5035, 0.1614],
-  // 왼쪽(+x) T자세 기준. 오른쪽은 x 부호 반전
-  Shoulder: [0.0365, 1.4236, 0.1869], UpperArm: [0.1824, 1.4236, 0.1544], ForeArm: [0.4075, 1.3848, 0.163],
-  Hand: [0.6172, 1.3848, 0.1709], HandTip: [0.95, 1.39, 0.172],
-  UpperLeg: [0.0887, 0.9652, 0.2259], LowerLeg: [0.1268, 0.5503, 0.1874],
-  Foot: [0.1669, 0.1388, 0.13], Toe: [0.1824, 0.0376, 0.2111],
-};
-const THETA = (60 * Math.PI) / 180; // 위팔을 내리는 각도
-const PHI = (12 * Math.PI) / 180; // 팔꿈치 추가 굽힘
+// ---------------------------------------------------------------- 설정(JSON)과 상수
+const cfg = JSON.parse(fs.readFileSync(opt.config, 'utf8'));
+opt.out ??= path.join(HERE, '../..', cfg.defaultOut);
+opt.ratio ??= cfg.ratio ?? 0.08;
+opt.error ??= cfg.error ?? 0.004;
+// 원본 좌표 -> 관절 좌표계(발바닥 y=0, 키 cfg.height). 원본 y 범위: cfg.srcYMin ~ cfg.srcYMax
+const SC = cfg.height / (cfg.srcYMax - cfg.srcYMin);
+const DY = -cfg.srcYMin * SC;
+// 정규화한 좌표의 관절(왼쪽 +x, T자세). 오른쪽은 x 부호 반전. 마지막에 엉덩이를 x,z=0으로 옮긴다.
+const J0 = cfg.joints;
+const THETA = (cfg.armDown * Math.PI) / 180; // 위팔을 내리는 각도
+const PHI = (cfg.elbowBend * Math.PI) / 180; // 팔꿈치 추가 굽힘
+const CW = cfg.weights;
 const X0 = J0.Hips[0], Z0 = J0.Hips[2];
 const shiftJ = (p) => [p[0] - X0, p[1], p[2] - Z0];
 
@@ -143,19 +143,19 @@ function polyDist(poly, p) {
   for (let i = 0; i + 1 < poly.length; i++) d = Math.min(d, segDist(p, poly[i], poly[i + 1])[0]);
   return d;
 }
-const CLOTH_LEG = 0.65; // 멀리 떨어진 치마·천이 다리에 묶이는 최대 비중(나머지는 Hips)
+const CLOTH_LEG = CW.clothLegMax; // 멀리 떨어진 치마·천이 다리에 묶이는 최대 비중(나머지는 Hips)
 const lerp = (a, b, t) => a + (b - a) * t;
 
-const AR_SKIN = [0.09, 0.19];
+const AR_SKIN = CW.armSkin;
 /** 팔 영향도 w(0~1)와 아래팔 비중 wf, 손 비중 hh. q = (|x|,y,z) */
 function armParams(q) {
   let d = 1e9;
   for (const [a, b] of armSegsT) d = Math.min(d, segDist(q, a, b)[0]);
-  const w = (1 - ss(0.13, 0.27, d)) * ss(0.10, 0.26, q[0]); // 팔 내리기(자세 굳히기)에 쓰는 영향도
+  const w = (1 - ss(CW.armPose[0], CW.armPose[1], d)) * ss(CW.armX[0], CW.armX[1], q[0]); // 팔 내리기(자세 굳히기)에 쓰는 영향도
   // 스킨 가중치용: 팔에서 조금만 떨어져도(소매에 늘어진 천) 팔을 따라가지 않도록 더 가파르게 줄인다
-  const wSkin = (1 - ss(AR_SKIN[0], AR_SKIN[1], d)) * ss(0.10, 0.26, q[0]);
-  const wf = ss(E[0] - 0.10, E[0] + 0.10, q[0]);
-  const hh = ss(Wr[0] - 0.05, Wr[0] + 0.05, q[0]);
+  const wSkin = (1 - ss(AR_SKIN[0], AR_SKIN[1], d)) * ss(CW.armX[0], CW.armX[1], q[0]);
+  const wf = ss(E[0] - CW.elbowHalf, E[0] + CW.elbowHalf, q[0]);
+  const hh = ss(Wr[0] - CW.wristHalf, Wr[0] + CW.wristHalf, q[0]);
   return { w, wSkin, wf, hh };
 }
 const S = JL.UpperArm, E = JL.ForeArm, Wr = JL.Hand, T = JL.HandTip;
@@ -176,11 +176,11 @@ function computeWeights(p) {
   // 다리 비중: 다리에 붙은 살은 엉덩이 관절 높이 근처에서 바로 다리로, 멀리 떨어진 치마·천은 서서히
   const dl = polyDist(legL, p);
   const dr = polyDist(legL, [-p[0], p[1], p[2]]);
-  const cloth = ss(0.10, 0.25, Math.min(dl, dr));
-  const sLeg = lerp(1 - ss(0.93, 1.08, y), CLOTH_LEG * ss(1.08, 0.50, y), cloth);
+  const cloth = ss(CW.clothNear[0], CW.clothNear[1], Math.min(dl, dr));
+  const sLeg = lerp(1 - ss(CW.legBlend[0], CW.legBlend[1], y), CLOTH_LEG * ss(CW.clothLegY[0], CW.clothLegY[1], y), cloth);
   // 몸통·머리 높이 분배
-  const c1 = ss(1.34, 1.42, y), c2 = ss(1.455, 1.53, y);
-  const t1 = ss(1.064, 1.167, y), t2 = ss(1.167, 1.373, y);
+  const c1 = ss(CW.neck[0], CW.neck[1], y), c2 = ss(CW.head[0], CW.head[1], y);
+  const t1 = ss(CW.spine[0], CW.spine[1], y), t2 = ss(CW.chest[0], CW.chest[1], y);
   const up = (1 - sLeg) * rest;
   W[B.Head] += up * c2;
   W[B.Neck] += up * (c1 - c2);
@@ -191,8 +191,8 @@ function computeWeights(p) {
   const lg = sLeg * rest;
   if (lg > 0) {
     const wl = ss(-0.05, 0.05, dr - dl);
-    const ks = ss(0.64, 0.46, y);
-    const fs = ss(0.22, 0.09, y) * (1 - 0.6 * cloth);
+    const ks = ss(CW.knee[0], CW.knee[1], y);
+    const fs = ss(CW.ankle[0], CW.ankle[1], y) * (1 - CW.ankleClothReduce * cloth);
     for (const [s, f] of [['_L', wl], ['_R', 1 - wl]]) {
       if (f <= 0) continue;
       W[B['UpperLeg' + s]] += lg * f * (1 - ks);
@@ -277,12 +277,12 @@ prim.setAttribute('WEIGHTS_0', acc('VEC4', w8).setNormalized(true));
 prim.setIndices(acc('SCALAR', nv < 65535 ? Uint16Array.from(idx) : idx));
 
 // 게임은 baseColor·normal만 쓴다 -> metallicRoughness 텍스처는 버린다
-mat.setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(1).setName('zeus');
-mesh0.setName('ZeusBody');
+mat.setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(1).setName(cfg.materialName);
+mesh0.setName(cfg.meshName);
 
 const scene = root.listScenes()[0];
 const meshNode = root.listNodes().find((n) => n.getMesh());
-meshNode.setName('ZeusBody').setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
+meshNode.setName(cfg.meshName).setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
 const nodes = {};
 for (const [name, parent] of BONES) {
   const node = doc.createNode(name);
@@ -298,7 +298,7 @@ BONES.forEach(([name], i) => {
   const wp = restPos[name];
   ibm.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -wp[0], -wp[1], -wp[2], 1], i * 16);
 });
-const skin = doc.createSkin('ZeusSkin').setSkeleton(nodes.Hips).setInverseBindMatrices(acc('MAT4', ibm));
+const skin = doc.createSkin(cfg.skinName).setSkeleton(nodes.Hips).setInverseBindMatrices(acc('MAT4', ibm));
 BONES.forEach(([name]) => skin.addJoint(nodes[name]));
 meshNode.setSkin(skin);
 
