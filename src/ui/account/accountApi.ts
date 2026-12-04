@@ -2,7 +2,7 @@ import type { FighterId } from '../../data/fighters';
 import * as realAccount from '../../net/account';
 import { getServerUrl } from '../../net/config';
 import type { Profile } from '../../state/profile';
-import { SKINS, SKIN_SHOP_OPEN, getSkin } from '../../data/skins';
+import { SKINS, SKIN_SHOP_OPEN, getSkin, isSkinReleased } from '../../data/skins';
 import { upgradeCost } from '../../data/power';
 import { boxTotals, rollFighterBox, type BoxItem } from '../../data/boxes';
 import { getShopItem, shopDay } from '../../data/shop';
@@ -304,6 +304,7 @@ function fakeModule(): AccountModule {
       const skin = getSkin(skinId);
       if (!skin) fail('server_error');
       if (account!.profile.admin || account!.profile.skins?.includes(skinId)) fail('already_owned');
+      if (!isSkinReleased(skin!)) fail('shop_closed'); // 미출시: 관리자 전용
       if (!SKIN_SHOP_OPEN) fail('shop_closed');
       if (account!.profile.crystals < skin!.price) fail('not_enough_gems');
       save((row) => {
@@ -360,6 +361,7 @@ function fakeModule(): AccountModule {
         got.boxes = item!.boxes;
       } else {
         if (item!.kind === 'skin') {
+          if (!getSkin(item!.skinId) || !isSkinReleased(getSkin(item!.skinId)!)) fail('shop_closed');
           if (p.admin || p.skins?.includes(item!.skinId)) fail('already_owned');
           got.skin = item!.skinId;
         }
@@ -390,7 +392,7 @@ function fakeModule(): AccountModule {
       const rw = rewardOf(track, tier);
       const got: ShopGot = { coins: rw.coins ?? 0, gems: rw.gems ?? 0, boxes: rw.boxes ?? 0 };
       const p = account!.profile;
-      if (rw.skin) {
+      if (rw.skin && getSkin(rw.skin) && isSkinReleased(getSkin(rw.skin)!)) {
         if (p.admin || p.skins?.includes(rw.skin)) got.gems += PASS_SKIN_REFUND;
         else got.skin = rw.skin;
       }

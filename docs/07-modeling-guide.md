@@ -47,7 +47,8 @@ npx gltf-transform optimize 무기.glb out/무기.glb --compress meshopt --textu
 ## 3. 게임이 glb를 다루는 방식 (`src/render/glbFighter.ts`)
 - **재질을 전부 툰 재질로 바꾼다**(`toToon`): baseColor 텍스처(`map`), `normalMap`, `color`만 쓴다. **metalness/roughness/emissive/정점 색은 버린다.** 그래서 어두운 금속 모델은 평평한 어두운 색으로 보인다. 색은 baseColor 텍스처에 이미 들어 있어야 한다.
 - **정규화**(`normalizeBody`): 키가 **1.75**가 되게 크기를 맞추고, 발바닥 y=0, 가운데 x·z=0으로 옮긴다. 모델이 **+z 쪽(정면)을 보고** 있어야 한다. REAPER·HINAKO는 원본이 이미 +z를 봤다(§4 방법으로 확인함). 다르면 `normalizeBody`에서 `rotation.y`를 돌려야 하는데 아직 그런 모델은 없다(미확인).
-- **움직임은 절차적이다**: 뼈대가 없어서 몸 전체를 위아래·좌우로 흔든다(숨쉬기, 걸을 때 통통 튀며 뒤뚱, 승리 때 점프+회전). 공격하면 **무기만** 뒤로 튕긴다(반동). 팔다리는 따로 안 움직인다.
+- **뼈대 있는(SkinnedMesh) glb**(ORBIT ZEUS): 로더가 `SkinnedMesh`를 감지하면 원본은 하나만 캐시하고 인스턴스마다 `SkeletonUtils.clone`으로 복제한다(`Loaded.skinned`). 재질은 toonTextured + `DoubleSide`(천이 한 면만 보이지 않게), `frustumCulled=false`. 정규화(키 1.75·발바닥 y=0)는 rest 자세 기준 정점으로(`Box3.setFromObject(scene, true)`). 모션은 `src/render/boneMotion.ts`: 클립 없이 뼈 17개 회전만 직접 정하며 **모든 각도·시간 상수가 `MOTION` 한 곳**에 있다(대기 호흡·머리/팔 흔들림 / 걷기 다리 ±35°·무릎·팔 ±25°·몸통 비틀기·바운스 / 공격 UpperArm_R 90°(올림 0.15·유지 0.25·복귀 0.3)+몸통 뒤로 / 피격 젖힘 `hit()` / 승리 팔 들기+루트 점프·회전, 전환은 지수 보간). 걷기는 `setMoving`만 있으면 일정 주기. 정적 모델은 아래 방식 그대로다.
+- **움직임은 절차적이다**(정적 모델): 뼈대가 없어서 몸 전체를 위아래·좌우로 흔든다(숨쉬기, 걸을 때 통통 튀며 뒤뚱, 승리 때 점프+회전). 공격하면 **무기만** 뒤로 튕긴다(반동). 팔다리는 따로 안 움직인다.
 - **로딩**: 부팅 때 `preloadGlbFighters()`가 모든 스킨의 glb를 미리 받는다. 스킨을 하나 추가하면 **부팅 다운로드가 그만큼 늘어난다**(그래서 줄이기가 중요). 아직 못 받았으면 임시 캡슐을 보여 주다가 받는 즉시 바꿔 끼운다. 캐시 키는 몸 glb 경로다.
 - **E2E 테스트 `T-33`**(`tests/phase2.spec.ts`)가 부팅 때 받는 glb 파일 목록을 정확히 비교한다. **스킨을 추가하면 이 목록도 고친다.**
 - 모델 크기는 판정과 무관하다. 몸 판정 반지름은 `src/game/rules.ts`(`FIGHTER_RADIUS_BY_ID`)에서 따로 정한다. 전투 화면에서는 `MODEL_SCALE`(0.85)이 한 번 더 곱해진다.
@@ -74,6 +75,7 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 ## 7. 스킨 데이터 (`src/data/skins.ts`)
 - 필수: `id`(소문자_밑줄), `fighterId`, `name`, `price`(`RARITY_PRICE[rarity]`), `rarity`('epic' 서사 100다이아 / 'legendary' 전설 1000다이아), `model`.
 - 전설은 `effects`로 이펙트까지 바꾼다. 스킨 id는 계정에 저장되므로 **한 번 정하면 바꾸지 않는다.**
+- **미출시**: `released: false`(`isSkinReleased`, `RELEASED_SKINS`). 상점 카드·시즌 패스 보상·상자에서 제외, 서버 `buySkin`/`buyShopItem`은 `shop_closed`, `owns()`는 관리자만 통과(일반 계정이 프로필에 id를 심어도 못 입고 `present`가 목록에서 뺀다), 클라 `ownsSkin`·상세 화면 스킨 칩도 같은 규칙. 부팅 glb 미리 받기에는 **포함**된다(관리자가 쓰므로). 출시하려면 이 줄만 지운다.
 - 추가하면 같이 고칠 것: 상점(자동), 시즌 패스 보상(필요 시), `tests/unit/net/skins.test.ts`(자동), E2E `shop.spec.ts`의 카드 수, `T-33`의 glb 목록, `docs/01-core-mechanics.md`의 스킨 절.
 - 관리자 계정은 모든 스킨을 가진다. 테스트에서 특정 스킨을 입히려면 localStorage 프로필을 `{ selected, skins: [id], skinSel: { 캐릭터: id } }`로 심는다(`tests/new-fighters.spec.ts` 참고).
 
@@ -113,6 +115,14 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - **정지 화면 테스트**(`tests/new-fighters2.spec.ts`): 조건이 참이 된 프레임에서 `requestAnimationFrame`을 무력화해 이펙트를 세워 찍는다. 정지는 되돌릴 수 없어 정지 장면은 테스트당 하나. 로켓처럼 순식간에 지나가는 탄은 `sim.step`을 먼저 세운다(`pauseSimWhen`).
 - 눈으로 확인함: 목록·상세 초상화 3명, TOTEM 일직선 이끼 충격파, 골렘 솟아오름, ORBIT 포격 로켓 비행·낙하 표식·불길 구역, ALEMBIC 술병·큰 폭발·독 웅덩이. 정식 glb·스킨은 아직 없다.
 
+## 8-3. 번개 코드 이펙트 (ZEUS ORBIT, `src/render/battle/thunderFx.ts`)
+- `SkinEffects.theme: 'thunder'`면 BattleView가 ORBIT 이펙트를 `ThunderFx`로 바꾼다(이미지 파일 없음). 쏜 사람의 스킨(`skinFx(ownerId)`) 기준.
+- 번개창(기본 공격): 앞이 뾰족한 흰 코어+팀 색 밝은 빛줄기 창 + 뒤로 지그재그 번개 줄기(십자 리본 `Bolt`, 0.05초마다 모양을 다시 굴림) + 곁가지. 지나온 길엔 짧은 번쩍임. 적중·벽 `spearBlast`.
+- 전기장: `Zone.fire` 소유자 스킨이 thunder면 `buildField`(FirePool과 같은 인터페이스, `userData.kind === 'thunder'`). 판정 반경 지름의 팀 색 테두리 + 바닥 번개 4줄 + 솟는 번개 3줄, 끝나기 0.5초 전부터 잦아듦.
+- 궁극기: `buildStrikeRocket`의 `style` 인자로 비행체를 번개창으로 바꿔 기존 비행 타이밍 재사용, 낙하 표식에 번개 문양(`addMarkerGlyph`), 폭발은 `strikeBlast`(하늘에서 내리꽂는 번개 기둥 + 바닥 번개 가지 + 팀 색 링). 피격은 `thunderHit`.
+- 색 규칙: 팀 색을 밝게 + 흰 코어만(노랑·보라 없음). 성능: 지오메트리 공유, 재질은 (색, 불투명도) 캐시, 번개는 24꼭짓점 리본.
+- 눈으로 확인함(`tests/zeus.spec.ts` 정지 화면): 창 비행, 전기장, 포격 표식 문양·창 비행·폭발, 피격 불꽃.
+
 ## 9. 새 파이터를 넣는 순서 (체크리스트)
 1. `src/data/fighters.ts`: `FighterId`·`Role`(필요 시)·항목. `docs/01-core-mechanics.md`의 캐릭터 표를 같이 고친다.
 2. `src/ui/widgets.ts`의 `ROLE_ICON`(역할 아이콘)과 `accountApi.ts`의 오프라인 기본 진행도(현재 하드코딩 목록이라 **직접 추가**해야 한다).
@@ -126,5 +136,5 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 
 ## 10. 뼈대 있는(skinned) glb — ORBIT ZEUS (`tools/zeus-rig/`)
 - Meshy 자동 리깅은 가중치가 망가져 있어 쓰지 않고, **직접 뼈대·가중치를 붙이는 스크립트**(`tools/zeus-rig/build.mjs`, 사용법·가중치 규칙은 그 폴더 README)로 `public/models/orbit_zeus.glb`(약 0.69MB, 정점 22k, 뼈 17개: Hips/Spine/Chest/Neck/Head, UpperArm·ForeArm·Hand ×2, UpperLeg·LowerLeg·Foot ×2)를 만든다.
-- 기본 자세는 A자(위팔 60°·팔꿈치 12°로 내림), 키 1.7·발바닥 y=0·정면 +z·왼쪽 +x, 뼈 회전은 모두 단위(rest). 게임 로더(`glbFighter.ts`)는 아직 이 파일을 쓰지 않는다(정적 glb 전제) — 연결은 다음 단계.
+- 기본 자세는 A자(위팔 60°·팔꿈치 12°로 내림), 키 1.7·발바닥 y=0·정면 +z·왼쪽 +x, 뼈 회전은 모두 단위(rest). 로더 연결은 §3(뼈대 있는 glb), 스킨은 `orbit_zeus`(미출시).
 - 확인함(임시 three.js 뷰어, 정면·옆·3/4): 걷기 ±35°/±25°, 오른팔 앞으로 90°, 허리 숙임, 앉기, 팔 들기에서 치마·천이 찢어지지 않음. 남은 결함: 팔 들 때 소매에서 늘어진 천이 가는 줄로 늘어남, 뒤 천이 뒷다리와 함께 올라가 옆으로 뻗음(LBS 한계).

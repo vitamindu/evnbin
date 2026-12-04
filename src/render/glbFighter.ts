@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { FIGHTERS, getFighter, type FighterDef, type WeaponFit } from '../data/fighters';
 import { SKINS } from '../data/skins';
 import type { FighterModel } from './fighterModel';
 import { blobShadow, toon, toonTextured } from './toon';
+import { createBoneMotion, findBones, type BoneMotion } from './boneMotion';
 
 /**
- * glb 파일로 만든 캐릭터 모델. 뼈대(리깅)가 없는 정적 모델이라 몸 전체를 움직이는 절차적 애니메이션을 쓴다
+ * glb 파일로 만든 캐릭터 모델. 뼈대(리깅)가 없는 정적 모델은 몸 전체를 움직이는 절차적 애니메이션을 쓴다
  * (대기: 숨쉬기·흔들림, 걷기: 통통 튀며 좌우로 뒤뚱, 공격: 총 반동, 선택: 점프+회전).
+ * 뼈대가 있는(SkinnedMesh) 모델(ORBIT ZEUS)은 인스턴스마다 SkeletonUtils.clone으로 복제하고 뼈 17개를 직접 돌린다(boneMotion.ts).
  * 모델은 부팅 때 preloadGlbFighters()로 미리 받고, 아직 없으면 임시 캡슐을 보여줬다가 받는 즉시 바꿔 끼운다.
  */
 
@@ -23,6 +26,8 @@ const GUN_GRIP = 0.44;
 interface Loaded {
   body: THREE.Object3D;
   weapon: THREE.Object3D | null;
+  /** SkinnedMesh가 있는 모델: 인스턴스마다 SkeletonUtils.clone으로 복제해야 뼈대가 따로 움직인다 */
+  skinned: boolean;
 }
 
 const loader = new GLTFLoader();
@@ -32,18 +37,31 @@ const ready = new Map<string, Loaded>();
 
 const url = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
-function toToon(root: THREE.Object3D) {
+function toToon(root: THREE.Object3D): boolean {
+  let skinned = false;
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const src = m.material as THREE.MeshStandardMaterial;
-    m.material = toonTextured({ map: src.map, normalMap: src.normalMap, color: src.color });
+    const mat = toonTextured({ map: src.map, normalMap: src.normalMap, color: src.color });
+    if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+      skinned = true;
+      // 뼈를 크게 돌리면 소매·치마 천이 뒷면을 보이므로 양면을 그린다. 뼈가 움직이는 모델은 컬링 상자가 어긋나므로 컬링하지 않는다
+      mat.side = THREE.DoubleSide;
+      if (src.alphaTest > 0) mat.alphaTest = src.alphaTest;
+      m.frustumCulled = false;
+    }
+    m.material = mat;
   });
+  return skinned;
 }
 
 /** 발바닥이 y=0, 가운데가 원점, 키가 TARGET_HEIGHT가 되도록 감싼다 */
 function normalizeBody(scene: THREE.Object3D): THREE.Object3D {
-  const box = new THREE.Box3().setFromObject(scene);
+  // 뼈대 모델은 기본(rest) 자세 기준으로 잰다: 행렬·스켈레톤을 갱신한 뒤 정점을 직접 계산(precise)
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).skeleton.update());
+  const box = new THREE.Box3().setFromObject(scene, true);
   const size = box.getSize(new THREE.Vector3());
   const s = TARGET_HEIGHT / size.y;
   const center = box.getCenter(new THREE.Vector3());
@@ -98,9 +116,9 @@ async function load(def: FighterDef): Promise<Loaded> {
     loader.loadAsync(url(def.model.body)),
     def.model.weapon ? loader.loadAsync(url(def.model.weapon)) : Promise.resolve(null),
   ]);
-  toToon(b.scene);
+  const skinned = toToon(b.scene);
   if (w) toToon(w.scene);
-  const loaded = { body: normalizeBody(b.scene), weapon: w ? normalizeWeapon(w.scene, def.model.weaponFit) : null };
+  const loaded: Loaded = { body: normalizeBody(b.scene), weapon: w ? normalizeWeapon(w.scene, def.model.weaponFit) : null, skinned };
   ready.set(keyOf(def), loaded);
   return loaded;
 }
@@ -129,7 +147,7 @@ export async function preloadGlbFighters(): Promise<void> {
   );
 }
 
-export function buildGlbFighterModel(def: FighterDef, opts: { shadow?: boolean } = {}): FighterModel {
+export function buildGlbFighterModel(def: FighterDef, opts: { shadow?: boolean } = {}): FighterModel & { hit(): void } {
   const root = new THREE.Group();
   root.name = `fighter:${def.id}`;
   const body = new THREE.Group();
@@ -141,6 +159,10 @@ export function buildGlbFighterModel(def: FighterDef, opts: { shadow?: boolean }
   let weaponRot = new THREE.Euler();
   let placeholder: THREE.Object3D | null = null;
   let disposed = false;
+  /** 뼈대 모델이면 뼈 모션(없으면 아래 몸 전체 흔들기) */
+  let motion: BoneMotion | null = null;
+  /** 뼈대 모델이 받기 전에 들어온 요청을 기억한다 */
+  let wantMoving = false;
 
   const attach = (l: Loaded) => {
     if (disposed) return;
@@ -148,7 +170,15 @@ export function buildGlbFighterModel(def: FighterDef, opts: { shadow?: boolean }
       body.remove(placeholder);
       placeholder = null;
     }
-    body.add(l.body.clone());
+    if (l.skinned) {
+      const inst = cloneSkinned(l.body);
+      body.add(inst);
+      const bones = findBones(inst);
+      if (bones) {
+        motion = createBoneMotion(bones);
+        motion.setMoving(wantMoving);
+      }
+    } else body.add(l.body.clone());
     if (l.weapon) {
       weapon = l.weapon.clone();
       weaponBase = weapon.position.clone();
@@ -178,6 +208,12 @@ export function buildGlbFighterModel(def: FighterDef, opts: { shadow?: boolean }
     id: def.id,
     root,
     update(t, dt) {
+      if (motion) {
+        motion.update(t, dt);
+        body.position.y = motion.rootY;
+        body.rotation.y = motion.rootYaw;
+        return;
+      }
       walk += ((moving ? 1 : 0) - walk) * Math.min(1, dt * 12);
       if (moving) walkPhase += dt * 12;
       const s = Math.sin(t * 2 + phase);
@@ -201,13 +237,20 @@ export function buildGlbFighterModel(def: FighterDef, opts: { shadow?: boolean }
       }
     },
     celebrate() {
-      celebrateT = 0;
+      if (motion) motion.celebrate();
+      else celebrateT = 0;
     },
     setMoving(m) {
       moving = m;
+      wantMoving = m;
+      motion?.setMoving(m);
     },
     attack() {
-      recoil = 1;
+      if (motion) motion.attack();
+      else recoil = 1;
+    },
+    hit() {
+      motion?.hit();
     },
     dispose() {
       disposed = true;

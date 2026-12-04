@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIGHTERS, type FighterId } from '../src/data/fighters';
-import { SKINS, SKIN_SHOP_OPEN, getSkin } from '../src/data/skins';
+import { SKINS, SKIN_SHOP_OPEN, getSkin, isSkinReleased } from '../src/data/skins';
 import { MAX_POWER, upgradeCost } from '../src/data/power';
 import { boxTotals, rollFighterBox, type BoxItem } from '../src/data/boxes';
 import { getShopItem, shopDay } from '../src/data/shop';
@@ -631,6 +631,7 @@ export class AccountStore {
     const skin = typeof skinId === 'string' ? getSkin(skinId) : undefined;
     if (!skin) throw new AccountError('bad_request');
     if (owns(u, skin.id)) throw new AccountError('already_owned');
+    if (!isSkinReleased(skin)) throw new AccountError('shop_closed'); // 미출시: 관리자 전용
     if (!SKIN_SHOP_OPEN) throw new AccountError('shop_closed');
     if (!isAdmin(u)) {
       if (u.profile.crystals < skin.price) throw new AccountError('not_enough_gems');
@@ -915,7 +916,7 @@ export class AccountStore {
     } else {
       if (item.kind === 'skin') {
         const skin = getSkin(item.skinId);
-        if (!skin) throw new AccountError('bad_request');
+        if (!skin || !isSkinReleased(skin)) throw new AccountError(skin ? 'shop_closed' : 'bad_request');
         if (owns(u, skin.id)) throw new AccountError('already_owned');
         got.skin = skin.id;
       }
@@ -946,8 +947,9 @@ export class AccountStore {
     const claimed = track === 'free' ? pass.claimedFree : pass.claimedPremium;
     if (claimed.includes(tier)) throw new AccountError('already_claimed');
     claimed.push(tier);
-    const rw = rewardOf(track as PassTrack, tier);
+    const rw = { ...rewardOf(track as PassTrack, tier) };
     const got = { coins: rw.coins ?? 0, gems: rw.gems ?? 0, boxes: rw.boxes ?? 0 } as { coins: number; gems: number; boxes: number; skin?: string };
+    if (rw.skin && !isReleasedId(rw.skin)) delete rw.skin; // 미출시 스킨은 보상으로 주지 않는다
     if (rw.skin) {
       if (owns(u, rw.skin)) got.gems += PASS_SKIN_REFUND;
       else got.skin = rw.skin;
@@ -1123,6 +1125,7 @@ function present(u: StoredUser, guilds?: Record<string, StoredGuild>): Profile {
     p.skins = SKINS.map((s) => s.id);
   } else {
     delete p.admin;
+    if (p.skins) p.skins = p.skins.filter(isReleasedId); // 미출시 스킨은 일반 계정에 보이지 않는다
   }
   return p;
 }
@@ -1131,8 +1134,14 @@ function isAdmin(u: StoredUser): boolean {
   return ADMIN_USERNAMES.has(u.username.toLowerCase());
 }
 
+function isReleasedId(skinId: string): boolean {
+  const skin = getSkin(skinId);
+  return !!skin && isSkinReleased(skin);
+}
+
+/** 관리자는 모든 스킨(미출시 포함), 일반 계정은 가진 출시 스킨만 */
 function owns(u: StoredUser, skinId: string): boolean {
-  return isAdmin(u) || !!u.profile.skins?.includes(skinId);
+  return isAdmin(u) || (!!u.profile.skins?.includes(skinId) && isReleasedId(skinId));
 }
 
 function clone(p: Profile): Profile {

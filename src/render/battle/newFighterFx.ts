@@ -516,8 +516,16 @@ export class NewFighterFx {
    * 경로는 위로 솟았다가 내리꽂는 호(꼭대기 높이 3). 로켓 코가 항상 진행 방향을 향한다.
    * originAt()은 발사 순간 ORBIT의 위치(바닥 평면)를 돌려준다. 몸통은 팀 색(우리 파랑 / 상대 빨강).
    */
-  buildStrikeRocket(to: Vec2, teamColor: string, startTick: number, endTick: number, originAt: () => Vec2 | null): { obj: THREE.Group } & LobFx {
-    const rocket = this.buildRocket(teamColor);
+  buildStrikeRocket(
+    to: Vec2,
+    teamColor: string,
+    startTick: number,
+    endTick: number,
+    originAt: () => Vec2 | null,
+    /** 로켓 대신 다른 비행체(ZEUS 번개창)를 쓸 때: 모양·흔들림·꼬리 효과를 바꾼다(코가 +x를 향하는 그룹) */
+    style?: { build(teamColor: string): THREE.Group; anim(obj: THREE.Object3D, t: number): void; trail(x: number, z: number, y: number): void },
+  ): { obj: THREE.Group } & LobFx {
+    const rocket = style ? style.build(teamColor) : this.buildRocket(teamColor);
     rocket.scale.setScalar(1.3);
     rocket.visible = false;
     this.scene.add(rocket);
@@ -552,14 +560,19 @@ export class NewFighterFx {
         rocket.quaternion.setFromUnitVectors(UNIT_X, dir);
         rocket.position.set(x, y, z);
         rocket.visible = true;
-        this.rocketAnim(rocket, t);
+        if (style) style.anim(rocket, t);
+        else this.rocketAnim(rocket, t);
         // 연기 꼬리: 지나온 길을 따라 일정 간격(느린 화면에서도 끊기지 않게)
         const now = rocket.position.clone();
         if (last) {
           const n = Math.min(10, Math.floor(last.distanceTo(now) / 0.35));
           for (let i = 1; i <= n; i++) {
             const f = i / n;
-            this.rocketSmoke(last.x + (now.x - last.x) * f, last.z + (now.z - last.z) * f, last.y + (now.y - last.y) * f);
+            const sx = last.x + (now.x - last.x) * f;
+            const sz = last.z + (now.z - last.z) * f;
+            const sy = last.y + (now.y - last.y) * f;
+            if (style) style.trail(sx, sz, sy);
+            else this.rocketSmoke(sx, sz, sy);
           }
           if (n > 0) last = now;
         } else last = now;

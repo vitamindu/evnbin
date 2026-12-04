@@ -20,7 +20,15 @@ export interface SkinDef {
   rarity: SkinRarity;
   /** 전설 스킨의 이펙트 교체(흑백 이미지 → 팀 색으로 칠한다. 우리 팀 파랑 / 상대 빨강 규칙 유지) */
   effects?: SkinEffects;
+  /**
+   * false면 미출시: 상점·시즌 패스·상자에 나오지 않고 서버도 구매를 거절한다. 일반 계정은 입을 수 없고 관리자만 쓴다.
+   * 없으면 출시된 스킨. 서버·클라이언트가 같은 값(isSkinReleased)을 본다.
+   */
+  released?: false;
 }
+
+/** 출시된 스킨인가(미출시는 관리자 전용) */
+export const isSkinReleased = (s: Pick<SkinDef, 'released'>): boolean => s.released !== false;
 
 export type SkinRarity = 'epic' | 'legendary';
 export const RARITY_LABEL: Record<SkinRarity, string> = { epic: '서사', legendary: '전설' };
@@ -36,6 +44,8 @@ export interface SkinEffects {
   superCast?: string;
   /** 스킨 이펙트의 어두운 정도(0~1): 팀 색을 검은색 쪽으로 (1 - shade)만큼 섞는다. 없으면 기본 밝은 팀 색. 작을수록 검은 느낌, 색조는 팀 색(우리 파랑 / 상대 빨강) 그대로 */
   shade?: number;
+  /** 코드로 그리는 이펙트 테마(이미지 파일 없음). 'thunder' = 번개창·전기장·번개 폭발·번개 불꽃(ORBIT) */
+  theme?: 'thunder';
   /** Chainer: 모든 사슬(Q·E2·R·조준)을 이 이미지로 그린다. 가로로 눕힌 사슬(왼쪽→오른쪽), 길이에 맞춰 이어 붙인다 */
   chain?: string;
   /** Chainer 패시브(원형 타격): 빠르게 도는 소용돌이 고리 이미지(정사각, 가운데 정렬) */
@@ -88,7 +98,19 @@ export const SKINS: readonly SkinDef[] = [
       shade: 0.5,
     },
   },
+  {
+    id: 'orbit_zeus',
+    fighterId: 'orbit',
+    name: 'ZEUS ORBIT',
+    price: RARITY_PRICE.legendary,
+    rarity: 'legendary',
+    model: { type: 'glb', body: 'models/orbit_zeus.glb' },
+    effects: { theme: 'thunder' },
+    released: false,
+  },
 ];
 
 export const getSkin = (id: string | null | undefined): SkinDef | undefined => (id ? SKINS.find((s) => s.id === id) : undefined);
 export const skinsOf = (fighterId: FighterId): SkinDef[] => SKINS.filter((s) => s.fighterId === fighterId);
+/** 상점·상자·시즌 패스·일반 계정이 볼 수 있는 스킨(미출시 제외) */
+export const RELEASED_SKINS: readonly SkinDef[] = SKINS.filter(isSkinReleased);

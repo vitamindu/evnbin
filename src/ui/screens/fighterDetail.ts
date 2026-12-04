@@ -3,7 +3,7 @@ import type { Screen } from '../../core/screens';
 import { FIGHTERS, STAT_MAX, getFighter, type FighterDef, type FighterId } from '../../data/fighters';
 import { ShowcaseView } from '../../render/views/showcaseView';
 import { equippedSkin, getProfile, onProfileChange, ownsSkin, updateProfile } from '../../state/profile';
-import { RARITY_LABEL, SKIN_SHOP_OPEN, getSkin, skinsOf } from '../../data/skins';
+import { RARITY_LABEL, SKIN_SHOP_OPEN, getSkin, isSkinReleased, skinsOf } from '../../data/skins';
 import { accountErrorCode, accountErrorText, buySkin, equipSkin, getAccount, upgradeFighter } from '../account/accountApi';
 import { MAX_POWER, powerMult, upgradeCost } from '../../data/power';
 import { sfx } from '../../audio/sfx';
@@ -83,6 +83,8 @@ export function createFighterDetailScreen(ctx: AppContext) {
   let preview: string | undefined;
   let busy = false;
   const skinBar = el('div', 'skin-bar');
+  /** 미출시 스킨은 관리자에게만 보인다 */
+  const visibleSkins = (f: FighterId) => skinsOf(f).filter((k) => isSkinReleased(k) || !!getProfile().admin);
   const skinState = (id: string | undefined) => {
     const p = getProfile();
     if (equippedSkin(p, current) === id) return '착용 중';
@@ -121,7 +123,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     renderSkins();
   };
   const renderSkins = () => {
-    const list = skinsOf(current);
+    const list = visibleSkins(current);
     skinBar.hidden = list.length === 0;
     if (!list.length) return;
     const chip = (id: string | undefined, name: string) => {

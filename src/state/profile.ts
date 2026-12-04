@@ -1,5 +1,6 @@
 import { FIGHTERS, type FighterId } from '../data/fighters';
 import type { PassState } from '../data/pass';
+import { getSkin, isSkinReleased } from '../data/skins';
 
 /** 플레이어 프로필. 지금은 기기 로컬 저장, 로그인 단계에서 서버 저장으로 옮긴다. */
 export interface FighterProgress {
@@ -124,7 +125,9 @@ export function resetProfile() {
 
 /** 이 프로필이 쓸 수 있는 스킨인지 */
 export function ownsSkin(p: Readonly<Profile>, skinId: string): boolean {
-  return !!p.admin || !!p.skins?.includes(skinId);
+  if (p.admin) return true;
+  const skin = getSkin(skinId);
+  return !!skin && isSkinReleased(skin) && !!p.skins?.includes(skinId); // 미출시 스킨은 관리자만
 }
 
 /** 캐릭터에 지금 입힌 스킨 id(가진 것만, 없으면 undefined = 기본) */
