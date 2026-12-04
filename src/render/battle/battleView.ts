@@ -165,6 +165,7 @@ export class BattleView {
   private readonly chainMats = new Map<string, THREE.MeshBasicMaterial>();
   private effects: Effect[] = [];
   private readonly shotGeo = new THREE.SphereGeometry(0.22, 14, 10);
+  private readonly discMats = new Map<string, { fill: THREE.MeshBasicMaterial; rim: THREE.MeshBasicMaterial }>();
   private readonly shotKits = new Map<string, { core: THREE.BufferGeometry; halo: THREE.BufferGeometry; trail: THREE.BufferGeometry; shadow: THREE.BufferGeometry; r: number }>();
   private readonly trailTex = trailTexture();
   private readonly dotTex = softDotTexture();
@@ -318,19 +319,21 @@ export class BattleView {
         const isRocket = !p.isSuper && owner?.type === 'fighter' && owner.fighterId === 'orbit';
         // TOTEM 기본 공격: 일직선 관통 이끼 충격파(긴 띠 + 파편, 가장자리만 팀 색)
         const isMoss = !p.isSuper && owner?.type === 'fighter' && owner.fighterId === 'totem';
+        // 넓은 탄(REAPER 궁극기, TOTEM 충격파 등): 맞히는 지름과 똑같은 원판 하나가 날아간다(너무 커 보이지 않게)
+        const isDisc = !ringShot && !isRocket && !isChainShot && !fxSuper && p.radius > 0.4;
         const obj = isRocket
           ? this.nfx.buildRocket(this.shotColor(owner))
-          : isMoss
-          ? this.nfx.buildMossWave(this.shotColor(owner))
+          : isDisc
+          ? this.buildDiscShot(this.shotColor(owner), p.radius)
           : ringShot
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
           : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper));
         obj.rotation.y = -Math.atan2(p.vel.y, p.vel.x);
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
-        if (!ringShot && !isRocket && !isMoss && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
+        if (!ringShot && !isRocket && !isDisc && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
         this.scene.add(obj);
-        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isMoss ? { lift: 0.06, moss: { origin: { ...p.pos }, last: null } } : {}) };
+        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}) };
         if (isRocket) this.rocketShots.set(p.id, this.shotColor(owner));
         if (isMoss) {
           const dir = Math.atan2(p.vel.y, p.vel.x);
@@ -556,6 +559,35 @@ export class BattleView {
    * 투사체: 카툰 명암을 받는 둥근 탄 + 밝은 반투명 빛 테두리 + 뒤로 흐려지는 꼬리 + 흐릿한 바닥 그림자.
    * 로컬 +x가 진행 방향(그룹을 y축으로 돌려서 맞춘다).
    */
+  /**
+   * 넓은 탄을 맞히는 지름과 똑같은 원판으로 그린다: 바닥에 눕힌 반투명 원 + 밝은 테두리 + 안쪽 링.
+   * 색은 탄환 색 규칙(우리 팀 파랑 / 상대 빨강)대로 호출하는 쪽이 정한다.
+   */
+  private buildDiscShot(color: string, radius: number): THREE.Group {
+    const key = `disc|${color}`;
+    let mats = this.discMats.get(key);
+    if (!mats) {
+      const c = new THREE.Color(color);
+      const light = c.clone().lerp(new THREE.Color('#ffffff'), 0.5);
+      mats = {
+        fill: new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }),
+        rim: new THREE.MeshBasicMaterial({ color: light, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }),
+      };
+      this.discMats.set(key, mats);
+    }
+    const g = new THREE.Group();
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 32).rotateX(-Math.PI / 2), mats.fill);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(radius * 0.9, radius, 40).rotateX(-Math.PI / 2), mats.rim);
+    const inner = new THREE.Mesh(new THREE.RingGeometry(radius * 0.42, radius * 0.5, 32).rotateX(-Math.PI / 2), mats.rim);
+    fill.renderOrder = 2;
+    rim.renderOrder = 3;
+    inner.renderOrder = 3;
+    rim.position.y = 0.01;
+    inner.position.y = 0.01;
+    g.add(fill, rim, inner);
+    return g;
+  }
+
   /** 산탄(kind 'spread') 파이터의 탄은 콩알 모양으로 그린다 */
   private isPeaShot(owner: Unit | undefined, isSuper: boolean): boolean {
     if (owner?.type !== 'fighter') return false;
@@ -860,7 +892,6 @@ export class BattleView {
     for (const s of this.shots.values()) {
       if (s.moss) {
         const now = { x: s.obj.position.x, y: s.obj.position.z };
-        this.nfx.mossWaveAnim(s.obj, Math.hypot(now.x - s.moss.origin.x, now.y - s.moss.origin.y), t);
         // 이끼 먼지: 지나온 길을 따라 0.5타일마다 하나
         const last = s.moss.last ?? now;
         const n = Math.min(10, Math.floor(Math.hypot(now.x - last.x, now.y - last.y) / 0.5));
