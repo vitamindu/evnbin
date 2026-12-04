@@ -1,6 +1,6 @@
 # 13 신규 파이터 1~3번 명세 (TOTEM · ORBIT · ALEMBIC)
 
-패치 1.0.7에서 `docs/10-fighter-roadmap.md`의 1~3번을 **엔진·데이터·테스트·봇**까지 구현했다. 정식 모델(glb)·스킨·이펙트·UI(조준 표시, 소환물 체력바, 목록 3줄 스크롤)는 다음 단계다. 모두 이 프로젝트의 오리지널이다.
+패치 1.0.7에서 `docs/10-fighter-roadmap.md`의 1~3번을 **엔진·데이터·테스트·봇**까지 구현했다. 정식 모델(glb)·스킨은 아직 없다. **패치 1.0.8에서 임시 도형 모델·이펙트·조준 표시·소환물 체력바·목록 3줄 스크롤까지 구현했다**(아래 §4 참고). 모두 이 프로젝트의 오리지널이다.
 수치는 `CLAUDE.md` 규칙대로 **11레벨 기준**으로 정하고, `src/data/fighters.ts`에는 **÷2(1레벨 기본값)** 를 넣었다. 대상 최대 체력 비율 피해는 없다. 거리는 타일, 시간은 초(틱 1/30초).
 
 ## 1. 수치표
@@ -55,8 +55,14 @@
 - `Dummy`: `behavior 'golem'`, `ownerId`, `expireTick`. `Lob`: `puddle`, `strike`. `Zone`: `fire`, `isSuper`.
 - 사건: `summon { unitId, golemId, pos, replaced }`, `barrage { unitId, center, shots, delayTicks }`. 골렘의 내리치기는 `melee` 사건(`unitId` = 골렘, 360°).
 
-## 4. 다음 단계(UI·렌더 담당)에게 남는 일
-- 정식 모델·이펙트: 골렘 모델(지금은 초록 더미), 포격 낙하 표시(`strike` lob + `barrage` 사건), 불길 웅덩이(`Zone.fire`, 지금은 서리 지대 그림), 로켓 탄.
-- 조준 표시: `barrage`·`summon`은 `aimShape`에 모양이 없다(`lob` 원 / 앞쪽 원으로 매핑 필요). 골렘 머리 위 체력바·소유자 표시(`ownerId`), 이름표.
-- 캐릭터 목록 화면: 15명 + '곧 추가' 카드 = 16칸이 6열 3줄이라 800px 높이를 넘는다(`.fighter-grid`는 absolute 배치). 세로 스크롤 필요. `tests/new-fighters.spec.ts`의 화면 안 검사는 앞 12칸만 확인하도록 임시로 줄였다.
-- 이 단계에서 `src/ui/widgets.ts`(역할 아이콘 `summoner`), `accountApi.ts`(오프라인 기본 진행도 3명), `fakeSession.ts`(골렘 부숨을 처치로 세지 않음)에 최소 수정이 들어갔다.
+## 4. 렌더·UI 단계 (구현 완료, `docs/07` §8-2·`docs/08` 참고)
+- **모델**: 세 파이터 모두 §10 방식(`buildHumanoid` + `part` + `toon`)의 오리지널 도형 모델. 골렘은 `dummyModel.ts`의 이끼 돌덩이 모델(큰 주먹, 솟아오름·내리찍기 애니메이션), 발밑 팀 링, 머리 위 체력 막대('골렘', 아군 초록·적 빨강).
+- **이펙트**(`src/render/battle/newFighterFx.ts`): TOTEM 90° 이끼 충격파·골렘 소환·내리치기 링, ORBIT 로켓 탄+연기·상공 포격 낙하 표식(0.8초 뒤 차례로 폭발)·포격 조준 원, ALEMBIC 회전 플라스크·깨지는 폭발·불길 웅덩이(`Zone.fire`, 주황 일렁임 + 팀 색 테두리)·궁극기 큰 폭발. 탄·병·표식·테두리는 팀 색 규칙을 따른다.
+- **조준 표시**: `summon`·`barrage`·ALEMBIC 웅덩이 링 추가, TOTEM 부채꼴(90°, 3.2)·ORBIT 직선(8.5)은 기존 모양.
+- **UI**: 캐릭터 목록은 세로 스크롤(헤더 고정), 상세 능력치 막대는 기준값을 넘어도 100%에서 멈춘다(ORBIT 사거리 8.5), 역할 칩 아이콘(소환형·ALEMBIC) 추가, ORBIT 탄창 3칸 확인.
+- **테스트**: `tests/new-fighters2.spec.ts`(목록 스크롤·카드·상세, 이펙트 정지 화면, 조준 표시, 골렘 체력 막대), `tests/new-fighters.spec.ts`는 모든 카드 화면 안 검사로 복구.
+
+## 5. 남은 일
+- 정식 모델(glb)·스킨, 효과음.
+- 골렘이 수풀에 들어갔을 때의 보임 규칙은 엔진(`isVisibleTo`)을 따른다(렌더에서 따로 처리하지 않음).
+- 이펙트는 느린 화면(swiftshader)에서만 눈으로 확인했다. 실제 태블릿(90Hz)에서의 체감 길이는 미확인.

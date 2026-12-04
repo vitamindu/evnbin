@@ -103,11 +103,21 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - 바닥 문양·취소 ×는 아이콘 SVG 경로를 `Path2D`로 캔버스에 한 번만 그려 텍스처로 쓴다(DOM 아이콘 `icons.ts`와 같은 모양).
 - 정지 화면 확인: `window.requestAnimationFrame = () => 0` 전에 두 프레임을 돌려 마지막 장면을 고정한다(`tests/karia.spec.ts`의 `freeze`).
 
+## 8-2. 신규 3명 모델·이펙트 (TOTEM·ORBIT·ALEMBIC, `src/render/battle/newFighterFx.ts`)
+- **모델**(`fighterModel.ts`, §1-1 방식): TOTEM = 이끼 숲 주술사(나무 토템 가면·이끼 모자·가지 뿔·이끼 망토·덩굴 허리띠·구슬 달린 나무 지팡이), ORBIT = 위성 관측병(회색·청록 관측복, 헬멧 모자, 반투명 청록 고글, 안테나 배낭+위성 접시, 어깨 로켓 발사관), ALEMBIC = 연금술사(황동 고글을 이마에 올림, 가죽 앞치마, 허리 플라스크 3개, 구리 증류 배낭, 오른손 큰 플라스크). 공통 도우미 `makeFlask`·`glowMat`·`mix`. 팔레트는 데이터(`FighterDef.palette`)를 쓰되 ORBIT 관측복 회색·청록은 빌더 안 상수다(카드 배경색은 팔레트 primary 파랑).
+- **골렘**(`dummyModel.ts`의 `buildGolemModel`): 이끼 낀 돌덩이 몸통·작은 돌 머리·몸보다 큰 주먹. `emerge()`(0.5초 땅에서 솟음), `attack()`(두 주먹을 들어 내리찍음), 걸을 때 뒤뚱. 전투 화면에서 골렘은 **발밑 팀 링**(나/아군 파랑, 적 빨강)을 달고, 움직임은 위치 변화로 `setMoving`을 켠다.
+- **이펙트 클래스** `NewFighterFx`(BattleView가 `snapshot`/`applyEvents`/`frame`에서 호출만 한다, 자체 이펙트 목록·`dispose`): `mossSlam`(앞 부채꼴 이끼 충격파 + 팀 색 가장자리 호 + 이끼 파편), `golemSlam`, `summonRise`(땅 갈라짐·이끼 빛기둥·돌·풀잎·먼지), `golemCrumble`, `buildRocket`(+연기 `rocketSmoke`는 프레임 수와 상관없이 지나온 길 0.3타일마다), `rocketBlast`, `barrageReticle`, `buildStrikeMarker`(포격 한 발의 낙하 표식: 바닥 외곽 링 + 차오르는 안쪽 원 + 마지막 0.2초 내리꽂는 빛줄기), `strikeBlast`, `buildFlask`(액체 = 팀 색, 날며 회전), `flaskBlast`, `buildFirePool`(불꽃 혀·불씨·일렁이는 주황 원, 테두리 링만 팀 색).
+- **탄환·폭탄 색 규칙**: 로켓 몸통·병 액체·낙하 표식·웅덩이 테두리·충격 링은 팀 색(우리 파랑/상대 빨강), 불꽃·이끼·연기는 팀 색 위에 얹는 장식색이다. KARIA 원소 색 예외는 쓰지 않는다.
+- **연결 방식**(BattleView): ORBIT 비궁극 탄(`ownerId`의 `fighterId === 'orbit'`)은 로켓으로 그린다(`ShotVisual.rocket`, `projectileEnd`에서 폭발). `Lob.strike`는 날아가는 구슬 없이 `LobFx`(표식)만, `Lob.puddle`은 플라스크를 그린다. 이 두 종류의 `explode` 사건은 **위치로 찾아**(`blastQueue`) 일반 링 대신 전용 폭발을 그린다. `Zone.fire`는 서리 지대 그림이 아니라 `FirePool`(`firePools`)로 그린다. `melee` 사건은 골렘(360°)이면 `golemSlam`, TOTEM 기본이면 `mossSlam`, `summon`·`barrage` 사건은 소환 연출·포격 조준 원.
+- **조준 표시**(`aimShape`): `summon` = 소환 위치(앞 `spawnDist`) 원 + 사거리 길, `barrage` = 흩어짐 반지름 원 + 폭발 반지름 링 + 낙하 지점 점(lob처럼 조준 지점에 놓임), ALEMBIC lob = 착탄 원 + 웅덩이 반지름 링. TOTEM 90° 부채꼴과 ORBIT 직선은 기존 `melee`/`burst` 모양 그대로.
+- **정지 화면 테스트**(`tests/new-fighters2.spec.ts`): 조건이 참이 된 프레임에서 `requestAnimationFrame`을 무력화해 이펙트를 세워 찍는다. 정지는 되돌릴 수 없어 정지 장면은 테스트당 하나. 로켓처럼 순식간에 지나가는 탄은 `sim.step`을 먼저 세운다(`pauseSimWhen`).
+- 눈으로 확인함: 목록·상세 초상화 3명, TOTEM 부채꼴 충격파, 골렘 솟아오름, ORBIT 낙하 표식, ALEMBIC 플라스크·큰 폭발·불길 웅덩이. 정식 glb·스킨은 아직 없다.
+
 ## 9. 새 파이터를 넣는 순서 (체크리스트)
 1. `src/data/fighters.ts`: `FighterId`·`Role`(필요 시)·항목. `docs/01-core-mechanics.md`의 캐릭터 표를 같이 고친다.
 2. `src/ui/widgets.ts`의 `ROLE_ICON`(역할 아이콘)과 `accountApi.ts`의 오프라인 기본 진행도(현재 하드코딩 목록이라 **직접 추가**해야 한다).
 3. 새 공격 종류가 필요하면 `src/game/sim.ts`(`shotSpec`)와 단위 테스트.
 4. 기본 모델 빌더 + `BUILDERS` 등록.
-5. 캐릭터 목록 화면은 6열 2줄(최대 12장)이다. 그보다 늘어나면 `.fighter-grid` 레이아웃을 다시 잡는다.
+5. 캐릭터 목록 화면은 6열이고 12장을 넘으면 **세로 스크롤**(`attachDragScroll`, 헤더 고정)이다. 카드 개수가 달라져도 레이아웃은 그대로 두고 `tests/new-fighters.spec.ts`의 전체 카드 화면 안 검사만 확인한다.
 6. 테스트: 단위 테스트, `tests/phase1.spec.ts`의 캐릭터 수·이름 순서·상세 화면 화살표 순서, `npm run check`.
 7. 화면 스크린샷으로 목록·상세·전투를 직접 본다.

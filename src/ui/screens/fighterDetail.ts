@@ -23,6 +23,13 @@ function speedLabel(s: number) {
   return '빠름';
 }
 
+/** 막대 최댓값: 기준값(STAT_MAX)과 실제 파이터 중 가장 큰 값 중 큰 쪽(신규 파이터가 기준을 넘어도 막대가 100%에서 멈춘다) */
+function statMax(key: keyof typeof STAT_MAX): number {
+  const value = (f: FighterDef) =>
+    key === 'hp' ? f.hp : key === 'speed' ? f.moveSpeed : key === 'range' ? f.attack.range : (f.attack.damageFar ?? f.attack.damage) * f.attack.count;
+  return Math.max(STAT_MAX[key], ...FIGHTERS.map(value));
+}
+
 /** 캐릭터 상세 화면: 왼쪽 정보, 오른쪽 3D 모델, 오른쪽 아래 선택 버튼 */
 export function createFighterDetailScreen(ctx: AppContext) {
   const view = new ShowcaseView({
@@ -54,7 +61,8 @@ export function createFighterDetailScreen(ctx: AppContext) {
 
   const statRow = (label: string, value: number, max: number, text: string) => {
     const fill = el('i');
-    fill.style.width = `${Math.min(100, (value / max) * 100)}%`;
+    // 막대 최댓값(STAT_MAX)보다 큰 값(ORBIT 사거리 8.5 등)도 칸 밖으로 넘치지 않게 100%로 막는다
+    fill.style.width = `${Math.max(0, Math.min(100, (value / max) * 100))}%`;
     return el('div', 'stat-row', [txt(label, 'stat-label'), el('span', 'stat-bar', [fill]), txt(text, 'stat-value')]);
   };
   const abilityCard = (kind: string, name: string, desc: string, cls: string) =>
@@ -170,15 +178,15 @@ export function createFighterDetailScreen(ctx: AppContext) {
     const d = Math.round(a.damage * m);
     const dFar = a.damageFar ? Math.round(a.damageFar * m) : 0;
     stats.replaceChildren(
-      statRow('체력', f.hp, STAT_MAX.hp, String(hp)),
+      statRow('체력', f.hp, statMax('hp'), String(hp)),
       statRow(
         '피해량',
         (a.damageFar ?? a.damage) * a.count,
-        STAT_MAX.damage,
+        statMax('damage'),
         dFar ? `${d}–${dFar}` : a.count > 1 ? `${d} × ${a.count}` : String(d),
       ),
-      statRow('사거리', a.range, STAT_MAX.range, rangeLabel(a.range)),
-      statRow('이동 속도', f.moveSpeed, STAT_MAX.speed, speedLabel(f.moveSpeed)),
+      statRow('사거리', a.range, statMax('range'), rangeLabel(a.range)),
+      statRow('이동 속도', f.moveSpeed, statMax('speed'), speedLabel(f.moveSpeed)),
     );
     abilities.replaceChildren(
       abilityCard('기본 공격', a.name, a.description, 'ab-attack'),

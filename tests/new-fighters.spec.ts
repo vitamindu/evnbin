@@ -7,13 +7,17 @@ test('T-37 REAPER·FISTER·CHAINER: 6열 목록과 상세 화면', async ({ page
   await expect(page.locator('.fcard[data-fighter="reaper"] .fcard-name')).toHaveText('REAPER');
   await expect(page.locator('.fcard[data-fighter="fister"] .fcard-name')).toHaveText('FISTER');
   await expect(page.locator('.fcard[data-fighter="chainer"] .fcard-name')).toHaveText('CHAINER');
-  // 앞의 12명(두 줄) 카드가 화면 안(1280×800)에 들어간다. 15명이 되며 3번째 줄은 화면 밖이다(스크롤 레이아웃은 UI 단계에서 고친다)
-  for (const card of (await page.locator('.fcard').all()).slice(0, 12)) {
+  // 15명 + '곧 추가' = 6열 3줄: 목록은 세로로 스크롤되고, 모든 카드는 스크롤하면 헤더 아래 화면(1280×800) 안에 들어온다
+  for (const card of await page.locator('.fcard').all()) {
+    // 이 카드가 목록 맨 위에 오도록 스크롤한다(마지막 줄은 끝까지 밀린 자리에서 멈춘다)
+    await card.evaluate((c) => ((c.parentElement as HTMLElement).scrollTop = (c as HTMLElement).offsetTop - 16));
     const b = (await card.boundingBox())!;
     expect(b.x).toBeGreaterThanOrEqual(0);
     expect(b.x + b.width).toBeLessThanOrEqual(1280);
+    expect(b.y).toBeGreaterThanOrEqual(115);
     expect(b.y + b.height).toBeLessThanOrEqual(800);
   }
+  await page.locator('.fighter-grid').evaluate((e) => (e.scrollTop = 0));
   await page.screenshot({ path: testInfo.outputPath('fighters-grid.png') });
   await page.locator('.fcard[data-fighter="chainer"]').tap();
   await expect(page.locator('.detail-name')).toHaveText('CHAINER');

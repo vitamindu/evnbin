@@ -16,6 +16,9 @@ import { iconEl, txt } from '../widgets';
 /** 머리 위 막대를 붙일 높이(월드 유닛) */
 const HEAD_FIGHTER = 1.7;
 const HEAD_DUMMY = 1.4;
+/** 이끼 골렘(TOTEM 소환물)은 키가 크다 */
+const HEAD_GOLEM = 1.85;
+const headOf = (u: Unit) => (u.type === 'fighter' ? HEAD_FIGHTER : u.behavior === 'golem' ? HEAD_GOLEM : HEAD_DUMMY);
 /** 피해 숫자: 수명(초), 합치는 시간(초), 떠오르는 거리(px), 동시에 보일 수 있는 개수 */
 const POP_LIFE = 0.85;
 const POP_MERGE = 0.3;
@@ -163,7 +166,7 @@ export class BattleHud {
       p.active = true;
       p.targetId = targetId;
       p.pos = { ...pos };
-      p.height = u?.type === 'dummy' ? HEAD_DUMMY : HEAD_FIGHTER;
+      p.height = u ? headOf(u) : HEAD_FIGHTER;
       p.amount = damage;
       p.hasCrit = crit;
       p.age = 0;
@@ -247,11 +250,12 @@ export class BattleHud {
   private updateBar(s: BattleLike, u: Unit, ally: boolean) {
     let b = this.bars.get(u.id);
     if (!b) {
-      b = this.makeBar(u, u.id === s.playerId, ally, s.nameOf(u.id));
+      // 골렘은 소환자 팀 색(우리 편 파랑 이름 / 적 빨강 이름)으로 '골렘' 이름표를 단다
+      b = this.makeBar(u, u.id === s.playerId, ally, u.type === 'dummy' && u.behavior === 'golem' ? '골렘' : s.nameOf(u.id));
       this.bars.set(u.id, b);
     }
     b.seen = this.frameNo;
-    const p = u.alive ? s.view.unitToDesign(u.id, u.type === 'dummy' ? HEAD_DUMMY : HEAD_FIGHTER) : null;
+    const p = u.alive ? s.view.unitToDesign(u.id, headOf(u)) : null;
     const show = !!p && p.onScreen;
     if (show !== b.shown) {
       b.shown = show;

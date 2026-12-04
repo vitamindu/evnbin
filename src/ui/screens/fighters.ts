@@ -4,12 +4,13 @@ import { FIGHTERS, type FighterDef } from '../../data/fighters';
 import { getProfile, onProfileChange } from '../../state/profile';
 import type { AppContext } from '../context';
 import { comingSoon } from '../overlays/toast';
-import { button, currencyBar, header, iconEl, roleChip, txt } from '../widgets';
+import { attachDragScroll, button, currencyBar, header, iconEl, roleChip, txt } from '../widgets';
 import { myPortraitSrc } from '../portraits';
 
 /** 캐릭터 목록 화면 */
 export function createFightersScreen(ctx: AppContext): Screen {
   const grid = el('div', 'fighter-grid');
+  attachDragScroll(grid);
 
   const card = (f: FighterDef) => {
     const p = getProfile();

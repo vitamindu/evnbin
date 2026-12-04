@@ -691,14 +691,28 @@ img {
   font-size: 20px;
   color: var(--muted);
 }
+/* 15명 + '곧 추가' = 6열 3줄이라 800px를 넘는다: 헤더·보유 수는 고정하고 목록만 세로로 민다(터치 팬) */
 .fighter-grid {
   position: absolute;
-  top: 128px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 122px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: grid;
   grid-template-columns: repeat(6, 170px);
+  grid-auto-rows: 292px;
+  justify-content: center;
+  align-content: start;
   gap: 12px;
+  padding: 16px 0 28px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: none; /* 드래그는 attachDragScroll이 직접 처리한다 */
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.fighter-grid::-webkit-scrollbar {
+  display: none;
 }
 .fcard {
   height: 292px;

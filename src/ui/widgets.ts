@@ -24,11 +24,11 @@ export function iconEl(name: IconName, className = 'ico') {
   return icon(ICONS[name], className);
 }
 
-const ROLE_ICON: Record<Role, IconName> = { scatter: 'scatter', marksman: 'marksman', tank: 'tank', sniper: 'sniper', thrower: 'scatter', control: 'marksman', brawler: 'tank', bouncer: 'marksman', assassin: 'tank', summoner: 'tank' };
+const ROLE_ICON: Record<Role, IconName> = { scatter: 'scatter', marksman: 'marksman', tank: 'tank', sniper: 'sniper', thrower: 'scatter', control: 'marksman', brawler: 'tank', bouncer: 'marksman', assassin: 'tank', summoner: 'summon' };
 
 export function roleChip(id: FighterId) {
   const f = getFighter(id);
-  const chip = el('span', 'role-chip', [iconEl(ROLE_ICON[f.role]), txt(f.roleLabel)]);
+  const chip = el('span', 'role-chip', [iconEl(id === 'alembic' ? 'flask' : ROLE_ICON[f.role]), txt(f.roleLabel)]);
   chip.style.setProperty('--c', f.palette.primary);
   return chip;
 }
@@ -108,4 +108,44 @@ export function attachDrag(
   };
   target.addEventListener('pointerup', end);
   target.addEventListener('pointercancel', end);
+}
+
+/**
+ * 세로 스크롤 목록을 손가락 드래그로 민다(touch-action: none + 포인터 직접 처리, 캐릭터 고르기 팝업과 같은 방식).
+ * 6픽셀 넘게 끌면 스크롤로 보고, 끝난 직후의 클릭은 막아 카드가 눌리지 않게 한다.
+ */
+export function attachDragScroll(list: HTMLElement) {
+  let pointer: { id: number; startY: number; startScroll: number; moved: boolean } | null = null;
+  let suppressClickUntil = 0;
+  list.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    pointer = { id: e.pointerId, startY: e.clientY, startScroll: list.scrollTop, moved: false };
+  });
+  list.addEventListener('pointermove', (e) => {
+    if (!pointer || e.pointerId !== pointer.id) return;
+    // 화면이 설계 좌표에서 커지거나 작아진 비율만큼 움직임을 되돌린다(clientY는 화면 픽셀)
+    const scale = list.getBoundingClientRect().height / list.offsetHeight || 1;
+    const dy = (e.clientY - pointer.startY) / scale;
+    if (!pointer.moved && Math.abs(dy) < 6) return;
+    pointer.moved = true;
+    if (!list.hasPointerCapture(e.pointerId)) list.setPointerCapture(e.pointerId);
+    list.scrollTop = pointer.startScroll - dy;
+    e.preventDefault();
+  });
+  const end = (e: PointerEvent) => {
+    if (!pointer || e.pointerId !== pointer.id) return;
+    if (pointer.moved) suppressClickUntil = performance.now() + 350;
+    pointer = null;
+  };
+  list.addEventListener('pointerup', end);
+  list.addEventListener('pointercancel', end);
+  list.addEventListener(
+    'click',
+    (e) => {
+      if (performance.now() > suppressClickUntil) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
 }

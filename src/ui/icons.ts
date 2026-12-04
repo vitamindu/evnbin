@@ -3,6 +3,23 @@ const S = 'stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" stroke-l
 const svg = (body: string) => `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
 
 export const ICONS = {
+  /** 소환형(TOTEM): 이끼 돌덩이에서 새싹이 돋는 모양 */
+  summon: svg(
+    `<path d="M5 42c-1-11 3-20 11-24 5-4 11-4 16 0 8 4 12 13 11 24z" fill="#8c917f" ${S}/>` +
+      `<path d="M13 42c0-5 2-8 5-9M35 42c0-5-2-8-5-9" fill="none" ${S}/>` +
+      `<path d="M10 28c2-4 6-6 10-5-1 4-5 6-10 5z" fill="#7fb446" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M24 19c-2-6 0-11 6-14 1 6-1 11-6 14z" fill="#7fd24a" ${S}/>` +
+      `<path d="M24 19c1-5-2-9-9-10-1 5 2 9 9 10z" fill="#b6ec6e" ${S}/>` +
+      `<rect x="16" y="30" width="5" height="3" rx="1" fill="#d9f07a"/><rect x="27" y="30" width="5" height="3" rx="1" fill="#d9f07a"/>`,
+  ),
+  /** 투척형(ALEMBIC): 불꽃 액체가 담긴 둥근 플라스크 */
+  flask: svg(
+    `<path d="M19 5h10M21 5v13L8 38a5 5 0 0 0 4 8h24a5 5 0 0 0 4-8L27 18V5" fill="#e6f7ff" ${S}/>` +
+      `<path d="M13 33h22l5 6a4 4 0 0 1-4 6H12a4 4 0 0 1-4-6z" fill="#ff9a2a"/>` +
+      `<path d="M17 38c2-3 4-3 6 0s4 3 6 0" fill="none" stroke="#ffd35a" stroke-width="3" stroke-linecap="round"/>` +
+      `<path d="M19 5h10M21 5v13L8 38a5 5 0 0 0 4 8h24a5 5 0 0 0 4-8L27 18V5" fill="none" ${S}/>` +
+      `<path d="M17 8h14" stroke="#8a5a30" stroke-width="5" stroke-linecap="round"/>`,
+  ),
   /** 군중 제어(CC) 표시: 보라색 소용돌이 고리 */
   ccMark: svg(
     `<circle cx="24" cy="24" r="15" fill="none" stroke="var(--ink)" stroke-width="12"/>` +
