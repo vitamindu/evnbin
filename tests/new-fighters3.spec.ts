@@ -271,29 +271,31 @@ async function clusterDummies(page: Page) {
   await page.waitForTimeout(200);
 }
 
-test('SPARK 기본 공격: 전기 구슬 탄(연쇄 구체도 같은 모양)', async ({ page }, testInfo) => {
+test('SPARK 기본 공격: 전기 구슬 탄(연쇄 구체도 같은 모양, 직선, 벽 통과 없음)', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await openBattle(page, 'spark');
   await shot(page, testInfo, 'spark-idle.png');
   await standByDummy(page);
   await clusterDummies(page);
-  // 구슬이 날아가는 모습
   await page.evaluate(() => {
     const b = (window as QaWindow).__fgBattle!;
     b.queueAttack({ x: 1, y: 0 });
   });
-  await waitForEvent(page, { type: 'arc' });
+  // 맞으면 맞은 적 위치에서 평타와 같은 구체가 새로 생긴다(chainHop 사건, 일반 투사체)
+  await waitForEvent(page, { type: 'chainHop' });
+  const hops = await page.evaluate(() => (window as QaWindow).__qa!.events.filter((e) => e.type === 'chainHop').length);
+  expect(hops).toBeGreaterThanOrEqual(1);
   await page.waitForTimeout(100);
-  await page.evaluate(() => {
+  const same = await page.evaluate(() => {
     const b = (window as QaWindow).__fgBattle!;
-    b.queueAttack({ x: 1, y: 0 });
+    const mine = b.sim.projectiles.filter((p) => p.ownerId === b.playerId);
+    return mine.map((p) => ({ r: p.radius, speed: Math.hypot(p.vel.x, p.vel.y), homing: 'homeId' in p, ghost: 'ignoreWalls' in p }));
   });
-  await armFreeze(page, "window.__qa.events.filter((e) => e.type === 'arc').length >= 2", 1);
-  await waitFrozen(page);
-  const arcs = await page.evaluate(() => (window as QaWindow).__qa!.events.filter((e) => e.type === 'arc').length);
-  expect(arcs).toBeGreaterThanOrEqual(2);
-  expect(await fx3(page)).toBeGreaterThanOrEqual(2);
-  await shot(page, testInfo, 'spark-q-arc.png');
+  for (const p of same) {
+    expect(p.homing).toBe(false); // 유도 없음
+    expect(p.ghost).toBe(false); // 벽 통과 없음
+  }
+  await shot(page, testInfo, 'spark-q-chain.png');
 });
 
 test('SPARK 기본 공격: 날아가는 전기 구슬(탄 색 = 팀 색)', async ({ page }, testInfo) => {
