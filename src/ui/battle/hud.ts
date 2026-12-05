@@ -18,7 +18,10 @@ const HEAD_FIGHTER = 1.7;
 const HEAD_DUMMY = 1.4;
 /** 이끼 골렘(TOTEM 소환물)은 키가 크다 */
 const HEAD_GOLEM = 1.85;
-const headOf = (u: Unit) => (u.type === 'fighter' ? HEAD_FIGHTER : u.behavior === 'golem' ? HEAD_GOLEM : HEAD_DUMMY);
+/** SPARK 포탑(ownerId가 있는 turret 더미) */
+const isSentry = (u: Unit) => u.type === 'dummy' && u.behavior === 'turret' && u.ownerId !== undefined;
+const HEAD_SENTRY = 1.55;
+const headOf = (u: Unit) => (u.type === 'fighter' ? HEAD_FIGHTER : u.behavior === 'golem' ? HEAD_GOLEM : isSentry(u) ? HEAD_SENTRY : HEAD_DUMMY);
 /** 피해 숫자: 수명(초), 합치는 시간(초), 떠오르는 거리(px), 동시에 보일 수 있는 개수 */
 const POP_LIFE = 0.85;
 const POP_MERGE = 0.3;
@@ -38,6 +41,9 @@ interface UnitBar {
   gems: HTMLElement;
   gemNum: HTMLElement;
   gemCount: number;
+  /** BASTION 방패 상태 아이콘(체력 막대 옆) */
+  guard: HTMLElement;
+  guardOn: boolean;
   /** 닉네임 칸(CC가 걸리면 CC 이름으로 바뀐다) */
   nameEl: HTMLElement;
   nameText: string;
@@ -226,7 +232,9 @@ export class BattleHud {
     const nameEl = txt(name ?? '', 'ub-name');
     nameEl.hidden = !name;
     children.push(nameEl);
-    children.push(el('div', 'ub-bar', [lag, fill, num]));
+    const guard = el('i', 'ub-guard', [iconEl('shield', 'ico')]);
+    guard.hidden = true;
+    children.push(el('div', 'ub-bar-wrap', [el('div', 'ub-bar', [lag, fill, num]), guard]));
     let ammo: UnitBar['ammo'] = null;
     if (isMe && u.type === 'fighter') {
       const segs: HTMLElement[] = [];
@@ -244,14 +252,14 @@ export class BattleHud {
     const root = el('div', cls, [el('div', 'ub-in', children)]);
     root.hidden = true;
     this.barLayer.append(root);
-    return { id: u.id, root, fill, lag, num, ammo, gems, gemNum, gemCount: 0, nameEl, nameText: name ?? '', cc: null, hp: -1, maxHp: -1, x: NaN, y: NaN, shown: false, seen: 0 };
+    return { id: u.id, root, fill, lag, num, ammo, gems, gemNum, gemCount: 0, guard, guardOn: false, nameEl, nameText: name ?? '', cc: null, hp: -1, maxHp: -1, x: NaN, y: NaN, shown: false, seen: 0 };
   }
 
   private updateBar(s: BattleLike, u: Unit, ally: boolean) {
     let b = this.bars.get(u.id);
     if (!b) {
       // 골렘은 소환자 팀 색(우리 편 파랑 이름 / 적 빨강 이름)으로 '골렘' 이름표를 단다
-      b = this.makeBar(u, u.id === s.playerId, ally, u.type === 'dummy' && u.behavior === 'golem' ? '골렘' : s.nameOf(u.id));
+      b = this.makeBar(u, u.id === s.playerId, ally, u.type === 'dummy' && u.behavior === 'golem' ? '골렘' : isSentry(u) ? '포탑' : s.nameOf(u.id));
       this.bars.set(u.id, b);
     }
     b.seen = this.frameNo;
@@ -302,6 +310,12 @@ export class BattleHud {
         b.nameEl.replaceChildren(document.createTextNode(b.nameText));
         b.nameEl.hidden = !b.nameText;
       }
+    }
+
+    const guarded = u.type === 'fighter' && u.alive && (u.damageReduceUntilTick ?? 0) > s.state.tick;
+    if (guarded !== b.guardOn) {
+      b.guardOn = guarded;
+      b.guard.hidden = !guarded;
     }
 
     const carried = u.type === 'fighter' ? (u.crystals ?? 0) : 0;

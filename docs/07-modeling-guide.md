@@ -116,6 +116,14 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - **정지 화면 테스트**(`tests/new-fighters2.spec.ts`): 조건이 참이 된 프레임에서 `requestAnimationFrame`을 무력화해 이펙트를 세워 찍는다. 정지는 되돌릴 수 없어 정지 장면은 테스트당 하나. 로켓처럼 순식간에 지나가는 탄은 `sim.step`을 먼저 세운다(`pauseSimWhen`).
 - 눈으로 확인함: 목록·상세 초상화 3명, TOTEM 일직선 이끼 충격파, 골렘 솟아오름, ORBIT 포격 로켓 비행·낙하 표식·불길 구역, ALEMBIC 술병·큰 폭발·독 웅덩이. 정식 glb·스킨은 아직 없다.
 
+## 8-2b. TUNER·BASTION·SPARK 모델·이펙트 (`src/render/battle/newFighterFx3.ts`)
+- **모델**(`fighterModel.ts`): TUNER = 청록 재킷·흰 목도리·금빛 헤드폰·음파 무늬, 등에 큰 소리굽쇠 배낭(`makeTuningFork`)·오른손 작은 소리굽쇠 지팡이. BASTION = 강철 투구(주황 볏)·넓은 어깨 갑옷·주황 허리띠, 왼팔에 큰 원형 방패(동심 링·볼록 장식·못 8개), 몸집이 큼. SPARK = 검정·노랑·보라 작업복, 이마 위 고글, 삐죽 머리, 등에 코일 배낭·안테나·전선, 오른손 전극봉.
+- **포탑 모델**(`dummyModel.ts`의 `buildSentryModel`, `buildDummyModel(behavior, sentry)`): 육각 받침 + 구리 코일 기둥 + 도는 포신 머리. `emerge()`는 받침 → 기둥 → 머리 순서로 0.5초 조립, `setTeamColor()`가 기둥 팀 링 색(우리 파랑 / 상대 빨강), `attack()`은 포신 반동. 연습장 turret 더미(ownerId 없음)는 기존 보라 모델 그대로.
+- **이펙트 클래스** `NewFighterFx3`(BattleView가 `snapshot`/`applyEvents`/`frame`에서 호출만 한다; `active`는 테스트용 이펙트 수): `soundWave`(`melee` 사건의 `dir·range·spreadDeg`를 그대로 쓰는 부채꼴, 동심 호 3겹, 가장 바깥 호만 팀 색), `resonance`(`pulse` 사건, 반지름까지 링 3겹 확장 — 곧 엔진이 바뀌면 교체), `healSparkle`(`heal` 사건 중 시전자가 TUNER인 것: 초록 링 + 카메라를 보는 십자), `pushMark`(밀리는 적), `shieldJab`(BASTION 3연타 호, 타마다 커짐), `syncGuard`·`guardFlash`·`dropUnit`(방패 오라: 유닛당 하나 재사용하는 육각 기둥 + 육각 링 3 + 모서리 6, 켜질 때 커지며 등장·꺼질 때 육각 조각 흩어짐·끝나기 0.6초 전 깜빡·피격 시 흰빛 번쩍), `buildOrb`·`orbAnim`·`orbTrail`·`muzzle`·`orbBurst`(SPARK 전기 구슬 탄과 포탑 탄), `lightning`(`arc` 사건: 9마디 지그재그를 0.05초마다 다시 굴려 0.2초, 흰 코어 + 하늘색 + 팀 색), `sentryAssemble`·`deployMark`·`sentryBreak`(포탑 설치 표식·조립 불꽃·파괴 조각).
+- **색 규칙**: 구슬·번개·방패 오라·링 테두리는 팀 색(우리 파랑 / 상대 빨강). 청록(음파)·초록(치유)·흰 코어·하늘색 불꽃·먼지는 장식색이다.
+- **함정**: `Object3D.lookAt`은 월드 행렬을 써서, 아직 장면에 안 붙은 객체에서는 `updateWorldMatrix(true, false)`를 먼저 부르지 않으면 방향이 틀어진다(번개 줄기가 안 보였던 원인).
+- **정지 화면 확인**(`tests/new-fighters3.spec.ts`): 느린 화면에서는 프레임 하나가 0.2초를 넘기기도 해서 짧은 이펙트가 안 잡힌다. `armFreeze` 프레임 수를 1로 하거나 `nfx3.frame`의 dt를 줄여 먹인다.
+
 ## 8-3. 번개 코드 이펙트 (ZEUS ORBIT, `src/render/battle/thunderFx.ts`)
 - `SkinEffects.theme: 'thunder'`면 BattleView가 ORBIT 이펙트를 `ThunderFx`로 바꾼다(이미지 파일 없음). 쏜 사람의 스킨(`skinFx(ownerId)`) 기준.
 - 번개창(기본 공격): 앞이 뾰족한 흰 코어+팀 색 밝은 빛줄기 창 + 뒤로 지그재그 번개 줄기(십자 리본 `Bolt`, 0.05초마다 모양을 다시 굴림) + 곁가지. 지나온 길엔 짧은 번쩍임. 적중·벽 `spearBlast`.

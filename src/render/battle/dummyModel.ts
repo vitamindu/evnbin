@@ -14,13 +14,17 @@ export interface DummyModel {
   hit(): void;
   /** 소환물(골렘): 땅에서 솟아오르는 연출을 처음부터 다시 */
   emerge?(): void;
+  /** SPARK 포탑: 몸의 팀 링 색(보는 사람 기준 우리 파랑 / 상대 빨강) */
+  setTeamColor?(color: string): void;
   dispose(): void;
 }
 
 const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0', golem: '#6f9a3c' };
 
-export function buildDummyModel(behavior: DummyBehavior): DummyModel {
+/** sentry: SPARK가 세운 자동 포탑(turret 더미 중 ownerId가 있는 것). 연습장 turret 더미는 false */
+export function buildDummyModel(behavior: DummyBehavior, sentry = false): DummyModel {
   if (behavior === 'golem') return buildGolemModel();
+  if (behavior === 'turret' && sentry) return buildSentryModel();
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const G = <T extends THREE.BufferGeometry>(g: T) => (geos.push(g), g);
@@ -258,6 +262,138 @@ function buildGolemModel(): DummyModel {
     },
     emerge() {
       emergeT = 0;
+    },
+    dispose() {
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+      root.removeFromParent();
+    },
+  };
+}
+
+/**
+ * SPARK 자동 포탑(오리지널 디자인): 육각 받침 + 구리 코일을 감은 기둥 + 위에서 도는 포신 머리(하늘색 방전구, 팀 색 링).
+ * emerge()는 땅에서 받침 → 기둥 → 코일 → 머리 순서로 조립되고(0.5초), attack()은 포신이 뒤로 튕기며 방전구가 번쩍인다.
+ */
+function buildSentryModel(): DummyModel {
+  const root = new THREE.Group();
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  const G = <T extends THREE.BufferGeometry>(g: T) => (geos.push(g), g);
+  const cyan = '#7fe6ff';
+  const copper = '#d99a48';
+  const yellow = '#f2c62e';
+  const dark = '#2a2e44';
+
+  const base = part(G(new THREE.CylinderGeometry(0.4, 0.46, 0.14, 6)), toon(dark));
+  base.position.y = 0.07;
+  root.add(base);
+  const baseStripe = part(G(new THREE.TorusGeometry(0.43, 0.025, 6, 6)), toon(yellow), { outline: false });
+  baseStripe.rotation.x = Math.PI / 2;
+  baseStripe.rotation.z = Math.PI / 6;
+  baseStripe.position.y = 0.15;
+  root.add(baseStripe);
+
+  const pillar = new THREE.Group();
+  root.add(pillar);
+  const shaft = part(G(new THREE.CylinderGeometry(0.13, 0.16, 0.7, 12)), toon('#4b516b'));
+  shaft.position.y = 0.5;
+  pillar.add(shaft);
+  const coilGeo = G(new THREE.TorusGeometry(0.2, 0.05, 8, 18));
+  const coils: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i++) {
+    const coil = part(coilGeo, toon(copper), { outline: false });
+    coil.rotation.x = Math.PI / 2;
+    coil.position.y = 0.3 + i * 0.16;
+    pillar.add(coil);
+    coils.push(coil);
+  }
+  const glowMat = new THREE.MeshBasicMaterial({ color: cyan });
+  mats.push(glowMat);
+  // 팀 링: 기둥 위쪽을 감싸는 얇은 고리(색은 setTeamColor가 정한다)
+  const teamMat = new THREE.MeshBasicMaterial({ color: '#4f8bff' });
+  mats.push(teamMat);
+  const teamRing = new THREE.Mesh(G(new THREE.TorusGeometry(0.24, 0.035, 8, 24)), teamMat);
+  teamRing.rotation.x = Math.PI / 2;
+  teamRing.position.y = 0.97;
+  pillar.add(teamRing);
+
+  const head = new THREE.Group();
+  head.position.y = 1.12;
+  root.add(head);
+  const dome = part(G(new THREE.SphereGeometry(0.24, 16, 12)), toon(yellow));
+  dome.scale.y = 0.85;
+  head.add(dome);
+  const barrel = new THREE.Group();
+  const tube = part(G(new THREE.CylinderGeometry(0.06, 0.08, 0.42, 10)), toon(dark));
+  tube.rotation.x = Math.PI / 2;
+  tube.position.z = 0.32;
+  barrel.add(tube);
+  const muzzleRing = part(G(new THREE.TorusGeometry(0.075, 0.022, 6, 12)), toon(copper), { outline: false });
+  muzzleRing.position.z = 0.5;
+  barrel.add(muzzleRing);
+  const orb = new THREE.Mesh(G(new THREE.SphereGeometry(0.07, 10, 8)), glowMat);
+  orb.position.z = 0.56;
+  barrel.add(orb);
+  head.add(barrel);
+  const eye = new THREE.Mesh(G(new THREE.CircleGeometry(0.07, 14)), glowMat);
+  eye.position.set(0, 0.04, 0.235);
+  head.add(eye);
+  // 윗면 안테나
+  const ant = part(G(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6)), toon('#b8bfd0'), { outline: false });
+  ant.position.set(-0.1, 0.32, -0.04);
+  head.add(ant);
+  const antTip = new THREE.Mesh(G(new THREE.SphereGeometry(0.035, 8, 6)), glowMat);
+  antTip.position.set(-0.1, 0.48, -0.04);
+  head.add(antTip);
+  root.add(blobShadow(0.5));
+
+  let recoil = 0;
+  let wobble = 0;
+  let emergeT = 0;
+  const EMERGE = 0.5;
+
+  return {
+    root,
+    update(t, dt) {
+      recoil = Math.max(0, recoil - dt * 7);
+      wobble = Math.max(0, wobble - dt * 2.5);
+      let rise = 1;
+      if (emergeT < EMERGE) {
+        emergeT += dt;
+        rise = Math.min(1, emergeT / EMERGE);
+      }
+      // 조립: 받침(0~0.25) → 기둥·코일(0.2~0.7) → 머리(0.6~1)
+      const kBase = Math.min(1, rise / 0.25);
+      const kPillar = Math.max(0, Math.min(1, (rise - 0.2) / 0.5));
+      const kHead = Math.max(0, Math.min(1, (rise - 0.6) / 0.4));
+      const ease = (k: number) => 1 - Math.pow(1 - k, 3);
+      base.scale.set(ease(kBase), ease(kBase), ease(kBase));
+      baseStripe.scale.setScalar(ease(kBase));
+      pillar.scale.set(1, Math.max(0.001, ease(kPillar)), 1);
+      pillar.position.y = 0;
+      head.scale.setScalar(Math.max(0.001, ease(kHead)));
+      head.position.y = 1.12 + (1 - ease(kHead)) * 0.6 + Math.sin(t * 2) * 0.012;
+      head.rotation.x = Math.sin(t * 24) * wobble * 0.3;
+      barrel.position.z = -recoil * 0.12;
+      const flash = 1 + recoil * 0.9;
+      orb.scale.setScalar(flash);
+      glowMat.color.set(cyan).multiplyScalar(0.85 + 0.15 * Math.sin(t * 6) + recoil * 0.4);
+      teamRing.scale.setScalar(1 + recoil * 0.1);
+      for (let i = 0; i < coils.length; i++) coils[i]!.rotation.z = t * (i % 2 ? 2 : -2);
+    },
+    setMoving() {},
+    attack() {
+      recoil = 1;
+    },
+    hit() {
+      wobble = 1;
+    },
+    emerge() {
+      emergeT = 0;
+    },
+    setTeamColor(color) {
+      teamMat.color.set(color);
     },
     dispose() {
       for (const g of geos) g.dispose();

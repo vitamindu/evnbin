@@ -3,6 +3,13 @@ const S = 'stroke="var(--ink)" stroke-width="3" stroke-linejoin="round" stroke-l
 const svg = (body: string) => `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
 
 export const ICONS = {
+  /** 방패 상태(BASTION): 강철 방패에 주황 가운데 줄 */
+  shield: svg(
+    `<path d="M24 4l16 6v12c0 11-7 18-16 22C15 40 8 33 8 22V10z" fill="#b9d4ff" ${S}/>` +
+      `<path d="M24 4l16 6v12c0 11-7 18-16 22z" fill="#8fb3e8"/>` +
+      `<path d="M24 12v26" stroke="#f08a2e" stroke-width="5" stroke-linecap="round"/>` +
+      `<path d="M24 4l16 6v12c0 11-7 18-16 22C15 40 8 33 8 22V10z" fill="none" ${S}/>`,
+  ),
   /** 소환형(TOTEM): 이끼 돌덩이에서 새싹이 돋는 모양 */
   summon: svg(
     `<path d="M5 42c-1-11 3-20 11-24 5-4 11-4 16 0 8 4 12 13 11 24z" fill="#8c917f" ${S}/>` +

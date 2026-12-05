@@ -1149,135 +1149,336 @@ function buildAlembic(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
-// ───────────────────────── TUNER / BASTION / SPARK: 최소 도형 모델(정식 모델은 다음 단계) ─────────────────────────
+// ───────────────────────── TUNER / BASTION / SPARK: 오리지널 도형 모델(§10 방식) ─────────────────────────
 
-/** TUNER: 청록 악사. 머리 위 소리굽쇠 + 등에 멘 큰 소리굽쇠 + 오른손 작은 소리굽쇠 */
+/** 소리굽쇠(U자 두 가닥 + 둥근 밑 + 손잡이). 원점이 U자 밑, 위가 +y. 끝에 빛나는 구슬 */
+function makeTuningFork(g: GeoBag, size: number, metal: string, grip: string, glow: string): THREE.Group {
+  const f = new THREE.Group();
+  const prongGeo = g.add(new THREE.CapsuleGeometry(size * 0.085, size * 0.95, 4, 10));
+  for (const sx of [-1, 1]) {
+    const prong = part(prongGeo, toon(metal), { outline: size > 0.3 });
+    prong.position.set(sx * size * 0.2, size * 0.62, 0);
+    f.add(prong);
+    const tip = new THREE.Mesh(g.add(new THREE.SphereGeometry(size * 0.085, 10, 8)), glowMat(g, glow));
+    tip.position.set(sx * size * 0.2, size * 1.2, 0);
+    f.add(tip);
+  }
+  const bend = part(g.add(new THREE.TorusGeometry(size * 0.2, size * 0.085, 8, 14, Math.PI)), toon(metal), { outline: size > 0.3 });
+  bend.rotation.z = Math.PI;
+  f.add(bend);
+  const stem = part(g.add(new THREE.CylinderGeometry(size * 0.075, size * 0.09, size * 0.5, 8)), toon(metal), { outline: false });
+  stem.position.y = -size * 0.42;
+  f.add(stem);
+  const handle = part(g.add(new THREE.CylinderGeometry(size * 0.11, size * 0.11, size * 0.34, 10)), toon(grip), { outline: false });
+  handle.position.y = -size * 0.78;
+  f.add(handle);
+  return f;
+}
+
+/** TUNER: 소리굽쇠를 든 거리의 악사. 청록 재킷·흰 목도리·금색 헤드폰, 등에 큰 소리굽쇠 배낭, 오른손에 작은 소리굽쇠 지팡이 */
 function buildTuner(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   const c = def.palette;
   const p: Proportions = {
     torsoW: 0.62, torsoH: 0.56, torsoD: 0.44, headR: 0.36, headLift: 0.86,
     legR: 0.12, legLen: 0.22, legX: 0.15, armR: 0.1, armLen: 0.28, shoeH: 0.12,
   };
-  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.dark, shoes: '#1b2a2c', skin: c.skin, hands: c.skin });
+  const teal = c.primary;
+  const tealDark = mix(c.primary, c.dark, 0.55);
+  const cream = c.secondary;
+  const gold = c.accent;
+  const rig = buildHumanoid(root, g, p, { top: teal, legs: tealDark, shoes: '#2b2a24', skin: c.skin, hands: cream });
   const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  const torsoTop = torsoY + p.torsoH / 2;
   addEyes(rig.head, g, r, { size: 0.2, spread: 0.32, y: 0.0 });
-  // 헤드폰: 머리띠 + 양쪽 귀덮개
-  const band = part(g.add(new THREE.TorusGeometry(r * 1.02, r * 0.07, 8, 24, Math.PI)), toon(c.secondary), { outline: false });
-  band.rotation.set(0, 0, 0);
-  band.position.y = r * 0.05;
+  // 머리카락: 짙은 청록 앞머리 + 옆 뭉치
+  const hair = part(g.add(new THREE.SphereGeometry(r * 1.06, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.48)), toon(tealDark));
+  hair.rotation.x = -0.4;
+  hair.position.y = r * 0.02;
+  rig.head.add(hair);
+  const fringe = part(g.add(new THREE.ConeGeometry(r * 0.18, r * 0.5, 6)), toon(tealDark), { outline: false });
+  fringe.position.set(r * 0.22, r * 0.62, r * 0.74);
+  fringe.rotation.set(Math.PI * 0.62, 0, -0.5);
+  rig.head.add(fringe);
+  // 헤드폰: 머리띠(윗둥) + 양쪽 금색 귀덮개 + 청록 중심
+  const band = part(g.add(new THREE.TorusGeometry(r * 1.06, r * 0.075, 8, 28, Math.PI)), toon(cream), { outline: false });
+  band.position.y = r * 0.02;
   rig.head.add(band);
   for (const sx of [-1, 1]) {
-    const cup = part(g.add(new THREE.SphereGeometry(r * 0.3, 14, 10)), toon(c.accent));
-    cup.scale.set(0.6, 1, 1);
-    cup.position.set(sx * r * 1.02, r * 0.05, 0);
+    const cup = part(g.add(new THREE.CylinderGeometry(r * 0.34, r * 0.34, r * 0.22, 18)), toon(gold));
+    cup.rotation.z = Math.PI / 2;
+    cup.position.set(sx * r * 1.08, r * 0.02, 0);
     rig.head.add(cup);
+    const core = new THREE.Mesh(g.add(new THREE.CircleGeometry(r * 0.2, 16)), glowMat(g, teal));
+    core.rotation.y = sx * Math.PI / 2;
+    core.position.set(sx * r * 1.2, r * 0.02, 0);
+    rig.head.add(core);
   }
-  // 소리굽쇠(U자 두 가닥 + 손잡이)
-  const makeFork = (size: number) => {
-    const f = new THREE.Group();
-    const prongGeo = g.add(new THREE.CapsuleGeometry(size * 0.09, size, 4, 8));
-    for (const sx of [-1, 1]) {
-      const prong = part(prongGeo, toon(c.secondary), { outline: false });
-      prong.position.set(sx * size * 0.2, size * 0.7, 0);
-      f.add(prong);
-    }
-    const base = part(g.add(new THREE.TorusGeometry(size * 0.2, size * 0.09, 6, 12, Math.PI)), toon(c.secondary), { outline: false });
-    base.rotation.z = Math.PI;
-    base.position.y = size * 0.2;
-    f.add(base);
-    const grip = part(g.add(new THREE.CylinderGeometry(size * 0.08, size * 0.1, size * 0.7, 8)), toon(c.accent), { outline: false });
-    grip.position.y = -size * 0.2;
-    f.add(grip);
-    return f;
-  };
-  const big = makeFork(0.5);
-  big.position.set(0, rig.torso.position.y + 0.05, -p.torsoD / 2 - 0.1);
-  big.rotation.x = 0.15;
+  // 목도리(흰색 고리 + 늘어진 끝) + 가슴 금 단추 + 음파 무늬(금빛 호 3겹)
+  const scarf = part(g.add(new THREE.TorusGeometry(p.torsoW * 0.36, 0.07, 8, 22)), toon(cream), { outline: false });
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = torsoTop - 0.02;
+  rig.body.add(scarf);
+  const tail = part(g.add(new RoundedBoxGeometry(0.11, 0.3, 0.05, 2, 0.02)), toon(cream), { outline: false });
+  tail.position.set(0.16, torsoTop - 0.17, p.torsoD / 2 + 0.03);
+  tail.rotation.z = 0.12;
+  rig.body.add(tail);
+  for (let i = 0; i < 3; i++) {
+    const arc = new THREE.Mesh(g.add(new THREE.TorusGeometry(0.06 + i * 0.05, 0.012, 6, 14, Math.PI * 0.7)), glowMat(g, gold, 1 - i * 0.2));
+    arc.rotation.z = -Math.PI * 0.35;
+    arc.position.set(-0.1, torsoY - 0.02, p.torsoD / 2 + 0.03);
+    rig.body.add(arc);
+  }
+  const hem = part(g.add(new RoundedBoxGeometry(p.torsoW * 1.04, 0.07, p.torsoD * 1.06, 2, 0.025)), toon(cream), { outline: false });
+  hem.position.y = torsoY - p.torsoH * 0.38;
+  rig.body.add(hem);
+  // 손목 금 띠
+  for (const arm of [rig.armL, rig.armR]) {
+    const cuff = part(g.add(new THREE.TorusGeometry(p.armR * 1.05, p.armR * 0.28, 6, 14)), toon(gold), { outline: false });
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, -(p.armLen + p.armR * 0.1), 0);
+    arm.add(cuff);
+  }
+  // 등: 큰 소리굽쇠 배낭(어깨 위로 솟고, 청록 끈 두 줄) + 받침 판
+  const plate = part(g.add(new RoundedBoxGeometry(0.34, 0.4, 0.07, 3, 0.03)), toon(tealDark));
+  plate.position.set(0, torsoY, -p.torsoD / 2 - 0.05);
+  rig.body.add(plate);
+  const big = makeTuningFork(g, 0.62, cream, gold, gold);
+  big.position.set(0, torsoY - 0.1, -p.torsoD / 2 - 0.14);
+  big.rotation.x = -0.12;
   rig.body.add(big);
-  const small = makeFork(0.22);
-  small.position.copy(rig.handR.position).add(new THREE.Vector3(0, 0.05, 0.08));
+  for (const sx of [-1, 1]) {
+    const strap = part(g.add(new RoundedBoxGeometry(0.06, p.torsoH * 0.9, 0.05, 2, 0.015)), toon(gold), { outline: false });
+    strap.position.set(sx * p.torsoW * 0.25, torsoY, 0);
+    strap.scale.z = p.torsoD / 0.05 * 1.04;
+    rig.body.add(strap);
+  }
+  // 오른손: 작은 소리굽쇠 지팡이
+  const small = makeTuningFork(g, 0.26, gold, '#7a5a2a', teal);
+  small.position.copy(rig.handR.position).add(new THREE.Vector3(0, 0.1, 0.1));
+  small.rotation.x = 0.3;
   rig.armR.add(small);
-  rig.armR.rotation.set(-0.6, 0, 0.15);
+  rig.armR.rotation.set(-0.7, 0, 0.18);
+  rig.armL.rotation.set(-0.15, 0, -0.12);
   return rig;
 }
 
-/** BASTION: 둥근 큰 방패를 든 단단한 체형. 왼팔에 방패, 어깨 갑옷 */
+/** BASTION: 방패 격투가. 강철 투구(주황 볏)·넓은 어깨 갑옷·주황 허리띠, 왼팔에 큰 원형 방패 */
 function buildBastion(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   const c = def.palette;
   const p: Proportions = {
-    torsoW: 0.94, torsoH: 0.72, torsoD: 0.66, headR: 0.3, headLift: 0.62,
-    legR: 0.16, legLen: 0.1, legX: 0.24, armR: 0.13, armLen: 0.3, shoeH: 0.15,
+    torsoW: 0.96, torsoH: 0.72, torsoD: 0.66, headR: 0.3, headLift: 0.62,
+    legR: 0.17, legLen: 0.1, legX: 0.25, armR: 0.14, armLen: 0.3, shoeH: 0.15,
   };
-  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.dark, shoes: '#1b2033', skin: c.skin, hands: c.secondary });
+  const steel = mix(c.primary, '#aab2c0', 0.35);
+  const steelDark = mix(c.primary, c.dark, 0.5);
+  const orange = '#f08a2e';
+  const rig = buildHumanoid(root, g, p, { top: steel, legs: steelDark, shoes: '#262b3b', skin: c.skin, hands: steelDark });
   const r = p.headR;
-  addEyes(rig.head, g, r, { size: 0.19, spread: 0.36, y: 0.02 });
-  // 투구: 반구 + 앞 코가리개
-  const helm = part(g.add(new THREE.SphereGeometry(r * 1.1, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.55)), toon(c.secondary));
-  helm.position.y = r * 0.05;
+  const torsoY = rig.torso.position.y;
+  const torsoTop = torsoY + p.torsoH / 2;
+  addEyes(rig.head, g, r, { size: 0.19, spread: 0.36, y: -0.04 });
+  // 투구: 강철 반구 + 이마 가리개 + 주황 볏(앞뒤로 긴 반원) + 볼 가리개
+  const helm = part(g.add(new THREE.SphereGeometry(r * 1.1, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.52)), toon(steel));
+  helm.position.y = r * 0.1;
   rig.head.add(helm);
-  const nose = part(g.add(new RoundedBoxGeometry(r * 0.2, r * 0.9, r * 0.12, 2, 0.02)), toon(c.secondary), { outline: false });
-  nose.position.set(0, r * 0.2, r * 1.02);
-  rig.head.add(nose);
-  // 어깨 갑옷
-  const plateGeo = g.add(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
+  const brow = part(g.add(new THREE.TorusGeometry(r * 1.08, r * 0.08, 8, 28, Math.PI * 1.1)), toon(steelDark), { outline: false });
+  brow.rotation.set(Math.PI / 2, 0, Math.PI * 0.95);
+  brow.position.y = r * 0.18;
+  rig.head.add(brow);
+  const crest = part(g.add(new THREE.TorusGeometry(r * 1.12, r * 0.09, 8, 24, Math.PI)), toon(orange));
+  crest.rotation.y = Math.PI / 2;
+  crest.position.y = r * 0.1;
+  rig.head.add(crest);
   for (const sx of [-1, 1]) {
-    const plate = part(plateGeo, toon(c.secondary));
-    plate.position.set(sx * (p.torsoW / 2 + 0.02), rig.torso.position.y + p.torsoH * 0.4, 0);
-    plate.rotation.z = -sx * 0.5;
-    rig.body.add(plate);
+    const cheek = part(g.add(new RoundedBoxGeometry(r * 0.2, r * 0.7, r * 0.5, 2, 0.02)), toon(steel), { outline: false });
+    cheek.position.set(sx * r * 0.98, -r * 0.1, r * 0.1);
+    rig.head.add(cheek);
   }
-  // 왼팔 큰 방패(원판 + 가장자리 + 가운데 장식)
+  // 어깨 갑옷: 큰 반구 + 주황 테
+  const plateGeo = g.add(new THREE.SphereGeometry(0.27, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5));
+  const plateRim = g.add(new THREE.TorusGeometry(0.27, 0.035, 6, 20));
+  for (const sx of [-1, 1]) {
+    const plate = part(plateGeo, toon(steel));
+    plate.position.set(sx * (p.torsoW / 2 + 0.03), torsoTop - 0.02, 0);
+    plate.rotation.z = -sx * 0.45;
+    rig.body.add(plate);
+    const rim = part(plateRim, toon(orange), { outline: false });
+    rim.rotation.x = Math.PI / 2;
+    plate.add(rim);
+  }
+  // 가슴: 주황 십자 띠 + 허리 벨트와 버클 + 앞치마
+  const chestBand = part(g.add(new RoundedBoxGeometry(0.16, p.torsoH * 0.9, 0.05, 2, 0.015)), toon(orange), { outline: false });
+  chestBand.position.set(0, torsoY, p.torsoD / 2 + 0.012);
+  rig.body.add(chestBand);
+  const belt = part(g.add(new RoundedBoxGeometry(p.torsoW * 1.04, 0.12, p.torsoD * 1.06, 2, 0.03)), toon('#3a2a1c'), { outline: false });
+  belt.position.y = torsoY - p.torsoH * 0.36;
+  rig.body.add(belt);
+  const buckle = part(g.add(new RoundedBoxGeometry(0.2, 0.14, 0.04, 2, 0.015)), toon(orange), { outline: false });
+  buckle.position.set(0, belt.position.y, p.torsoD * 0.53 + 0.02);
+  rig.body.add(buckle);
+  // 팔 보호대(주황 띠)
+  for (const arm of [rig.armL, rig.armR]) {
+    const guard = part(g.add(new THREE.CylinderGeometry(p.armR * 1.25, p.armR * 1.25, 0.14, 14)), toon(orange), { outline: false });
+    guard.position.set(0, -(p.armLen * 0.8), 0);
+    arm.add(guard);
+  }
+  // 왼팔: 큰 원형 방패(강철 면 + 주황 테 + 동심 링 + 가운데 볼록 장식 + 못)
   const shield = new THREE.Group();
-  const disc = part(g.add(new THREE.CylinderGeometry(0.42, 0.42, 0.07, 24)), toon(c.primary));
+  const R = 0.52;
+  const disc = part(g.add(new THREE.CylinderGeometry(R, R, 0.08, 28)), toon(steel));
   disc.rotation.x = Math.PI / 2;
-  const rim = part(g.add(new THREE.TorusGeometry(0.42, 0.045, 8, 28)), toon(c.secondary), { outline: false });
-  const boss = part(g.add(new THREE.SphereGeometry(0.1, 12, 8)), toon(c.accent), { outline: false });
-  boss.position.z = 0.06;
-  shield.add(disc, rim, boss);
-  shield.position.copy(rig.handL.position).add(new THREE.Vector3(-0.05, 0.1, 0.22));
+  shield.add(disc);
+  const rim = part(g.add(new THREE.TorusGeometry(R, 0.05, 8, 32)), toon(orange), { outline: false });
+  rim.position.z = 0.01;
+  shield.add(rim);
+  const ringIn = part(g.add(new THREE.TorusGeometry(R * 0.62, 0.025, 6, 28)), toon(steelDark), { outline: false });
+  ringIn.position.z = 0.05;
+  shield.add(ringIn);
+  const boss = part(g.add(new THREE.SphereGeometry(0.13, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), toon(orange), { outline: false });
+  boss.rotation.x = Math.PI / 2;
+  boss.position.z = 0.04;
+  shield.add(boss);
+  const studGeo = g.add(new THREE.SphereGeometry(0.03, 8, 6));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const st = part(studGeo, toon('#ffe6a0'), { outline: false });
+    st.position.set(Math.cos(a) * R * 0.82, Math.sin(a) * R * 0.82, 0.05);
+    shield.add(st);
+  }
+  shield.position.copy(rig.handL.position).add(new THREE.Vector3(-0.04, 0.12, 0.3));
   rig.armL.add(shield);
-  rig.armL.rotation.set(-0.5, 0, -0.1);
-  rig.armR.rotation.set(-0.2, 0, 0.25);
+  rig.armL.rotation.set(-0.55, 0, -0.12);
+  rig.armR.rotation.set(-0.3, 0, 0.28);
   return rig;
 }
 
-/** SPARK: 노란 안전모와 작업복의 전기 기술자. 등에 전선 뭉치, 오른손 번개 막대 */
+/** SPARK: 전기 기술자. 노랑·검정·보라 작업복, 이마 위 고글, 등에 코일·전선 배낭, 손에 전극봉 */
 function buildSpark(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   const c = def.palette;
   const p: Proportions = {
     torsoW: 0.6, torsoH: 0.54, torsoD: 0.42, headR: 0.36, headLift: 0.86,
     legR: 0.12, legLen: 0.22, legX: 0.15, armR: 0.1, armLen: 0.28, shoeH: 0.12,
   };
-  const rig = buildHumanoid(root, g, p, { top: c.secondary, legs: mix(c.secondary, c.dark, 0.4), shoes: '#15192a', skin: c.skin, hands: c.primary });
+  const yellow = c.primary;
+  const black = '#1d2030';
+  const purple = '#7b4bd8';
+  const cyan = c.accent;
+  const rig = buildHumanoid(root, g, p, { top: black, legs: mix(black, purple, 0.2), shoes: '#12141f', skin: c.skin, hands: yellow });
   const r = p.headR;
-  addEyes(rig.head, g, r, { size: 0.2, spread: 0.32, y: 0.02 });
-  // 노란 안전모 + 챙 + 청록 램프
-  const hat = part(g.add(new THREE.SphereGeometry(r * 1.08, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5)), toon(c.primary));
-  hat.position.y = r * 0.08;
-  rig.head.add(hat);
-  const brim = part(g.add(new THREE.CylinderGeometry(r * 1.3, r * 1.3, 0.04, 28)), toon(c.primary), { outline: false });
-  brim.position.y = r * 0.12;
-  rig.head.add(brim);
-  const lamp = new THREE.Mesh(g.add(new THREE.SphereGeometry(r * 0.17, 10, 8)), glowMat(g, c.accent));
-  lamp.position.set(0, r * 0.55, r * 0.95);
-  rig.head.add(lamp);
-  // 가슴 번개 표식
-  const bolt = new THREE.Mesh(g.add(new THREE.ConeGeometry(0.1, 0.26, 3)), glowMat(g, c.primary));
-  bolt.position.set(0, rig.torso.position.y + 0.02, p.torsoD / 2 + 0.03);
-  bolt.rotation.set(0, 0, Math.PI);
+  const torsoY = rig.torso.position.y;
+  const torsoTop = torsoY + p.torsoH / 2;
+  addEyes(rig.head, g, r, { size: 0.2, spread: 0.32, y: -0.1 });
+  // 삐죽 솟은 머리(노랑) + 이마 위로 올린 고글(검은 띠, 보라 테, 하늘색 렌즈)
+  const hair = part(g.add(new THREE.SphereGeometry(r * 1.05, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.46)), toon(yellow));
+  hair.rotation.x = -0.3;
+  rig.head.add(hair);
+  const spikeGeo = g.add(new THREE.ConeGeometry(r * 0.2, r * 0.7, 5));
+  for (let i = 0; i < 5; i++) {
+    const a = -0.8 + i * 0.4;
+    const sp = part(spikeGeo, toon(i % 2 ? yellow : purple), { outline: false });
+    sp.position.set(Math.sin(a) * r * 0.78, r * 0.86 + (i % 2) * r * 0.08, Math.cos(a) * r * 0.05 - r * 0.1);
+    sp.rotation.z = -a * 0.9;
+    rig.head.add(sp);
+  }
+  const strap = part(g.add(new THREE.TorusGeometry(r * 1.02, r * 0.085, 6, 28)), toon(black), { outline: false });
+  strap.rotation.x = Math.PI / 2 - 0.25;
+  strap.position.set(0, r * 0.44, -r * 0.02);
+  rig.head.add(strap);
+  for (const sx of [-1, 1]) {
+    const x = sx * r * 0.36;
+    const y = r * 0.5;
+    const z = onSphere(r * 1.03, x, y) + r * 0.06;
+    const tilt = -0.3;
+    const rim = part(g.add(new THREE.TorusGeometry(r * 0.27, r * 0.075, 8, 20)), toon(purple), { outline: false });
+    rim.position.set(x, y, z);
+    rim.rotation.x = tilt;
+    rig.head.add(rim);
+    const lens = new THREE.Mesh(g.add(new THREE.CircleGeometry(r * 0.27, 20)), glowMat(g, cyan, 0.92));
+    lens.position.set(x, y, z + 0.006);
+    lens.rotation.x = tilt;
+    rig.head.add(lens);
+  }
+  // 작업복: 노란 가슴 번개 + 어깨 노랑 줄 + 허리 공구띠(보라) + 가슴 주머니
+  const boltShape = new THREE.Shape();
+  boltShape.moveTo(0.05, 0.16);
+  boltShape.lineTo(-0.07, -0.01);
+  boltShape.lineTo(0.0, -0.01);
+  boltShape.lineTo(-0.05, -0.16);
+  boltShape.lineTo(0.08, 0.02);
+  boltShape.lineTo(0.01, 0.02);
+  boltShape.closePath();
+  const bolt = new THREE.Mesh(g.add(new THREE.ShapeGeometry(boltShape)), glowMat(g, yellow));
+  bolt.position.set(0, torsoY + 0.04, p.torsoD / 2 + 0.03);
   rig.body.add(bolt);
-  // 등에 전선 뭉치(코일)
-  const coil = part(g.add(new THREE.TorusGeometry(0.17, 0.05, 8, 18)), toon(c.accent), { outline: false });
-  coil.position.set(0, rig.torso.position.y, -p.torsoD / 2 - 0.12);
-  rig.body.add(coil);
-  // 오른손 번개 막대
-  const rod = part(g.add(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 8)), toon('#8c93a8'), { outline: false });
-  rod.position.copy(rig.handR.position).add(new THREE.Vector3(0, 0.05, 0.18));
-  rod.rotation.x = Math.PI / 2;
-  const tip = new THREE.Mesh(g.add(new THREE.SphereGeometry(0.07, 10, 8)), glowMat(g, c.accent));
-  tip.position.copy(rod.position).add(new THREE.Vector3(0, 0, 0.22));
-  rig.armR.add(rod, tip);
-  rig.armR.rotation.set(-0.6, 0, 0.15);
+  for (const sx of [-1, 1]) {
+    const stripe = part(g.add(new RoundedBoxGeometry(0.07, p.torsoH * 0.92, p.torsoD * 1.04, 2, 0.02)), toon(yellow), { outline: false });
+    stripe.position.set(sx * p.torsoW * 0.36, torsoY, 0);
+    rig.body.add(stripe);
+  }
+  const belt = part(g.add(new RoundedBoxGeometry(p.torsoW * 1.06, 0.09, p.torsoD * 1.08, 2, 0.03)), toon(purple), { outline: false });
+  belt.position.y = torsoY - p.torsoH * 0.36;
+  rig.body.add(belt);
+  for (let i = 0; i < 3; i++) {
+    const tool = part(g.add(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 6)), toon(i === 1 ? yellow : '#8c93a8'), { outline: false });
+    tool.position.set(-0.17 + i * 0.07, belt.position.y - 0.1, p.torsoD * 0.53 + 0.02);
+    tool.rotation.z = (i - 1) * 0.15;
+    rig.body.add(tool);
+  }
+  // 등: 코일 배낭(검정 통 + 구리 코일 3겹 + 하늘색 안테나) + 어깨에서 늘어진 전선
+  const pack = part(g.add(new RoundedBoxGeometry(0.38, 0.44, 0.2, 3, 0.05)), toon('#2a2e44'));
+  pack.position.set(0, torsoY, -p.torsoD / 2 - 0.1);
+  rig.body.add(pack);
+  const coilGeo = g.add(new THREE.TorusGeometry(0.13, 0.035, 8, 20));
+  for (let i = 0; i < 3; i++) {
+    const coil = part(coilGeo, toon(i === 1 ? '#c8873a' : '#e0a050'), { outline: false });
+    coil.position.set(0, torsoY - 0.1 + i * 0.1, -p.torsoD / 2 - 0.23);
+    rig.body.add(coil);
+  }
+  const ant = part(g.add(new THREE.CylinderGeometry(0.014, 0.014, 0.55, 6)), toon('#8c93a8'), { outline: false });
+  ant.position.set(0.12, torsoY + 0.45, -p.torsoD / 2 - 0.12);
+  rig.body.add(ant);
+  const antTip = new THREE.Mesh(g.add(new THREE.SphereGeometry(0.05, 10, 8)), glowMat(g, cyan));
+  antTip.position.set(0.12, torsoY + 0.74, -p.torsoD / 2 - 0.12);
+  rig.body.add(antTip);
+  for (const sx of [-1, 1]) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx * 0.12, torsoY + 0.2, -p.torsoD / 2 - 0.15),
+      new THREE.Vector3(sx * 0.32, torsoTop + 0.04, -0.05),
+      new THREE.Vector3(sx * 0.36, torsoY, 0.05),
+      new THREE.Vector3(sx * 0.3, torsoY - 0.22, -0.12),
+    ]);
+    const wire = part(g.add(new THREE.TubeGeometry(curve, 16, 0.016, 5, false)), toon(sx < 0 ? purple : yellow), { outline: false });
+    rig.body.add(wire);
+  }
+  // 손목 노랑 장갑 띠
+  for (const arm of [rig.armL, rig.armR]) {
+    const cuff = part(g.add(new THREE.TorusGeometry(p.armR * 1.05, p.armR * 0.3, 6, 14)), toon(yellow), { outline: false });
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, -(p.armLen + p.armR * 0.1), 0);
+    arm.add(cuff);
+  }
+  // 오른손: 전극봉(검은 손잡이 + 은색 봉 + 갈라진 두 극 + 빛나는 불꽃 구슬)
+  const rod = new THREE.Group();
+  const handle = part(g.add(new THREE.CylinderGeometry(0.04, 0.04, 0.22, 8)), toon(black), { outline: false });
+  handle.rotation.x = Math.PI / 2;
+  const shaft = part(g.add(new THREE.CylinderGeometry(0.022, 0.022, 0.3, 8)), toon('#b8bfd0'), { outline: false });
+  shaft.rotation.x = Math.PI / 2;
+  shaft.position.z = 0.26;
+  rod.add(handle, shaft);
+  for (const sx of [-1, 1]) {
+    const pole = part(g.add(new THREE.CylinderGeometry(0.014, 0.014, 0.15, 6)), toon('#b8bfd0'), { outline: false });
+    pole.rotation.x = Math.PI / 2;
+    pole.position.set(sx * 0.045, 0, 0.47);
+    rod.add(pole);
+  }
+  const ball = new THREE.Mesh(g.add(new THREE.SphereGeometry(0.05, 10, 8)), glowMat(g, cyan));
+  ball.position.z = 0.5;
+  rod.add(ball);
+  rod.position.copy(rig.handR.position).add(new THREE.Vector3(0, 0.05, 0.1));
+  rig.armR.add(rod);
+  rig.armR.rotation.set(-0.75, 0, 0.16);
+  rig.armL.rotation.set(-0.15, 0, -0.14);
   return rig;
 }
 
