@@ -47,7 +47,8 @@ export type SuperKind =
   | 'shockwave' // 충격파를 밀어 벽 윤곽을 따라 폭발(KARIA)
   | 'summon' // 소환물(이끼 골렘)을 불러낸다(TOTEM)
   | 'barrage' // 조준한 지점 주변에 지연 뒤 여러 발이 연달아 떨어지는 상공 포격(ORBIT)
-  | 'pulse' // 자기 중심 큰 공명파: 범위 안 아군(자신 포함) 치유, 적은 밀쳐낸다(TUNER)
+  | 'wave' // 조준 방향 부채꼴로 퍼지는 초록 치유파: 벽을 무시하고 관통하며 아군(자신 포함)만 치유, 적에겐 효과 없음(TUNER)
+  | 'guard' // 이동 없이 방패 상태만: 일정 시간 받는 피해 감소(BASTION)
   | 'turret'; // 자동 포탑 설치: 가장 가까운 적을 조준 사격하는 소환물(SPARK)
 
 export interface AttackDef {
@@ -136,12 +137,15 @@ export interface SuperDef {
   summon?: { hp: number; damage: number; attackInterval: number; reach: number; speed: number; duration: number; radius: number; spawnDist: number; spawnDelay: number };
   /** barrage(ORBIT): 조준 지점 주변 scatter 안에서 delay초 뒤 시작해 interval초 간격으로 shots발. 발마다 반지름 radius에 damage */
   barrage?: { shots: number; delay: number; interval: number; radius: number; scatter: number };
-  /** pulse(TUNER): 자기 중심 반지름 radius. 범위 안 아군(자신 포함)은 최대 체력의 healRatio만큼 치유(체력 비율이라 레벨 배율 없음). 적은 knockback만큼 밀리고 피해는 없다 */
-  pulse?: { radius: number; healRatio: number };
-  /** dash(BASTION): 돌진 시작부터 끝난 뒤 lingerSec초까지 받는 피해를 reduce(0~1) 비율만큼 줄인다 */
-  guard?: { reduce: number; lingerSec: number };
-  /** turret(SPARK): 자동 포탑. hp·damage는 1레벨 기본값. 한 번에 max개까지(넘으면 가장 오래된 것을 다시 세운다) */
-  turret?: { hp: number; damage: number; interval: number; range: number; shotSpeed: number; shotRadius: number; duration: number; radius: number; spawnDist: number; spawnDelay: number; max: number };
+  /**
+   * wave(TUNER): 조준 방향 spreadDeg 부채꼴로 projectileSpeed로 퍼져 range까지 간다(벽 무시·관통).
+   * 지나간 부채꼴 안의 아군(시전자 포함)은 한 번씩 최대 체력의 healRatio만큼 치유(체력 비율이라 레벨 배율 없음). 적은 아무 영향 없다
+   */
+  wave?: { healRatio: number };
+  /** guard(BASTION): 시전 순간부터 durationSec초 동안 받는 피해를 reduce(0~1) 비율만큼 줄인다(이동·피해·밀침 없음) */
+  guard?: { reduce: number; durationSec: number };
+  /** turret(SPARK): 자동 포탑. hp·damage는 1레벨 기본값. 수명 없음(부서질 때까지), 시전자당 1개(다시 설치하면 이전 것을 교체) */
+  turret?: { hp: number; damage: number; interval: number; range: number; shotSpeed: number; shotRadius: number; radius: number; spawnDist: number; spawnDelay: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** leap: true면 폭탄 대신 착지 지점 둘레(aoeRadius)에 damage 피해 + 넉백(내려찍기) */
@@ -937,11 +941,11 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Echo Wave',
-      description: '앞쪽으로 넓게 퍼지는 음파를 쏴요. 부채꼴 안의 적이 한꺼번에 맞고, 아군은 다치지 않아요.',
+      description: '앞쪽으로 넓게 퍼지는 음파를 쏴요. 부채꼴(120도) 안의 적이 한꺼번에 맞고, 아군은 다치지 않아요.',
       kind: 'melee',
       damage: 650, // 11레벨 1300
       count: 1,
-      spreadDeg: 80,
+      spreadDeg: 120,
       burstInterval: 0,
       range: 3.4,
       projectileSpeed: 0,
@@ -951,18 +955,17 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Grand Resonance',
-      description: '큰 공명파를 퍼뜨려요. 범위 안 아군(자신 포함)은 최대 체력의 30%를 회복하고, 적은 피해 없이 밀려나요.',
-      kind: 'pulse',
+      description: '기본 공격보다 크고 멀리 가는 초록 치유파를 앞쪽으로 퍼뜨려요. 벽을 뚫고 지나가며 닿은 아군(자신 포함)은 최대 체력의 30%를 회복해요. 적에게는 아무 효과가 없어요.',
+      kind: 'wave',
       damage: 0,
       count: 1,
-      spreadDeg: 0,
+      spreadDeg: 120,
       burstInterval: 0,
-      projectileSpeed: 0,
-      range: 3.2,
+      projectileSpeed: 10,
+      range: 7,
       breaksWalls: false,
-      knockback: 1.2,
-      aoeRadius: 3.2,
-      pulse: { radius: 3.2, healRatio: 0.3 },
+      knockback: 0,
+      wave: { healRatio: 0.3 },
     },
   },
   {
@@ -982,7 +985,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       kind: 'melee',
       damage: 300, // 11레벨 600 × 3연타
       count: 3,
-      spreadDeg: 110,
+      spreadDeg: 120,
       burstInterval: 0.1,
       range: 1.9,
       projectileSpeed: 0,
@@ -992,17 +995,17 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Bulwark Rush',
-      description: '방패를 펼치고 앞으로 돌진해요. 돌진 중과 끝난 뒤 3초 동안 받는 피해가 60% 줄고, 길목의 적은 피해를 입고 살짝 밀려나요.',
-      kind: 'dash',
-      damage: 700, // 11레벨 1400
+      description: '방패를 펼쳐요. 움직이지 않고 5초 동안 받는 피해가 60% 줄어요.',
+      kind: 'guard',
+      damage: 0,
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
-      projectileSpeed: 7.5,
-      range: 5,
+      projectileSpeed: 0,
+      range: 0,
       breaksWalls: false,
-      knockback: 1.2,
-      guard: { reduce: 0.6, lingerSec: 3 },
+      knockback: 0,
+      guard: { reduce: 0.6, durationSec: 5 },
     },
   },
   {
@@ -1033,7 +1036,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Auto Sentry',
-      description: '자동 포탑을 설치해요. 14초 동안 가장 가까운 적을 알아서 쏘고, 적이 부술 수 있어요. 한 번에 2개까지 세울 수 있어요.',
+      description: '자동 포탑을 설치해요. 부서질 때까지 가장 가까운 적을 알아서 쏘고, 적이 부술 수 있어요. 1개만 세울 수 있고 다시 설치하면 이전 포탑이 사라져요.',
       kind: 'turret',
       damage: 0,
       count: 1,
@@ -1044,7 +1047,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 0,
       // 11레벨: 포탑 체력 3600, 한 발 260
-      turret: { hp: 1800, damage: 130, interval: 0.6, range: 5.2, shotSpeed: 11, shotRadius: 0.2, duration: 14, radius: 0.4, spawnDist: 1.4, spawnDelay: 0.5, max: 2 },
+      turret: { hp: 1800, damage: 130, interval: 0.6, range: 5.2, shotSpeed: 11, shotRadius: 0.2, radius: 0.4, spawnDist: 1.4, spawnDelay: 0.5 },
     },
   },
 ];

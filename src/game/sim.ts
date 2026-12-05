@@ -186,9 +186,9 @@ export interface ShotSpec {
   summon?: NonNullable<SuperDef['summon']>;
   /** barrage(ORBIT) */
   barrage?: NonNullable<SuperDef['barrage']>;
-  /** pulse(TUNER) */
-  pulse?: NonNullable<SuperDef['pulse']>;
-  /** dash 방패(BASTION) */
+  /** wave(TUNER) */
+  wave?: NonNullable<SuperDef['wave']>;
+  /** guard 방패(BASTION) */
   guard?: NonNullable<SuperDef['guard']>;
   /** turret(SPARK) */
   turret?: NonNullable<SuperDef['turret']>;
@@ -228,7 +228,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.puddle ? { puddle: s.puddle } : {}),
       ...(s.summon ? { summon: s.summon } : {}),
       ...(s.barrage ? { barrage: s.barrage } : {}),
-      ...(s.pulse ? { pulse: s.pulse } : {}),
+      ...(s.wave ? { wave: s.wave } : {}),
       ...(s.guard ? { guard: s.guard } : {}),
       ...(s.turret ? { turret: s.turret } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
@@ -914,7 +914,7 @@ export class Sim implements SimView {
     const spec = shotSpec(def, isSuper, superSourceId);
     // 속박 중에는 이동기(돌진·점프)를 쓸 수 없다. 탄·게이지도 쓰지 않는다
     if (this.isRooted(f) && (spec.kind === 'dash' || spec.kind === 'leap')) return;
-    const { dir, ratio } = spec.kind === 'leap' ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined) : resolveAim(this, f, aim, spec.range);
+    const { dir, ratio } = spec.kind === 'leap' ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined) : spec.kind === 'guard' ? { dir: f.facing, ratio: 1 } : resolveAim(this, f, aim, spec.range);
     if (isSuper) {
       f.superCharge = 0;
       if (superSourceId) {
@@ -960,7 +960,9 @@ export class Sim implements SimView {
       }
       case 'dash':
         f.action = { kind: 'dash', dir, remaining: spec.range, speed: spec.projectileSpeed, hitIds: [], isSuper, ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
-        if (spec.guard) this.grantGuard(f, spec);
+        break;
+      case 'guard':
+        this.grantGuard(f, spec);
         break;
       case 'melee':
         if (spec.count > 1) {
@@ -988,8 +990,8 @@ export class Sim implements SimView {
       case 'barrage':
         this.castBarrage(f, spec, dir, ratio);
         break;
-      case 'pulse':
-        this.castPulse(f, spec, dir);
+      case 'wave':
+        this.castWave(f, spec, dir);
         break;
       case 'turret':
         this.castTurret(f, spec, dir);
@@ -997,37 +999,79 @@ export class Sim implements SimView {
     }
   }
 
-  // ───────────── TUNER 궁극기: 공명파(범위 치유) ─────────────
+  // ───────────── TUNER 궁극기: 치유 공명파(부채꼴 관통) ─────────────
 
   /**
-   * 큰 공명파: 몸 중심 반지름 radius 안의 아군(자신 포함, 살아 있는 파이터)은 최대 체력의 healRatio만큼 치유한다
-   * (체력 비율이라 레벨 배율 없음, heal 사건의 sourceId = 시전자). 적은 피해 없이 시전자 반대쪽으로 knockback만큼 밀린다(벽 너머는 영향 없음).
+   * 큰 치유 공명파: 조준 방향 spreadDeg 부채꼴로 projectileSpeed로 퍼져 range까지 간다(벽 무시, 관통).
+   * 시전 순간 시전자 자신을 먼저 치유하고, 이후 부채꼴이 닿는 아군 파이터를 한 번씩 치유한다
+   * (최대 체력의 healRatio, 체력 비율이라 레벨 배율 없음, heal 사건의 sourceId = 시전자). 적에게는 아무 효과도 없다.
+   * 개체는 Projectile(fan 필드)이라 스냅샷·SimView로 그대로 전달된다. pos = 파면 중심(origin에서 dir 쪽으로 진행한 만큼).
    */
-  private castPulse(f: Fighter, spec: ShotSpec, dir: number) {
-    const p = spec.pulse;
-    if (!p) return;
-    this.events.push({ type: 'pulse', unitId: f.id, pos: { ...f.pos }, radius: p.radius });
+  private castWave(f: Fighter, spec: ShotSpec, dir: number) {
+    const w = spec.wave;
+    if (!w) return;
+    const id = this.nextId++;
+    this.projectiles.push({
+      id,
+      type: 'projectile',
+      ownerId: f.id,
+      team: f.team,
+      pos: { ...f.pos },
+      vel: fromAngle(dir, spec.projectileSpeed),
+      radius: SUPER_PROJECTILE_RADIUS,
+      damage: 0,
+      remaining: spec.range,
+      isSuper: true,
+      ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}),
+      breaksWalls: false,
+      knockback: 0,
+      pierce: true,
+      hitIds: [f.id],
+      fan: { origin: { ...f.pos }, dir, spreadDeg: spec.spreadDeg, range: spec.range, healRatio: w.healRatio },
+    });
+    this.events.push({ type: 'resonance', unitId: f.id, projectileId: id, pos: { ...f.pos }, dir, spreadDeg: spec.spreadDeg, range: spec.range, speed: spec.projectileSpeed });
+    this.heal(f, Math.round(f.maxHp * w.healRatio), f.id);
+  }
+
+  /**
+   * 치유 공명파 한 틱: 파면이 projectileSpeed로 나아가며(벽 무시) 부채꼴(꼭짓점 origin, 반지름 = 지금까지 간 거리) 안에 들어온
+   * 살아 있는 아군 파이터를 한 번씩 치유한다. 적·더미·소환물은 무시. 계속 가면 true.
+   */
+  private stepFan(p: Projectile): boolean {
+    const fan = p.fan!;
+    const step = Math.min(len(p.vel) * TICK_DT, p.remaining);
+    p.pos = { x: p.pos.x + Math.cos(fan.dir) * step, y: p.pos.y + Math.sin(fan.dir) * step };
+    p.remaining -= step;
+    const reach = fan.range - p.remaining;
+    const half = (fan.spreadDeg * Math.PI) / 360;
     for (const u of this.units) {
-      const d = dist(f.pos, u.pos);
-      if (d > p.radius + u.radius) continue;
-      if (u.team === f.team) {
-        if (u.type === 'fighter' && u.alive) this.heal(u, Math.round(u.maxHp * p.healRatio), f.id);
-      } else if (isHittable(u) && spec.knockback > 0 && hasLineOfSight(this.grid, f.pos, u.pos)) {
-        this.applyKnockback(u, u.pos.x - f.pos.x, u.pos.y - f.pos.y, spec.knockback, dir);
+      if (u.type !== 'fighter' || !u.alive || u.team !== p.team || p.hitIds.includes(u.id)) continue;
+      const d = dist(fan.origin, u.pos);
+      if (d - u.radius > reach) continue;
+      if (d > u.radius) {
+        const ang = Math.abs(angleDiff(angleOf({ x: u.pos.x - fan.origin.x, y: u.pos.y - fan.origin.y }), fan.dir));
+        if (ang > half + Math.asin(Math.min(1, u.radius / d))) continue;
       }
+      p.hitIds.push(u.id);
+      this.heal(u, Math.round(u.maxHp * fan.healRatio), p.ownerId);
     }
+    if (p.remaining <= 1e-3) {
+      this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'range' });
+      return false;
+    }
+    return true;
   }
 
   // ───────────── BASTION 궁극기: 방패(받는 피해 감소) ─────────────
 
-  /** 돌진이 끝나는 틱 + lingerSec까지 받는 피해를 reduce만큼 줄인다(더 긴 쪽·센 쪽 유지) */
+  /** 시전 순간부터 durationSec초 동안 받는 피해를 reduce만큼 줄인다(이동·피해·밀침 없음. 더 긴 쪽·센 쪽 유지) */
   private grantGuard(f: Fighter, spec: ShotSpec) {
     const g = spec.guard;
     if (!g) return;
-    const dashTicks = Math.ceil((spec.range / Math.max(0.1, spec.projectileSpeed)) * TICK_RATE);
-    const until = this.tick + dashTicks + secToTicks(g.lingerSec);
+    const until = this.tick + secToTicks(g.durationSec);
+    const active = (f.damageReduceUntilTick ?? 0) > this.tick;
     f.damageReduceUntilTick = Math.max(f.damageReduceUntilTick ?? 0, until);
-    f.damageReduceAmount = Math.max((f.damageReduceUntilTick ?? 0) > this.tick ? (f.damageReduceAmount ?? 0) : 0, g.reduce);
+    f.damageReduceAmount = Math.max(active ? (f.damageReduceAmount ?? 0) : 0, g.reduce);
     this.events.push({ type: 'guard', unitId: f.id, untilTick: f.damageReduceUntilTick, reduce: f.damageReduceAmount });
   }
 
@@ -1044,9 +1088,8 @@ export class Sim implements SimView {
   }
 
   /**
-   * 포탑 설치: 조준 방향 spawnDist 앞에 세운다. 시전자당 max개: 쓰러졌거나 수명이 다한 포탑 개체를 먼저 다시 쓰고,
-   * 모두 살아 있으면 가장 오래된(expireTick이 작은) 것을 다시 세운다(replaced). 체력은 시전자 레벨 배율을 받는다.
-   * 처음 spawnDelay 동안은 쏘지 않는다.
+   * 포탑 설치: 조준 방향 spawnDist 앞에 세운다. 수명 없음(부서질 때까지), 시전자당 1개: 같은 개체를 다시 세우고
+   * 이전 포탑이 살아 있었으면 replaced(이전 것은 사라진다). 체력은 시전자 레벨 배율을 받는다. 처음 spawnDelay 동안은 쏘지 않는다.
    */
   private castTurret(f: Fighter, spec: ShotSpec, dir: number) {
     const t = spec.turret;
@@ -1054,13 +1097,8 @@ export class Sim implements SimView {
     const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * t.spawnDist, y: f.pos.y + Math.sin(dir) * t.spawnDist });
     const pos = this.findLanding(f.pos, want, t.radius);
     const hp = Math.round(t.hp * powerMult(f.power));
-    const mine = this.units.filter((u): u is SimDummy => this.isSentry(u) && (u as SimDummy).ownerId === f.id);
-    let g: SimDummy | undefined = mine.find((u) => !u.alive);
-    let replaced = false;
-    if (!g && mine.length >= t.max) {
-      g = mine.reduce((a, b) => ((b.expireTick ?? 0) < (a.expireTick ?? 0) ? b : a));
-      replaced = true;
-    }
+    let g = this.units.find((u): u is SimDummy => this.isSentry(u) && (u as SimDummy).ownerId === f.id);
+    const replaced = !!g && g.alive;
     if (!g) {
       g = {
         id: this.nextId++,
@@ -1093,24 +1131,16 @@ export class Sim implements SimView {
     g.knock = null;
     g.stunnedUntilTick = undefined;
     g.ownerId = f.id;
-    g.expireTick = this.tick + Math.max(1, secToTicks(t.duration));
     g.nextFireTick = this.tick + Math.max(1, secToTicks(t.spawnDelay));
     this.events.push({ type: 'turret', unitId: f.id, turretId: g.id, pos: { ...pos }, replaced });
   }
 
   /**
-   * 포탑 한 틱: 수명이 다하면 사라지고(death), 아니면 사거리 안·보이는·시야가 트인 가장 가까운 적(파이터·더미·골렘·적 포탑)을 조준해
+   * 포탑 한 틱(수명 없음): 사거리 안·보이는·시야가 트인 가장 가까운 적(파이터·더미·골렘·적 포탑)을 조준해
    * interval마다 한 발 쏜다. 탄은 포탑 위치에서 나가지만 피해·처치는 설치한 파이터 것이고(레벨 배율 포함) 궁극기 게이지는 차지 않는다.
    * 기절 중에는 쏘지 않고, 넉백은 받지 않는다.
    */
   private stepSentry(d: SimDummy) {
-    if (this.tick >= (d.expireTick ?? 0)) {
-      d.alive = false;
-      d.hp = 0;
-      d.knock = null;
-      this.events.push({ type: 'death', unitId: d.id, pos: { ...d.pos } });
-      return;
-    }
     if ((d.stunnedUntilTick ?? 0) > this.tick) return;
     const T = getFighter('spark').super.turret!;
     let target: Unit | null = null;
@@ -2325,6 +2355,7 @@ export class Sim implements SimView {
    * breaksWalls면 지나가는 부서지는 벽을 부수며 계속 간다(단단한 벽에서만 멈춤).
    */
   private stepProjectile(p: Projectile): boolean {
+    if (p.fan) return this.stepFan(p);
     let budget = Math.min(len(p.vel) * TICK_DT, p.remaining);
     // 튕길 때마다 이번 틱의 남은 이동 거리로 다시 스윕한다(튕김 횟수가 유한하므로 끝난다)
     for (;;) {

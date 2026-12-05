@@ -121,8 +121,8 @@ test('TUNER 궁극기: 공명파 링 + 치유받는 아군(나) 위 초록 십�
   await armFreeze(page, "window.__qa.events.some((e) => e.type === 'heal')", 4);
   await page.keyboard.press('e');
   await waitFrozen(page);
-  const pulse = await waitForEvent(page, { type: 'pulse', unitId: '$player' });
-  expect(pulse.radius).toBeCloseTo(3.2, 2);
+  const pulse = await waitForEvent(page, { type: 'resonance', unitId: '$player' });
+  expect(pulse.range).toBeCloseTo(7, 2);
   const heal = await waitForEvent(page, { type: 'heal' });
   expect(heal.amount).toBeGreaterThan(0);
   expect(await fx3(page)).toBeGreaterThan(5);
@@ -343,14 +343,14 @@ test('조준 표시 TUNER: 부채꼴(음파), 공명파 원', async ({ page }, t
   await openBattle(page, 'tuner');
   await standByDummy(page);
   expect(await aimShot(page, testInfo, 'tuner', 'attack', { x: 1, y: 0 }, 'aim-tuner-attack.png')).toBe('melee:3.4');
-  expect(await aimShot(page, testInfo, 'tuner', 'super', { x: 1, y: 0 }, 'aim-tuner-super.png')).toBe('pulse:3.2');
+  expect(await aimShot(page, testInfo, 'tuner', 'super', { x: 1, y: 0 }, 'aim-tuner-super.png')).toBe('wave:7');
 });
 
 test('조준 표시 BASTION: 부채꼴 1.9, 돌진 직선(폭 1.0)', async ({ page }, testInfo) => {
   await openBattle(page, 'bastion');
   await standByDummy(page);
   expect(await aimShot(page, testInfo, 'bastion', 'attack', { x: 1, y: 0 }, 'aim-bastion-attack.png')).toBe('melee:1.9');
-  expect(await aimShot(page, testInfo, 'bastion', 'super', { x: 1, y: 0 }, 'aim-bastion-super.png')).toBe('dash:5');
+  expect(await aimShot(page, testInfo, 'bastion', 'super', { x: 1, y: 0 }, 'aim-bastion-super.png')).toBe('guard:0');
 });
 
 test('조준 표시 SPARK: 직선 5.4, 포탑 위치 원 + 사거리 링', async ({ page }, testInfo) => {

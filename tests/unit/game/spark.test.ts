@@ -30,7 +30,8 @@ describe('SPARK 스탯·분류', () => {
     expect(C.jumps).toBeLessThanOrEqual(3);
     expect(C.falloff).toBeLessThan(1);
     expect(S.kind).toBe('turret');
-    expect(T.max).toBe(2);
+    expect((T as { max?: number }).max).toBeUndefined(); // 시전자당 1개는 규칙(데이터 필드 없음)
+    expect((T as { duration?: number }).duration).toBeUndefined(); // 수명 없음
   });
 });
 
@@ -165,12 +166,13 @@ describe('SPARK 궁극기 Auto Sentry: 자동 포탑', () => {
     expect(Math.abs(t.pos.x - (p.pos.x + T.spawnDist))).toBeLessThan(1e-6);
     expect(p.superCharge).toBe(0);
     expect(ofType(ev, 'turret')).toEqual([{ type: 'turret', unitId: p.id, turretId: t.id, pos: { x: t.pos.x, y: t.pos.y }, replaced: false }]);
-    expect(t.expireTick).toBe(sim.tick + secToTicks(T.duration));
+    expect(t.expireTick).toBeUndefined(); // 수명 없음
   });
 
   it('가장 가까운 적을 조준해 interval마다 쏜다: 피해는 SPARK가 준 것, 궁극기는 안 찬다, 소환 직후 spawnDelay는 쏘지 않는다', () => {
     const { sim, p, foe } = turretScene();
     tick(sim, { [p.id]: superIn({ x: 1, y: 0 }) });
+    const castTick = sim.tick;
     const t = turrets(sim)[0]!;
     // 더 가까운 적을 하나 더: 포탑은 가장 가까운 쪽
     const hits: Array<{ tick: number; src: EntityId; dmg: number; target: EntityId }> = [];
@@ -182,7 +184,7 @@ describe('SPARK 궁극기 Auto Sentry: 자동 포탑', () => {
       }
     }
     expect(shots.length).toBeGreaterThanOrEqual(5);
-    expect(shots[0]! - t.expireTick! + secToTicks(T.duration)).toBeGreaterThanOrEqual(secToTicks(T.spawnDelay));
+    expect(shots[0]! - castTick).toBeGreaterThanOrEqual(secToTicks(T.spawnDelay));
     for (let i = 1; i < shots.length; i++) expect(shots[i]! - shots[i - 1]!).toBe(secToTicks(T.interval));
     expect(hits.length).toBeGreaterThanOrEqual(4);
     for (const h of hits) {
@@ -271,7 +273,7 @@ describe('SPARK 궁극기 Auto Sentry: 자동 포탑', () => {
     expect(p.superCharge).toBe(0);
   });
 
-  it('시전자당 최대 2개: 세 번째를 세우면 가장 오래된 포탑을 다시 세운다(replaced), 개체는 늘지 않는다', () => {
+  it('시전자당 최대 1개: 다시 세우면 이전 포탑을 새 자리로 교체한다(replaced), 개체는 늘지 않는다. 부서진 뒤 다시 세우면 replaced가 아니다', () => {
     const { sim, p } = turretScene();
     tick(sim, { [p.id]: superIn({ x: 1, y: 0 }) });
     const first = turrets(sim)[0]!;
@@ -279,21 +281,31 @@ describe('SPARK 궁극기 Auto Sentry: 자동 포탑', () => {
     p.superCharge = 1;
     p.pos = { x: 3.5, y: 8.5 };
     const ev2 = tick(sim, { [p.id]: superIn({ x: 1, y: 0 }) });
-    expect(turrets(sim)).toHaveLength(2);
-    expect(ofType(ev2, 'turret')[0]!.replaced).toBe(false);
-    run(sim, 10);
+    expect(turrets(sim)).toHaveLength(1);
+    expect(turrets(sim).filter((d) => d.alive)).toHaveLength(1);
+    expect(ofType(ev2, 'turret')[0]!.replaced).toBe(true);
+    expect(ofType(ev2, 'turret')[0]!.turretId).toBe(first.id);
+    expect(first.pos.y).toBeCloseTo(8.5, 6);
+    expect(first.hp).toBe(first.maxHp);
+    // 부서진 뒤에는 새로 세운다
+    first.hp = 0;
+    first.alive = false;
+    run(sim, 5);
     p.superCharge = 1;
-    p.pos = { x: 3.5, y: 3.5 };
     const ev3 = tick(sim, { [p.id]: superIn({ x: 1, y: 0 }) });
-    expect(turrets(sim)).toHaveLength(2);
-    expect(ofType(ev3, 'turret')[0]!.replaced).toBe(true);
-    expect(turrets(sim).filter((d) => d.alive)).toHaveLength(2);
-    // 가장 오래된 첫 포탑이 새 자리로 옮겨졌다
-    expect(first.pos.y).toBeCloseTo(3.5, 6);
-    expect(ofType(ev3, 'turret')[0]!.turretId).toBe(first.id);
+    expect(turrets(sim)).toHaveLength(1);
+    expect(ofType(ev3, 'turret')[0]!.replaced).toBe(false);
+    expect(first.alive).toBe(true);
+    // 다른 SPARK의 포탑은 따로 센다
+    const sim2 = makeSim(testMap(30, 15, [[3, 7, 'A']]), [{ id: 'spark' }, { id: 'spark', spawnIndex: 1 }], { dummies: false });
+    const [a, b] = fighters(sim2) as [ReturnType<typeof fighters>[number], ReturnType<typeof fighters>[number]];
+    a.superCharge = 1;
+    b.superCharge = 1;
+    tick(sim2, { [a.id]: superIn({ x: 1, y: 0 }), [b.id]: superIn({ x: 1, y: 0 }) });
+    expect(turrets(sim2)).toHaveLength(2);
   });
 
-  it('수명(duration)이 다하면 사라진다(death 사건), 11레벨이면 체력 배율, 피해 배율이 붙는다. 밀리지 않고 기절하면 쏘지 않는다', () => {
+  it('수명이 없다(60초가 지나도 부서지기 전까진 그대로), 11레벨이면 체력 배율, 피해 배율이 붙는다. 밀리지 않고 기절하면 쏘지 않는다', () => {
     const { sim, p, foe } = turretScene({ power: 11 });
     tick(sim, { [p.id]: superIn({ x: 1, y: 0 }) });
     const t = turrets(sim)[0]!;
@@ -310,9 +322,9 @@ describe('SPARK 궁극기 Auto Sentry: 자동 포탑', () => {
     const stunnedShots = ofType(run(sim, secToTicks(1) - 1), 'attack').filter((e) => e.unitId === t.id);
     expect(stunnedShots).toHaveLength(0);
     expect(t.pos.x).toBe(x0);
-    const ev = runUntil(sim, () => !t.alive, secToTicks(T.duration) + 10);
-    expect(t.alive).toBe(false);
-    expect(ofType(ev, 'death').some((d) => d.unitId === t.id)).toBe(true);
+    const ev = run(sim, secToTicks(60));
+    expect(t.alive).toBe(true);
+    expect(ofType(ev, 'death').some((d) => d.unitId === t.id)).toBe(false);
   });
 
   it('연습장 turret 더미(ownerId 없음)는 SPARK 포탑(소환물)과 구분된다', () => {

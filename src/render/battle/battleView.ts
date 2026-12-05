@@ -824,15 +824,9 @@ export class BattleView {
           this.nfx.summonRise(e.pos, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
         }
-        case 'pulse': {
-          // TUNER 공명파(임시 원형): 링 확장 + 범위 안 적은 밀리는 줄. 치유 반짝임은 heal 사건에서
-          const cu = this.units.get(e.unitId)?.unit;
-          this.nfx3.resonance(e.pos, e.radius, this.shotColor(cu));
-          for (const o of this.lastSim?.units ?? []) {
-            if (!cu || o.team === cu.team || !o.alive || o.id === e.unitId) continue;
-            const d = Math.hypot(o.pos.x - e.pos.x, o.pos.y - e.pos.y);
-            if (d <= e.radius && !this.units.get(o.id)?.hidden) this.nfx3.pushMark(o.pos, Math.atan2(o.pos.y - e.pos.y, o.pos.x - e.pos.x));
-          }
+        case 'resonance': {
+          // TUNER 치유 공명파(임시: 시전 지점 링만. 부채꼴 파면 이펙트는 다음 단계). 치유 반짝임은 heal 사건에서
+          this.nfx3.resonance(e.pos, 2, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
         }
         case 'heal': {
@@ -1201,7 +1195,7 @@ export class BattleView {
       case 'dash': {
         // 넓은 탄(KARIA Q 폭 1.35)은 탄 지름만큼 넓게
         const wide = 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0;
-        const width = kind === 'dash' ? ('guard' in d && d.guard ? 1.0 : 0.9) : wide || 0.35;
+        const width = kind === 'dash' ? 0.9 : wide || 0.35;
         const geo = new THREE.PlaneGeometry(range, width);
         geo.translate(range / 2, 0, 0);
         flat(geo);
@@ -1260,17 +1254,18 @@ export class BattleView {
         }
         break;
       }
-      case 'pulse': {
-        // TUNER 공명파(임시): 시전자 중심 반지름 radius의 원. 치유 범위라 초록
-        const pr = 'pulse' in d && d.pulse ? d.pulse.radius : range;
+      case 'wave': {
+        // TUNER 치유 공명파(임시): 조준 방향 부채꼴(데이터 각도·사거리), 치유라 초록
         const healMat = new THREE.MeshBasicMaterial({ color: '#6dff9a', transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
-        for (const geo of [new THREE.CircleGeometry(pr, 48), new THREE.RingGeometry(pr - 0.08, pr, 48)]) {
-          const m = new THREE.Mesh(geo, healMat);
-          m.rotation.x = -Math.PI / 2;
-          group.add(m);
-        }
+        const wspread = THREE.MathUtils.degToRad(Math.max(8, d.spreadDeg));
+        const m = new THREE.Mesh(new THREE.CircleGeometry(range, 48, -wspread / 2, wspread), healMat);
+        m.rotation.x = -Math.PI / 2;
+        group.add(m);
         break;
       }
+      case 'guard':
+        // BASTION 방패: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
+        break;
       case 'turret': {
         // SPARK 포탑: 설치 위치(앞 spawnDist) 원 + 그 자리를 중심으로 한 사거리 옅은 링
         const tt = 'turret' in d && d.turret ? d.turret : null;

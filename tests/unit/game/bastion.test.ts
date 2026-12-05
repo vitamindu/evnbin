@@ -24,11 +24,18 @@ describe('BASTION 스탯·분류', () => {
     expect(A.kind).toBe('melee');
     expect(A.count).toBeGreaterThanOrEqual(2);
     expect(A.range).toBeLessThanOrEqual(2.5); // 짧은 사거리
-    expect(S.kind).toBe('dash');
+    expect(A.spreadDeg).toBe(120);
+    expect(A.range).toBe(1.9);
+    expect(A.damage).toBe(300);
+    expect(S.kind).toBe('guard');
     expect(G.reduce).toBe(0.6);
-    // 돌진은 이동기지만 암살자가 아니라 탱커다
-    expect(hasMobilitySkill(BASTION)).toBe(true);
-    expect(BASTION.group).not.toBe('assassin');
+    expect(G.durationSec).toBe(5);
+    // 돌진이 빠져 이동기가 아니다(그래도 탱커)
+    expect(hasMobilitySkill(BASTION)).toBe(false);
+    expect(S.damage).toBe(0);
+    expect(S.knockback).toBe(0);
+    expect(S.projectileSpeed).toBe(0);
+    expect((G as { lingerSec?: number }).lingerSec).toBeUndefined();
   });
 });
 
@@ -97,60 +104,58 @@ describe('BASTION 기본 공격 Plate Jabs: 근접 3연타', () => {
 });
 
 /** BASTION 한 명과 앞쪽 더미. 궁극기를 쓴 직후 */
-function rush(opts: { power?: number } = {}) {
+function shield(opts: { power?: number } = {}) {
   const sim = new Sim({
-    map: testMap(30, 11, [[3, 5, 'A'], [7, 5, 'd'], [8, 4, 'd']]),
+    map: testMap(30, 11, [[3, 5, 'A'], [5, 5, 'd'], [6, 4, 'd']]),
     seed: 1,
     dummies: true,
     fighters: [{ fighterId: 'bastion', team: 0, controller: 'player', spawnIndex: 0, ...(opts.power ? { power: opts.power } : {}) }],
   });
   const p = fighters(sim)[0]!;
   p.superCharge = 1;
-  const ev = tick(sim, { [p.id]: superIn({ x: 1, y: 0 }) });
-  return { sim, p, ev, ds: dummies(sim) };
+  const start = { ...p.pos };
+  const ev = tick(sim, { [p.id]: superIn(null) });
+  return { sim, p, ev, ds: dummies(sim), start };
 }
 
-describe('BASTION 궁극기 Bulwark Rush: 방패 돌진', () => {
-  it('돌진: 사거리만큼 앞으로 가며 길목의 적에게 한 번씩 피해 + 약한 밀침, 벽은 안 부순다', () => {
-    const { sim, p, ev, ds } = rush();
-    const startX = p.pos.x;
-    expect(ofType(ev, 'attack')).toHaveLength(1);
-    expect(p.action?.kind).toBe('dash');
+describe('BASTION 궁극기 Bulwark Rush: 5초 방패(돌진 없음)', () => {
+  it('즉시 발동(조준 없음): 이동·돌진·피해·밀침 없이 방패만. 게이지는 0', () => {
+    const { sim, p, ev, ds, start } = shield();
     expect(p.superCharge).toBe(0);
-    const evs = runUntil(sim, () => p.action === null, 120);
-    const hits = ofType(evs, 'hit');
-    for (const d of ds) {
-      expect(hits.filter((h) => h.targetId === d.id).length, `dummy ${d.id}`).toBeLessThanOrEqual(1);
-    }
-    const onPath = ds.find((d) => d.spawn.y === 5.5)!;
-    expect(hits.filter((h) => h.targetId === onPath.id)).toHaveLength(1);
-    expect(hits.find((h) => h.targetId === onPath.id)!.damage).toBe(S.damage);
-    expect(p.pos.x - startX).toBeGreaterThan(S.range - 0.5);
-    expect(p.pos.x - startX).toBeLessThanOrEqual(S.range + 0.01);
-    // 약한 밀침: 맞은 더미가 밀려난다(거리 knockback)
-    run(sim, 20);
-    expect(onPath.pos.x).toBeGreaterThan(onPath.spawn.x + 0.3);
-    expect(S.knockback).toBeLessThan(2.5); // BOULDER(2.5)보다 약하다
+    expect(p.action).toBeNull();
+    expect(ofType(ev, 'hit')).toHaveLength(0);
+    const before = ds.map((d) => ({ ...d.pos }));
+    run(sim, 30);
+    expect(p.pos).toEqual(start);
+    ds.forEach((d, i) => {
+      expect(d.hp).toBe(d.maxHp);
+      expect(d.pos.x).toBeCloseTo(before[i]!.x, 9);
+    });
     expect(S.breaksWalls).toBe(false);
   });
 
-  it('돌진이 시작되면 guard 사건(방패)이 나오고, 돌진 시간 + 3초 동안 받는 피해가 60% 줄어든다', () => {
-    const { sim, p, ev } = rush();
+  it('시전 순간부터 5초: guard 사건이 나오고 untilTick = 시전 틱 + 5초, 그 틱에 풀린다', () => {
+    const { sim, p, ev } = shield();
     const g = ofType(ev, 'guard');
     expect(g).toHaveLength(1);
-    const dashTicks = Math.ceil((S.range / S.projectileSpeed) * TICK_RATE);
-    const until = sim.tick + dashTicks + secToTicks(G.lingerSec);
+    const until = sim.tick + secToTicks(G.durationSec);
     expect(g[0]).toEqual({ type: 'guard', unitId: p.id, untilTick: until, reduce: G.reduce });
     expect(p.damageReduceUntilTick).toBe(until);
     expect(p.damageReduceAmount).toBe(G.reduce);
+    runUntil(sim, () => sim.tick >= until - 1, 400);
+    expect(p.damageReduceUntilTick).toBe(until);
+    tick(sim);
+    expect(p.damageReduceUntilTick).toBeUndefined();
+    expect(p.damageReduceAmount).toBeUndefined();
   });
 
-  it('피해 감소: 돌진 중·돌진 직후에는 40%만 받고, 끝나면 그대로 받는다. 레벨 배율 뒤에 줄인다', () => {
+  it('피해 감소: 5초 안에는 40%만 받고, 끝나면 그대로 받는다', () => {
     const sim = makeSim(testMap(40, 11, [[3, 5, 'A'], [30, 5, 'Z']]), [{ id: 'bastion' }, { id: 'totem', team: 1 }], { dummies: false });
     const [me, foe] = fighters(sim) as [ReturnType<typeof fighters>[number], ReturnType<typeof fighters>[number]];
     const shotDamage = (): number => {
       foe.pos = { x: me.pos.x + 2.5, y: me.pos.y };
       foe.ammo = foe.maxAmmo;
+      me.hp = me.maxHp;
       const ev = tick(sim, { [foe.id]: attack({ x: -1, y: 0 }) });
       const evs = ev.concat(run(sim, ticksFor(3, 12) + 4));
       return ofType(evs, 'hit').filter((h) => h.targetId === me.id).reduce((s, h) => s + h.damage, 0);
@@ -159,24 +164,17 @@ describe('BASTION 궁극기 Bulwark Rush: 방패 돌진', () => {
     expect(normal).toBe(getFighter('totem').attack.damage);
     me.hp = me.maxHp;
     me.superCharge = 1;
-    tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
-    // 돌진 중
-    expect(me.action?.kind).toBe('dash');
-    foe.pos = { x: me.pos.x + 3, y: me.pos.y };
-    const during = ofType(tick(sim, { [foe.id]: attack({ x: -1, y: 0 }) }).concat(run(sim, 5)), 'hit').filter((h) => h.targetId === me.id);
-    // 돌진 직후(끝난 뒤 2.5초 지점)
-    runUntil(sim, () => me.action === null, 60);
-    me.hp = me.maxHp;
-    run(sim, secToTicks(2.5));
+    tick(sim, { [me.id]: superIn(null) });
+    const start = sim.tick;
+    expect(shotDamage()).toBe(Math.round(normal * (1 - G.reduce)));
+    // 4초 지점에도 유지
+    run(sim, secToTicks(4) - (sim.tick - start));
     expect(me.damageReduceUntilTick).toBeGreaterThan(sim.tick);
-    const lingering = shotDamage();
-    expect(lingering).toBe(Math.round(normal * (1 - G.reduce)));
-    // 3초가 지나면 끝
+    expect(shotDamage()).toBe(Math.round(normal * (1 - G.reduce)));
+    // 5초가 지나면 끝
     runUntil(sim, () => me.damageReduceUntilTick === undefined, 200);
-    expect(me.damageReduceAmount).toBeUndefined();
-    me.hp = me.maxHp;
+    expect(sim.tick - start).toBeGreaterThanOrEqual(secToTicks(G.durationSec) - 2);
     expect(shotDamage()).toBe(normal);
-    expect(during.length === 0 || during.every((h) => h.damage === Math.round(normal * (1 - G.reduce)))).toBe(true);
   });
 
   it('11레벨: 피해(레벨 배율) 뒤에 줄인다, 쓰러지면 방패가 풀린다', () => {
@@ -191,8 +189,7 @@ describe('BASTION 궁극기 Bulwark Rush: 방패 돌진', () => {
     });
     const [me, foe] = fighters(sim) as [ReturnType<typeof fighters>[number], ReturnType<typeof fighters>[number]];
     me.superCharge = 1;
-    tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
-    runUntil(sim, () => me.action === null, 60);
+    tick(sim, { [me.id]: superIn(null) });
     foe.pos = { x: me.pos.x + 2.5, y: me.pos.y };
     const evs = tick(sim, { [foe.id]: attack({ x: -1, y: 0 }) }).concat(run(sim, 12));
     const dmg = ofType(evs, 'hit').filter((h) => h.targetId === me.id)[0]!.damage;
@@ -209,20 +206,21 @@ describe('BASTION 궁극기 Bulwark Rush: 방패 돌진', () => {
     expect(me.damageReduceUntilTick).toBeUndefined();
   });
 
-  it('속박 중에는 돌진·방패를 쓸 수 없다', () => {
+  it('속박 중에도 방패는 펼친다(속박은 이동기만 막는다). 게이지가 1이 아니면 쓰지 못한다', () => {
     const sim = makeSim(testMap(20, 11, [[3, 5, 'A']]), [{ id: 'bastion' }], { dummies: false });
     const p = fighters(sim)[0]!;
+    p.superCharge = 0.9;
+    expect(ofType(tick(sim, { [p.id]: superIn(null) }), 'guard')).toHaveLength(0);
     p.superCharge = 1;
     p.rootedUntilTick = sim.tick + 100;
-    const ev = tick(sim, { [p.id]: superIn({ x: 1, y: 0 }) });
-    expect(ofType(ev, 'guard')).toHaveLength(0);
-    expect(p.damageReduceUntilTick).toBeUndefined();
-    expect(p.superCharge).toBe(1);
+    const ev = tick(sim, { [p.id]: superIn(null) });
+    expect(ofType(ev, 'guard')).toHaveLength(1);
+    expect(p.superCharge).toBe(0);
   });
 });
 
 describe('BASTION 봇', () => {
-  it('적에게 붙어서 연타하고, 게이지가 차면 돌진한다', () => {
+  it('적에게 붙어서 연타하고, 게이지가 차면 적이 가까울 때 방패를 펼친다', () => {
     const sim = new Sim({
       map: testMap(24, 11, [[3, 5, 'A'], [8, 5, 'Z']]),
       seed: 5,

@@ -69,7 +69,9 @@
 - 골렘이 수풀에 들어갔을 때의 보임 규칙은 엔진(`isVisibleTo`)을 따른다(렌더에서 따로 처리하지 않음).
 - 이펙트는 느린 화면(swiftshader)에서만 눈으로 확인했다. 실제 태블릿(90Hz)에서의 체감 길이는 미확인.
 
-## 6. 4~6번 파이터 (TUNER · BASTION · SPARK, 패치 1.0.13)
+## 6. 4~6번 파이터 (TUNER · BASTION · SPARK, 패치 1.0.13, 궁극기 재설계 1.0.14)
+**패치 1.0.14 변경**: TUNER·BASTION 기본 공격 부채꼴 120°, TUNER 궁극기는 부채꼴 치유 투사체(`wave`), BASTION 궁극기는 돌진 없는 5초 방패(`guard`), SPARK 포탑은 수명 없음·시전자당 1개. 아래 표·설명은 변경 후 기준이다.
+
 엔진·데이터·봇·테스트·임시 도형 모델까지 구현했다(정식 모델·이펙트·UI 정리는 다음 단계). 수치는 **11레벨 기준**, `src/data/fighters.ts`에는 ÷2. 이름·외형·기술은 모두 이 프로젝트의 오리지널이다.
 
 ### 6-1. 수치표
@@ -89,7 +91,7 @@
 |---|---|---|---|
 | 종류 | `melee`(즉발 부채꼴) | `melee` 다단(count 3, 간격 0.1초) | `burst` 1발 + 연쇄(`chain`) |
 | 피해 (데이터 / 11레벨) | 650 / 1300 | 300×3 / 600×3(전부 맞으면 1800) | 750 / 1500(첫 적) |
-| 사거리·모양 | 3.4, 80° 부채꼴(시야가 트인 모든 적) | 1.9, 110° 부채꼴 | 5.4, 탄속 11, 관통 없음 |
+| 사거리·모양 | 3.4, **120°** 부채꼴(시야가 트인 모든 적) | 1.9, **120°** 부채꼴 | 5.4, 탄속 11, 관통 없음 |
 | 탄창·재장전 | 3칸·1.3초 | 3칸·1.0초 | 3칸·1.5초 |
 | 적중당 궁극기 충전 | 0.14 | 0.04(연타 한 번마다) | 0.09(연쇄로 맞은 적마다) |
 | 특징 | 아군은 다치지 않는다 | 연타 중에도 이동 가능, 맞으면 탱커 게이지(자기 충전의 30%) | 첫 적 100% → 둘째 70% → 셋째 49%(`jumps` 2, 튕김 거리 2.8, `falloff` 0.7). 벽 너머·보이지 않는 적·아군 제외 |
@@ -97,25 +99,25 @@
 ### 6-3. 궁극기 (R)
 | | TUNER Grand Resonance | BASTION Bulwark Rush | SPARK Auto Sentry |
 |---|---|---|---|
-| 종류 | `pulse`(새) | `dash` + `guard`(새 필드) | `turret`(새) |
-| 핵심 수치 | 몸 중심 반지름 3.2. 범위 안 아군(자신 포함) **최대 체력의 30% 치유**(고정량이 아니라 비율을 골랐다), 적은 피해 없이 1.2칸 밀려남 | 5칸 돌진(초속 7.5), 길목의 적에게 700 / 1400 한 번씩 + 1.2칸 밀침, 벽은 안 부순다. 돌진 시작부터 끝난 뒤 3초까지 **받는 피해 −60%** | 조준 방향 1.4칸 앞에 포탑 설치. 체력 1800 / 3600, 한 발 130 / 260, 간격 0.6초, 사거리 5.2, 탄속 11, 수명 14초, 반지름 0.4, 처음 0.5초 대기. **시전자당 최대 2개** |
+| 종류 | `wave`(새, 부채꼴 치유 투사체) | `guard`(새, 조준 없이 즉시) | `turret`(새) |
+| 핵심 수치 | 조준 방향 **120° 부채꼴**, 사거리 **7**(기본 3.4), 속도 10, **벽 무시·관통**. 닿은 아군(자신 포함) **최대 체력의 30% 치유**(한 번씩, 시전자는 시전 순간), **적은 피해·밀침 없이 무효과** | 이동·돌진·피해·밀침 없음. 시전 순간부터 **5초 동안 받는 피해 −60%** | 조준 방향 1.4칸 앞에 포탑 설치. 체력 1800 / 3600, 한 발 130 / 260, 간격 0.6초, 사거리 5.2, 탄속 11, 반지름 0.4, 처음 0.5초 대기. **수명 없음(부서질 때까지), 시전자당 1개(다시 설치하면 교체)** |
 | 아군 | 치유 | - | 포탑은 아군을 쏘지 않는다 |
-| 레벨 배율 | 치유는 체력 비율이라 **배율 없음** | 피해에 배율, 감소는 배율을 곱한 뒤 적용 | 포탑 체력·피해에 시전자 레벨 배율 |
+| 레벨 배율 | 치유는 체력 비율이라 **배율 없음** | 들어오는 피해에 배율을 곱한 뒤 감소 적용 | 포탑 체력·피해에 시전자 레벨 배율 |
 
 ### 6-4. 설계 결정
-- **치유(TUNER)**: 새 SuperKind `pulse`. 범위 안 살아 있는 아군 파이터마다 `heal`(private) → `heal` 사건 `{targetId, amount(실제 회복량), sourceId: 시전자}`. 가득 찬 아군은 사건이 없다. 적(더미 포함)은 시야가 트인 경우에만 시전자 반대쪽으로 `knockback`만큼 밀리고 피해는 없다. 치유로는 궁극기가 차지 않는다. 사건 `pulse {unitId, pos, radius}`. CHAINER가 복사하면 시전자 기준으로 동작한다.
-- **방패(BASTION)**: `Fighter.damageReduceUntilTick`·`damageReduceAmount`를 새로 뒀다. `Sim.damage()`가 레벨 배율을 곱한 뒤 `Math.round(amount × (1 − reduce))`로 줄이므로 화면의 피해 숫자도 줄어든 값이다(지대·충격파 등 모든 피해에 적용). 돌진이 끝난 뒤에도 `lingerSec` 동안 유지, 쓰러지거나 부활하면 초기화, 속박 중에는 돌진 자체가 안 나가 방패도 없다. 사건 `guard {unitId, untilTick, reduce}`. 다단 `melee`는 연사(`burst` 행동)와 같은 틱 규칙으로 간격마다 `doMelee`를 부른다(`melee` 사건이 연타마다 나온다). BASTION은 11레벨 체력 11000이라 `isTankByHp`와 분류 탱커가 일치하고, 피해를 입으면 궁극기가 조금 찬다. 이동기(돌진)가 있어도 암살자가 아니라 탱커다(BOULDER와 같다).
+- **치유(TUNER)**: 새 SuperKind `wave`. 별도 개체 없이 기존 `Projectile`에 `fan {origin, dir, spreadDeg, range, healRatio}`를 달았다(스냅샷·`SimView.projectiles`·서버가 그대로 실어 나름, 프로토콜 변경 없음). `pos`는 파면 중심(origin + dir × 진행 거리), 부채꼴 반지름은 진행 거리(range − remaining). 매 틱 파면이 초속 10으로 나아가며(벽 무시, `stepFan`) 부채꼴 안(몸 반지름만큼 여유)에 들어온 살아 있는 아군 파이터를 `hitIds`로 한 번씩만 치유한다 → `heal`(private) → `heal` 사건 `{targetId, amount(실제 회복량), sourceId: 시전자}`. 시전자는 시전 순간(`hitIds`에 미리 넣고) 치유. 가득 찬 아군은 사건이 없다. 적·더미·소환물은 아예 판정 대상이 아니다. 치유로는 궁극기가 차지 않는다. 사거리 끝에서 `projectileEnd(range)`로 사라진다. 시전 사건 `resonance {unitId, projectileId, pos, dir, spreadDeg, range, speed}`. CHAINER가 복사하면 시전자 기준으로 동작한다.
+- **방패(BASTION)**: 새 SuperKind `guard`(`dash`가 아니어서 조준 없이 즉시 발동, 바라보는 방향 유지). `Fighter.damageReduceUntilTick`·`damageReduceAmount`: 시전 틱 + `durationSec`(5초)까지 유지. `Sim.damage()`가 레벨 배율을 곱한 뒤 `Math.round(amount × (1 − reduce))`로 줄이므로 화면의 피해 숫자도 줄어든 값이다(지대·충격파 등 모든 피해에 적용). 쓰러지거나 부활하면 초기화. 속박은 이동기만 막으므로 속박 중에도 펼칠 수 있다. 사건 `guard {unitId, untilTick, reduce}`. 다단 `melee`는 연사(`burst` 행동)와 같은 틱 규칙으로 간격마다 `doMelee`를 부른다(`melee` 사건이 연타마다 나온다). BASTION은 11레벨 체력 11000이라 `isTankByHp`와 분류 탱커가 일치하고, 피해를 입으면 궁극기가 조금 찬다. 이제 이동기가 없다(`hasMobilitySkill` false).
 - **연쇄(SPARK)**: `Projectile.chain`. 탄이 첫 적을 맞힌 같은 틱에 `chainFrom`이 처리한다(날아가는 연쇄 탄 없음). 후보는 살아 있고 맞힐 수 있으며 우리 팀 시야에 보이는(수풀 규칙) 적이고 직전 적과 벽이 없어야 한다(`hasLineOfSight`). 가장 가까운 적부터(같으면 `units` 순서), 이미 맞은 적은 건너뛴다. 튈 때마다 사건 `arc {unitId, fromId, toId, from, to}`와 일반 `hit`. 연쇄 적중마다 궁극기 충전.
-- **포탑(SPARK)**: 새 유닛 종류 대신 기존 **turret 더미를 확장**했다: `Dummy {behavior: 'turret', ownerId, expireTick}`. `ownerId`가 있으면 소환물(SPARK 포탑), 없으면 연습장 turret 더미다. 골렘과 같은 규칙: `isSummon`(골렘·포탑)을 때려서는 궁극기가 안 차고 KO 점수도 없으며, 부서지거나 수명이 다하면 `death` 사건과 함께 사라져 되살아나지 않는다(개체는 남아 다시 쓴다). 시전자당 최대 `max`(2)개: 죽은 개체를 먼저 다시 쓰고, 모두 살아 있으면 `expireTick`이 가장 작은(가장 오래된) 포탑을 새 자리에 다시 세운다(`turret` 사건 `{unitId, turretId, pos, replaced}`). 포탑은 사거리 안·보이는·시야가 트인 가장 가까운 적(파이터·더미·골렘·적 포탑)에게 interval마다 한 발을 쏜다. 탄은 `Projectile.ownerId = 포탑`, `creditId = 설치한 파이터`: 피해·KO 점수·피해량 집계는 **설치한 파이터 것**(레벨 배율 포함)이지만 설치한 파이터의 궁극기는 차지 않는다. 포탑은 밀리지 않고, 기절하면 쏘지 않는다. 공 모드 킥오프에서는 골렘·포탑이 사라진다.
-- **봇**: TUNER는 범위 안 아군이 체력 60% 미만이면 공명파(적이 없어도), BASTION은 적이 돌진 사거리의 90% 안·시야가 트이면 돌진하고 기본 연타는 붙어서(사거리 70% 유지), SPARK는 적이 포탑 사거리+1 안에서 시야가 트이면 포탑을 세운다.
+- **포탑(SPARK)**: 새 유닛 종류 대신 기존 **turret 더미를 확장**했다: `Dummy {behavior: 'turret', ownerId}`. `ownerId`가 있으면 소환물(SPARK 포탑), 없으면 연습장 turret 더미다. 골렘과 같은 규칙: `isSummon`(골렘·포탑)을 때려서는 궁극기가 안 차고 KO 점수도 없으며, 부서지면 `death` 사건과 함께 사라져 되살아나지 않는다(개체는 남아 다시 쓴다). **수명 없음**(`expireTick`을 쓰지 않는다. 부서질 때까지 유지)·**시전자당 1개**: 다시 설치하면 같은 개체를 새 자리에 새 체력으로 다시 세운다(살아 있던 것을 교체하면 `turret` 사건 `{unitId, turretId, pos, replaced: true}`, 부서진 뒤면 false). 시전자가 쓰러져도 포탑은 그대로 남는다(기존 동작 유지). 연습장·킥오프 규칙은 그대로(공 모드 킥오프에서 골렘·포탑이 사라진다). 포탑은 사거리 안·보이는·시야가 트인 가장 가까운 적(파이터·더미·골렘·적 포탑)에게 interval마다 한 발을 쏜다. 탄은 `Projectile.ownerId = 포탑`, `creditId = 설치한 파이터`: 피해·KO 점수·피해량 집계는 **설치한 파이터 것**(레벨 배율 포함)이지만 설치한 파이터의 궁극기는 차지 않는다. 포탑은 밀리지 않고, 기절하면 쏘지 않는다.
+- **봇**: TUNER는 사거리 안 아군(자신 제외 가까운 순)이 체력 60% 미만이면 그 아군 쪽으로 치유파를(적이 없어도, 자신만 다쳤으면 자동 조준), BASTION은 적이 기본 사거리+2 안이면 방패를 펼치고 기본 연타는 붙어서(사거리 70% 유지), SPARK는 적이 포탑 사거리+1 안에서 시야가 트이면 포탑을 세운다.
 - **분류**: TUNER는 이 프로젝트 첫 서포터. 분류별 목록(18명): 탱커 BOULDER·GRIZZLE·BASTION, 딜러 VOLLEY·HINAKO·FUSE·SHARD·PRISM·TOTEM·ORBIT·ALEMBIC·SPARK, 인파이터 RIVET, 서포터 TUNER, 암살자 REAPER·FISTER·CHAINER·KARIA.
 
 ### 6-5. 새 공개 타입·함수·사건 (렌더·UI가 알아야 할 점)
-- `FighterId`: `'tuner' | 'bastion' | 'spark'`, `Role`: `'support' | 'engineer'`, `SuperKind`: `'pulse' | 'turret'`.
-- `AttackDef.chain {jumps, range, falloff}`, `SuperDef.pulse {radius, healRatio}`, `SuperDef.guard {reduce, lingerSec}`, `SuperDef.turret {hp, damage, interval, range, shotSpeed, shotRadius, duration, radius, spawnDist, spawnDelay, max}`.
-- `Fighter.damageReduceUntilTick`·`damageReduceAmount`(방패 중인지는 `damageReduceUntilTick > tick`), `Projectile.chain`·`creditId`, `Dummy.ownerId`·`expireTick`(포탑도 사용; 포탑 판별 = `behavior === 'turret' && ownerId !== undefined`).
-- 사건: `pulse`, `guard`, `arc`, `turret`(위 설명). 포탑의 발사는 `attack {unitId: 포탑}`. 피해 숫자의 `sourceId`는 설치한 파이터다.
-- 조준 표시: `melee`는 기존 부채꼴, BASTION `dash`는 기존 직선, TUNER `pulse`는 **전용 조준 모양이 아직 없어** 사거리 직선으로 그려진다(원이 좋다), SPARK `turret`도 마찬가지(포탑 위치 원 + 사거리 길이 좋다).
+- `FighterId`: `'tuner' | 'bastion' | 'spark'`, `Role`: `'support' | 'engineer'`, `SuperKind`: `'wave' | 'guard' | 'turret'`.
+- `AttackDef.chain {jumps, range, falloff}`, `SuperDef.wave {healRatio}`(각도·사거리·속도는 `spreadDeg`·`range`·`projectileSpeed`), `SuperDef.guard {reduce, durationSec}`, `SuperDef.turret {hp, damage, interval, range, shotSpeed, shotRadius, radius, spawnDist, spawnDelay}`(`duration`·`max` 삭제).
+- `Fighter.damageReduceUntilTick`·`damageReduceAmount`(방패 중인지는 `damageReduceUntilTick > tick`), `Projectile.chain`·`creditId`·**`fan`**(TUNER 치유파), `Dummy.ownerId`(포탑 판별 = `behavior === 'turret' && ownerId !== undefined`; `expireTick`은 골렘만).
+- 사건: **`resonance`**(옛 `pulse` 교체), `guard`, `arc`, `turret`(위 설명). 포탑의 발사는 `attack {unitId: 포탑}`. 피해 숫자의 `sourceId`는 설치한 파이터다.
+- 조준 표시: `melee`는 기존 부채꼴(120°), TUNER `wave`는 120° 부채꼴 사거리 7(임시로 `aimShape`에 초록 부채꼴을 넣음), BASTION `guard`는 즉시 발동이라 조준 표시 없음, SPARK `turret`은 포탑 위치 원 + 사거리 링.
 - 렌더는 임시: 모델은 `fighterModel.ts`의 최소 도형(`buildTuner`·`buildBastion`·`buildSpark`), 포탑은 연습장 turret 더미 모델(보라색)을 그대로 쓴다(팀 링·체력 막대 이름·정식 포탑 모델은 다음 단계).
 
 ### 6-5b. 렌더·UI 단계 (구현 완료, `docs/07` §8-2b·`docs/08` 참고)
@@ -123,6 +125,7 @@
 - **엔진 변경 때문에 교체가 필요한 렌더 부분**: ① TUNER 궁극기가 부채꼴 초록 관통 투사체로 바뀌면 `pulse` 원형 이펙트(`resonance`)·원형 조준(`aimShape` `pulse`)을 교체, 치유 반짝임(`heal` 사건 처리)은 유지. ② BASTION 궁극기에서 돌진이 빠지면 `aimShape`의 `dash`(폭 1.0)·테스트(`dash:5`)를 방패 상태용으로 교체(돌진 연출은 만들지 않았고 오라·HUD 아이콘만 있다). ③ 포탑이 수명 없는 1개로 바뀌면 `sentryBreak`는 파괴 때만 쓰이므로 그대로, 포탑 설치 이펙트의 '교체(replaced)'는 쓰지 않는다. ④ 부채꼴 각도(80°→120°)는 `melee` 사건의 `spreadDeg`·데이터를 그대로 읽으므로 렌더에 상수가 없다(테스트의 `melee:3.4`·`melee:1.9` 사거리만 확인).
 
 ### 6-6. 남은 일
+- **1.0.14 렌더 후속(다음 단계)**: 엔진 변경에 맞춰 ① TUNER 치유파 부채꼴 파면 이펙트(`resonance` 사건 + `Projectile.fan`의 origin·dir·spreadDeg·range·pos로 그림, 지금은 시전 지점 링 임시), ② BASTION 방패는 `guard` 사건·`damageReduceUntilTick`로 오라만(돌진 연출 없음, 조준 표시 없음), ③ 포탑 `replaced` 이펙트는 교체 연출로 사용 가능(수명 없음). 플레이어용 Playwright 기대값(`tests/new-fighters3.spec.ts`)은 새 값(`wave:7`·`guard:0`·`resonance`)으로 고쳐 두었으나 실행하지 않았다.
 - 정식 모델·스킨·이펙트(공명파 링·치유 숫자·방패 오라·번개 연쇄선·포탑 모델), 효과음, 조준 표시(`pulse`·`turret`), 포탑 팀 링·이름('포탑').
 - 오프라인(`fakeSession`)에서 포탑을 부수면 처치로 세는 문제: `behavior === 'golem'`만 제외하고 있다(포탑도 제외해야 한다).
 - 수치는 첫 안이다(플레이 테스트로 조정).

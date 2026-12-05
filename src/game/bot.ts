@@ -21,7 +21,7 @@ import { BALL_RADIUS } from './rules';
  * - 공격: 사거리 안 + 시야가 트였으면, 표적 방향(조준 흔들림 포함)으로. 공격 사이에 잠깐 쉰다.
  * - 궁극기: 게이지가 차면 쓸모 있을 때 쓴다. leap은 체력이 낮고 적이 가까울 때 적 반대쪽으로(내려찍기 leap은 사거리 안의 표적 위로),
  *   dash는 표적 쪽으로, 나머지(산탄·연사 등)는 궁극기 사거리 안의 표적 쪽으로.
- *   공명파(TUNER)는 범위 안 아군이 체력 PULSE_HP 미만일 때(적이 안 보여도), 포탑(SPARK)은 적이 포탑 사거리 근처에 시야가 트였을 때 쓴다.
+ *   치유 공명파(TUNER)는 사거리 안 아군(자신 포함)이 체력 PULSE_HP 미만일 때(적이 안 보여도) 아군 쪽으로, 방패(BASTION)는 적이 가까이 왔을 때, 포탑(SPARK)은 적이 포탑 사거리 근처에 시야가 트였을 때 쓴다.
  * - 후퇴: 체력이 RETREAT_HP 미만이면 출발 지점으로 돌아가 회복(RECOVERED_HP까지). 그동안은 가까운 적만 쏜다.
  * - 파이터 볼: 공이 놓여 있으면 팀마다 공에 가장 가까운 봇 하나가 주우러 간다(나머지는 평소대로 싸운다).
  *   공을 들면 상대 골대로 가서 BALL_SHOOT_DIST 안에서 길이 트이면 차고(게이지가 차 있으면 강슛), 적이 BALL_PRESSURE_DIST 안이면 앞으로 차 낸다.
@@ -285,16 +285,27 @@ function steer(sim: Sim, f: Fighter, want: Vec2, m: BotMemory): Vec2 {
   return want;
 }
 
-/** 공명파(TUNER) 범위 안에 체력이 PULSE_HP 미만인 아군(자신 포함)이 있는가 */
+/** 치유 공명파(TUNER) 부채꼴 안에 체력이 PULSE_HP 미만인 아군(자신 포함)이 있는가 */
 export const PULSE_HP = 0.6;
-function pulseHurt(sim: Sim, f: Fighter): boolean {
-  const p = getFighter(f.fighterId).super.pulse;
-  if (!p) return false;
+
+/**
+ * 공명파를 쓸 만한가. 사거리 안 아군(자신 제외) 중 체력 60% 미만인 가장 가까운 아군 쪽 방향을 돌려준다(부채꼴 안에 들어오는 쪽).
+ * 아군이 없고 자신만 다쳤으면 바라보는 방향(자신은 시전 순간 치유). 아무도 안 다쳤으면 undefined
+ */
+function waveAim(sim: Sim, f: Fighter): Vec2 | null | undefined {
+  const s = getFighter(f.fighterId).super;
+  if (!s.wave) return undefined;
+  let best: Fighter | null = null;
+  let bestD = Infinity;
   for (const u of sim.units) {
-    if (u.type !== 'fighter' || !u.alive || u.team !== f.team) continue;
-    if (dist(f.pos, u.pos) <= p.radius + u.radius && u.hp / u.maxHp < PULSE_HP) return true;
+    if (u.type !== 'fighter' || !u.alive || u.team !== f.team || u.id === f.id || u.hp / u.maxHp >= PULSE_HP) continue;
+    const d = dist(f.pos, u.pos);
+    if (d > s.range + u.radius || d >= bestD) continue;
+    best = u;
+    bestD = d;
   }
-  return false;
+  if (best) return { x: best.pos.x - f.pos.x, y: best.pos.y - f.pos.y };
+  return f.hp / f.maxHp < PULSE_HP ? null : undefined;
 }
 
 /** 궁극기를 지금 쓸 만한가. 쓸 만하면 조준값(null = 자동 조준), 아니면 undefined */
@@ -314,9 +325,14 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
     case 'barrage':
       // 상공 포격(ORBIT)·큰 플라스크(ALEMBIC)는 지점 조준: 사거리 안의 표적 위로
       return d <= s.range ? jitteredAim(sim, f.pos, target.pos, d / s.range) : undefined;
-    case 'pulse':
-      // 공명파(TUNER): 범위 안 아군(자신 포함)이 다쳤을 때만 쓴다
-      return pulseHurt(sim, f) ? jitteredAim(sim, f.pos, target.pos) : undefined;
+    case 'wave': {
+      // 치유 공명파(TUNER): 다친 아군(자신 포함)이 있을 때만 쓴다. 아군 쪽으로 쏘고, 자신만 다쳤으면 자동 조준
+      const a = waveAim(sim, f);
+      return a === undefined ? undefined : a === null ? null : jitteredAim(sim, f.pos, { x: f.pos.x + a.x, y: f.pos.y + a.y });
+    }
+    case 'guard':
+      // 방패(BASTION): 적이 가까이(기본 공격 사거리 + 2) 있으면 펼친다
+      return d <= def.attack.range + 2 ? null : undefined;
     case 'turret':
       // 자동 포탑(SPARK): 적이 포탑 사거리 근처에 있고 시야가 트였으면 그쪽으로 세운다
       return !retreating && los && s.turret && d <= s.turret.range + 1 ? jitteredAim(sim, f.pos, target.pos) : undefined;
@@ -500,7 +516,10 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
 
   const input: FighterInput = { move };
   // 보이는 적이 없어도 다친 아군이 곁에 있으면 공명파로 치유한다(TUNER)
-  if (!target && f.action === null && f.superCharge >= 1 && def.super.kind === 'pulse' && pulseHurt(sim, f)) return { move, super: { aim: null } };
+  if (!target && f.action === null && f.superCharge >= 1 && def.super.kind === 'wave') {
+    const a = waveAim(sim, f);
+    if (a !== undefined) return { move, super: { aim: a === null ? null : jitteredAim(sim, f.pos, { x: f.pos.x + a.x, y: f.pos.y + a.y }) } };
+  }
   if (!target || f.action !== null || tick < m.reactTick) return input;
 
   if (def.elementKit && kariaCombat(sim, f, def, m, target, d, los, input)) return input;

@@ -116,7 +116,7 @@ describe('결정성: TOTEM·ORBIT·ALEMBIC', () => {
   });
 });
 
-/** TUNER(공명파)·BASTION(방패 돌진)·SPARK(연쇄·포탑)와 상대 파이터·더미가 섞인 360틱 시나리오 */
+/** TUNER(치유 공명파)·BASTION(방패)·SPARK(연쇄·포탑)와 상대 파이터·더미가 섞인 360틱 시나리오 */
 function scenarioSupport(seed: number) {
   const sim = makeSim(
     ARENA,
@@ -150,13 +150,13 @@ function scenarioSupport(seed: number) {
 }
 
 describe('결정성: TUNER·BASTION·SPARK', () => {
-  it('같은 시드·같은 입력 → 같은 결과(치유·방패·연쇄·포탑 포함), 시나리오가 세 궁극기와 연쇄를 실제로 거친다', () => {
+  it('같은 시드·같은 입력 → 같은 결과(치유 공명파·방패·연쇄·포탑 포함), 시나리오가 세 궁극기와 연쇄를 실제로 거친다', () => {
     const a = scenarioSupport(5);
     const b = scenarioSupport(5);
     const dump = (r: ReturnType<typeof scenarioSupport>) => JSON.stringify({ base: snapshot(r.sim, r.log), zones: r.sim.zones });
     expect(dump(b)).toBe(dump(a));
     const types = new Set(a.log.flat().map((e) => e.type));
-    for (const t of ['pulse', 'heal', 'guard', 'turret', 'melee', 'hit'] as const) expect(types.has(t), `event ${t}`).toBe(true);
+    for (const t of ['resonance', 'heal', 'guard', 'turret', 'melee', 'hit'] as const) expect(types.has(t), `event ${t}`).toBe(true);
     expect(a.sim.units.some((u) => u.type === 'dummy' && u.behavior === 'turret' && u.ownerId !== undefined)).toBe(true);
   });
 });

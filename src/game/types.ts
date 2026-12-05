@@ -77,7 +77,7 @@ export interface Fighter extends UnitBase {
   rootedUntilTick?: number;
   /** 은신 종료 틱: 적 시야에서 사라진다(수풀과 같은 규칙). 공격하면 풀린다 */
   stealthUntilTick?: number;
-  /** BASTION 방패: 이 틱까지 받는 피해가 damageReduceAmount(0~1) 비율만큼 줄어든다(돌진 중 + 끝난 뒤 잠시). 죽으면 초기화 */
+  /** BASTION 방패: 이 틱까지 받는 피해가 damageReduceAmount(0~1) 비율만큼 줄어든다(궁극기 시전 순간부터 5초). 죽으면 초기화 */
   damageReduceUntilTick?: number;
   damageReduceAmount?: number;
   /** 시간제 둔화: 이 틱까지 slowAmount(0~1)만큼 느려진다 */
@@ -132,7 +132,7 @@ export interface Dummy extends UnitBase {
    * 소환한 쪽 팀이고, 부숴도 KO 점수·궁극기 충전을 주지 않는다. 연습장의 turret 더미(ownerId 없음)와 구분한다
    */
   ownerId?: EntityId;
-  /** 소환물: 이 틱이 되면 사라진다 */
+  /** 소환물(골렘): 이 틱이 되면 사라진다. SPARK 포탑은 수명이 없어 쓰지 않는다 */
   expireTick?: number;
 }
 
@@ -154,6 +154,12 @@ export interface Projectile {
   puddle?: { radius: number; duration: number; slow: number; dps: number };
   /** 맞히면 가까운 다른 적으로 튕겨 가는 연쇄(SPARK Arc Bolt). 적중 틱에 즉시 처리된다 */
   chain?: { jumps: number; range: number; falloff: number };
+  /**
+   * 치유 공명파(TUNER 궁극기): 있으면 이 투사체는 맞히는 탄이 아니라 부채꼴 치유파다. 벽을 무시하고 관통하며 아군 파이터만 한 번씩 치유한다
+   * (적에겐 효과 없음). origin = 시전 지점, dir = 진행 방향(라디안), spreadDeg = 부채꼴 전체 각도, range = 최대 사거리.
+   * pos는 파면 중심(origin + dir × 진행 거리), 부채꼴 반지름은 진행 거리(range - remaining)다. healRatio는 치유하는 최대 체력 비율
+   */
+  fan?: { origin: Vec2; dir: number; spreadDeg: number; range: number; healRatio: number };
   /** 소환물(SPARK 포탑)이 쏜 탄: 피해·처치 기록은 이 파이터 것이고(레벨 배율 포함), 궁극기 게이지는 차지 않는다 */
   creditId?: EntityId;
   damage: number;
@@ -278,13 +284,13 @@ export type SimEvent =
   | { type: 'shockwaveBlast'; id: EntityId; unitId: EntityId; pos: Vec2; faces: Array<{ x: number; y: number; dir: number }> }
   /** 충격파가 벽 없이 사거리 끝에서 사라짐(폭발·피해 없음) */
   | { type: 'shockwaveEnd'; id: EntityId; pos: Vec2 }
-  /** TUNER 궁극기: 공명파(pos 중심, radius). 치유는 별도 heal 사건(sourceId = 시전자)으로 온다 */
-  | { type: 'pulse'; unitId: EntityId; pos: Vec2; radius: number }
-  /** BASTION 궁극기: 방패 펼침. untilTick까지 받는 피해가 reduce(0~1)만큼 준다(돌진이 끝난 뒤에도 유지) */
+  /** TUNER 궁극기: 치유 공명파 발사(projectileId = 부채꼴 투사체, pos = 시전 지점, dir·spreadDeg·range·speed). 치유는 별도 heal 사건(sourceId = 시전자)으로 온다 */
+  | { type: 'resonance'; unitId: EntityId; projectileId: EntityId; pos: Vec2; dir: number; spreadDeg: number; range: number; speed: number }
+  /** BASTION 궁극기: 방패 펼침(이동 없음). untilTick까지 받는 피해가 reduce(0~1)만큼 준다 */
   | { type: 'guard'; unitId: EntityId; untilTick: number; reduce: number }
   /** SPARK 연쇄: 전기가 fromId에서 toId로 튕김(from·to는 두 유닛의 위치, hit 사건은 따로) */
   | { type: 'arc'; unitId: EntityId; fromId: EntityId; toId: EntityId; from: Vec2; to: Vec2 }
-  /** SPARK 궁극기: 자동 포탑 설치(replaced: 가장 오래된 포탑을 다시 세웠는가) */
+  /** SPARK 궁극기: 자동 포탑 설치(replaced: 살아 있던 이전 포탑을 교체했는가) */
   | { type: 'turret'; unitId: EntityId; turretId: EntityId; pos: Vec2; replaced: boolean }
   /** TOTEM 궁극기: 골렘 소환(replaced: 이전 골렘을 지웠는가) */
   | { type: 'summon'; unitId: EntityId; golemId: EntityId; pos: Vec2; replaced: boolean }
