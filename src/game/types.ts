@@ -153,12 +153,9 @@ export interface Projectile {
   /** 터진 자리(적중·벽·사거리 끝)에 남기는 불길 구역(ORBIT Rail Rocket). 모양은 ALEMBIC 웅덩이와 같다 */
   puddle?: { radius: number; duration: number; slow: number; dps: number };
   /** 맞히면 가까운 다른 적으로 튕겨 가는 연쇄(SPARK Arc Bolt). 적중 틱에 즉시 처리된다 */
-  chain?: { jumps: number };
+  chain?: { jumps: number; range: number };
   /** 연쇄 구슬이 이미 맞힌(맞히는 중인) 적들. 같은 적은 한 번만 */
   chainHit?: EntityId[];
-  /** 연쇄 구슬: 이 표적을 쫓아 벽을 통과해 날아간다 */
-  homeId?: EntityId;
-  ignoreWalls?: boolean;
   /** 튕길 때마다 남은 비행 거리에 더하는 타일(PRISM 기본 공격) */
   bounceRange?: number;
   /**

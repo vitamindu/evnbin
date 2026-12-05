@@ -58,12 +58,16 @@ describe('SPARK 기본 공격 Arc Bolt: 연쇄 구슬', () => {
     for (let i = 0; i < ticksFor(A.range, A.projectileSpeed) + 20; i++) {
       evs.push(...tick(sim));
       for (const q of sim.projectiles) {
-        if (q.homeId !== undefined) {
+        if (q.chainHit !== undefined && q.chainHit.length > 0) {
           hopSeen = true;
           expect(q.radius).toBe(r0);
           expect(Math.hypot(q.vel.x, q.vel.y)).toBeCloseTo(sp0, 9);
           expect(q.damage).toBe(A.damage);
           expect(q.isSuper).toBe(false);
+          expect(q.remaining).toBeLessThanOrEqual(A.range);
+          expect(q.wallRadius).toBe(orig.wallRadius);
+          expect(q.pierce).toBe(false);
+          expect(q.breaksWalls).toBe(false);
         }
       }
     }
@@ -89,19 +93,49 @@ describe('SPARK 기본 공격 Arc Bolt: 연쇄 구슬', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('벽 뒤·멀리 있는 적도 대상이 된다(벽 통과), 같은 팀은 건너뛴다', () => {
+  it('대상은 벽과 무관하게 고르지만 구슬은 벽에 막힌다: 벽 뒤 대상이면 벽에서 끝나고 다음 적도 못 맞힌다', () => {
     const { sim, p, ds } = arcScene(
       [[7.5, 7.5], [7.5, 12.5], [9.5, 7.5]],
       [[8, 7, 'X'], [8, 8, 'X'], [8, 6, 'X']],
     );
     const [e1, far, behind] = ds as [Dummy, Dummy, Dummy];
     far.pos = { x: 7.5, y: 12.5 }; // 5칸 떨어짐
-    behind.pos = { x: 9.5, y: 7.5 }; // 사이에 벽
+    behind.pos = { x: 9.5, y: 7.5 }; // 사이에 벽(가장 가까워 대상으로 뽑힌다)
     tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
     const evs = run(sim, ticksFor(A.range, A.projectileSpeed) + 60);
-    expect(ofType(evs, 'hit').map((h) => h.targetId)).toEqual([e1.id, behind.id, far.id]);
-    expect(ofType(evs, 'hit').map((h) => h.damage)).toEqual([A.damage, A.damage, A.damage]);
+    expect(ofType(evs, 'hit').map((h) => h.targetId)).toEqual([e1.id]);
+    const hops = ofType(evs, 'chainHop');
+    expect(hops).toHaveLength(1);
+    expect(hops[0]!.toId).toBe(behind.id);
+    expect(ofType(evs, 'projectileEnd').some((e) => e.reason === 'wall' && e.pos.x < 8.05)).toBe(true);
+    expect(behind.hp).toBe(behind.maxHp);
+    expect(far.hp).toBe(far.maxHp);
+    expect(sim.projectiles).toHaveLength(0);
+  });
 
+  it('방향은 생성 때 한 번 정한 직선이다: 유도하지 않아 대상이 비키면 빗나간다', () => {
+    const { sim, p, ds } = arcScene([[7.5, 7.5], [9.0, 7.5]]);
+    const [e1, e2] = ds as [Dummy, Dummy];
+    tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
+    let hop: (typeof sim.projectiles)[number] | undefined;
+    let vel0: { x: number; y: number } | undefined;
+    const evs: SimEvent[] = [];
+    for (let i = 0; i < ticksFor(A.range, A.projectileSpeed) + 40; i++) {
+      evs.push(...tick(sim));
+      hop ??= sim.projectiles.find((q) => (q.chainHit?.length ?? 0) > 0);
+      if (hop && !vel0) {
+        vel0 = { ...hop.vel };
+        expect(Math.atan2(vel0.y, vel0.x)).toBeCloseTo(0, 6); // e1 -> e2 는 +x
+        e2.pos = { x: 9.0, y: 10.5 }; // 구슬이 날아간 뒤 대상이 비킨다
+      }
+      if (hop && sim.projectiles.includes(hop)) expect(hop.vel).toEqual(vel0);
+    }
+    expect(vel0).toBeDefined();
+    expect(ofType(evs, 'hit').map((h) => h.targetId)).toEqual([e1.id]);
+    expect(e2.hp).toBe(e2.maxHp);
+  });
+
+  it('같은 팀은 건너뛴다', () => {
     const s2 = makeSim(testMap(30, 15, [[3, 7, 'A'], [7, 7, 'd']]), [{ id: 'spark' }, { id: 'rivet', spawnIndex: 1 }]);
     const [q, ally] = fighters(s2) as [ReturnType<typeof fighters>[number], ReturnType<typeof fighters>[number]];
     const d = dummies(s2)[0]!;

@@ -1912,7 +1912,7 @@ export class Sim implements SimView {
       ...(spec.damageFar !== undefined ? { damageFar: spec.damageFar, range: spec.range } : {}),
       pierce: spec.pierce,
       ...(spec.puddle ? { puddle: spec.puddle } : {}),
-      ...(spec.chain ? { chain: { jumps: spec.chain.jumps }, chainHit: [] } : {}),
+      ...(spec.chain ? { chain: { jumps: spec.chain.jumps, range: spec.range }, chainHit: [] } : {}),
       ...(spec.bounces > 0 ? { bounces: spec.bounces } : {}),
       ...(spec.bounceRange ? { bounceRange: spec.bounceRange } : {}),
       ...(groupId !== undefined ? { groupId } : {}),
@@ -2391,7 +2391,6 @@ export class Sim implements SimView {
    */
   private stepProjectile(p: Projectile): boolean {
     if (p.fan) return this.stepFan(p);
-    if (p.homeId !== undefined) return this.stepHop(p);
     let budget = Math.min(len(p.vel) * TICK_DT, p.remaining);
     // 튕길 때마다 이번 틱의 남은 이동 거리로 다시 스윕한다(튕김 횟수가 유한하므로 끝난다)
     for (;;) {
@@ -2534,10 +2533,10 @@ export class Sim implements SimView {
   }
 
   /**
-   * 연쇄(SPARK Arc Bolt): 평타 구슬이 적 first를 맞히면, first에서 맵 전체의 가장 가까운(같으면 units 순서) 다른 적에게
-   * 같은 구슬(반지름·속도·피해 100%)이 새로 날아간다. 후보는 살아 있고 맞힐 수 있는 적 파이터·연습장 더미(소환 포탑 제외)이며
-   * 시야·벽은 무관하다. 이미 맞은 적(p.chainHit)은 건너뛰고, 새 구슬은 벽을 통과하며(ignoreWalls) 표적을 쫓아 반드시 닿는다.
-   * 최대 jumps번. 새 구슬은 일반 투사체(sim.projectiles)이고 다음 틱부터 날아간다.
+   * 연쇄(SPARK Arc Bolt): 평타 구슬이 적 first를 맞히면, first에서 맵 전체의 가장 가까운(같으면 units 순서) 다른 적을 고르고
+   * (후보는 살아 있고 맞힐 수 있는 적 파이터·연습장 더미, 소환 포탑 제외, 시야·벽 무관) 그 방향으로 한 번 정한 직선으로
+   * 평타와 같은 구슬(반지름·벽 반지름·속도·피해 100%, 사거리는 원래 평타 range)이 새로 날아간다. 유도 없음, 벽에 막힌다.
+   * 이미 맞은 적(p.chainHit)은 건너뛰고 새 구슬도 맞히지 않는다. 최대 jumps번. 새 구슬은 일반 투사체이고 다음 틱부터 날아간다.
    */
   private chainFrom(p: Projectile, first: Unit, sourceId: EntityId) {
     const c = p.chain;
@@ -2566,46 +2565,17 @@ export class Sim implements SimView {
       radius: p.radius,
       ...(p.wallRadius !== undefined ? { wallRadius: p.wallRadius } : {}),
       damage: p.damage,
-      remaining: bestD * 1.5 + 4,
+      remaining: c.range,
       isSuper: p.isSuper,
       ...(p.superSourceId ? { superSourceId: p.superSourceId } : {}),
       breaksWalls: false,
       knockback: 0,
       pierce: false,
-      chain: { jumps: c.jumps - 1 },
+      chain: { jumps: c.jumps - 1, range: c.range },
       chainHit: done,
-      homeId: best.id,
-      ignoreWalls: true,
-      hitIds: [],
+      hitIds: [...done],
     });
     this.events.push({ type: 'chainHop', unitId: sourceId, fromId: first.id, toId: best.id, from: { ...first.pos }, to: { ...best.pos } });
-  }
-
-  /** 연쇄 구슬 한 틱: 표적을 향해 벽을 무시하고 날아가 닿으면 맞힌다. 표적이 죽거나 사라지면 끝 */
-  private stepHop(p: Projectile): boolean {
-    const t = this.getUnit(p.homeId!);
-    if (!t || !isHittable(t)) {
-      this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'range' });
-      return false;
-    }
-    const speed = len(p.vel);
-    const stepLen = Math.min(speed * TICK_DT, p.remaining);
-    const d = dist(p.pos, t.pos);
-    p.vel = fromAngle(angleOf({ x: t.pos.x - p.pos.x, y: t.pos.y - p.pos.y }), speed);
-    if (d <= t.radius + p.radius + stepLen) {
-      const at = { x: p.pos.x + (p.vel.x / speed) * Math.max(0, d - t.radius - p.radius), y: p.pos.y + (p.vel.y / speed) * Math.max(0, d - t.radius - p.radius) };
-      p.pos = at;
-      this.projectileHit(p, t, 0);
-      this.events.push({ type: 'projectileEnd', id: p.id, pos: at, reason: 'hit' });
-      return false;
-    }
-    p.pos = { x: p.pos.x + (p.vel.x / speed) * stepLen, y: p.pos.y + (p.vel.y / speed) * stepLen };
-    p.remaining -= stepLen;
-    if (p.remaining <= 1e-3) {
-      this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'range' });
-      return false;
-    }
-    return true;
   }
 
   /**
