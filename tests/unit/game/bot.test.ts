@@ -249,7 +249,7 @@ describe('3대3 봇 경기(BLOSSOM ARENA)', () => {
     expect(new Set(ofType(events, 'attack').filter((e) => fighters(sim).some((f) => f.id === e.unitId)).map((e) => e.unitId)).size).toBeGreaterThanOrEqual(4);
     expect(ofType(events, 'hit').length).toBeGreaterThan(0);
     const types = new Set(events.map((e) => e.type));
-    expect(types.has('arc') || types.has('turret') || types.has('guard') || types.has('resonance')).toBe(true);
+    expect(types.has('chainHop') || types.has('turret') || types.has('guard') || types.has('resonance')).toBe(true);
   });
 
   it('18명 모두 봇으로 조종해도 오류가 없다(서버 빈자리 봇도 같은 botInput을 쓴다): 짝을 지어 20초씩', () => {

@@ -153,7 +153,14 @@ export interface Projectile {
   /** 터진 자리(적중·벽·사거리 끝)에 남기는 불길 구역(ORBIT Rail Rocket). 모양은 ALEMBIC 웅덩이와 같다 */
   puddle?: { radius: number; duration: number; slow: number; dps: number };
   /** 맞히면 가까운 다른 적으로 튕겨 가는 연쇄(SPARK Arc Bolt). 적중 틱에 즉시 처리된다 */
-  chain?: { jumps: number; range: number; falloff: number };
+  chain?: { jumps: number };
+  /** 연쇄 구슬이 이미 맞힌(맞히는 중인) 적들. 같은 적은 한 번만 */
+  chainHit?: EntityId[];
+  /** 연쇄 구슬: 이 표적을 쫓아 벽을 통과해 날아간다 */
+  homeId?: EntityId;
+  ignoreWalls?: boolean;
+  /** 튕길 때마다 남은 비행 거리에 더하는 타일(PRISM 기본 공격) */
+  bounceRange?: number;
   /**
    * 치유 공명파(TUNER 궁극기): 있으면 이 투사체는 맞히는 탄이 아니라 부채꼴 치유파다. 벽을 무시하고 관통하며 아군 파이터만 한 번씩 치유한다
    * (적에겐 효과 없음). origin = 시전 지점, dir = 진행 방향(라디안), spreadDeg = 부채꼴 전체 각도, range = 최대 사거리.
@@ -289,7 +296,8 @@ export type SimEvent =
   /** BASTION 궁극기: 방패 펼침(이동 없음). untilTick까지 받는 피해가 reduce(0~1)만큼 준다 */
   | { type: 'guard'; unitId: EntityId; untilTick: number; reduce: number }
   /** SPARK 연쇄: 전기가 fromId에서 toId로 튕김(from·to는 두 유닛의 위치, hit 사건은 따로) */
-  | { type: 'arc'; unitId: EntityId; fromId: EntityId; toId: EntityId; from: Vec2; to: Vec2 }
+  | { type: 'chainHop'; unitId: EntityId; fromId: EntityId; toId: EntityId; from: Vec2; to: Vec2 }
+  | { type: 'dashTeleport'; unitId: EntityId; from: Vec2; to: Vec2 }
   /** SPARK 궁극기: 자동 포탑 설치(replaced: 살아 있던 이전 포탑을 교체했는가) */
   | { type: 'turret'; unitId: EntityId; turretId: EntityId; pos: Vec2; replaced: boolean }
   /** TOTEM 궁극기: 골렘 소환(replaced: 이전 골렘을 지웠는가) */

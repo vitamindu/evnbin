@@ -83,6 +83,8 @@ export interface AttackDef {
   lateralOffset?: number;
   /** 벽에 닿으면 튕겨 나가는 횟수(튕겨도 남은 사거리만큼만 날아간다). 0이면 벽에서 사라짐 */
   bounces?: number;
+  /** 튕길 때마다 남은 비행 거리에 더하는 타일 수(PRISM 기본 공격) */
+  bounceRange?: number;
   /** lob: 착탄 범위 반지름(타일) */
   aoeRadius?: number;
   /** 거리 비례 피해: 사거리 끝까지 날아갔을 때의 피해량(가까울수록 damage에 가깝다) */
@@ -98,10 +100,10 @@ export interface AttackDef {
   /** lob: 터진 자리에 남는 불길 웅덩이(ALEMBIC). 아군은 안 다치고, 안의 적이 0.5초마다 피해(초당 dps). slow는 보통 0 */
   puddle?: { radius: number; duration: number; slow: number; dps: number };
   /**
-   * 연쇄(SPARK): 탄이 첫 적을 맞히면, 그 적에서 range 안의 가장 가까운 다른 적(시야가 트이고 보이는 적)으로 최대 jumps번 튕긴다.
-   * 튈 때마다 피해는 직전 피해 × falloff(감쇠)
+   * 연쇄(SPARK): 탄이 적을 맞히면 맞은 적에서 맵 전체의 가장 가까운 다른 적(시야·벽 무관)을 향해 같은 구슬이 새로 날아간다.
+   * 최대 jumps번, 피해 감쇠 없음, 같은 적은 한 번만. 새 구슬은 벽을 통과한다.
    */
-  chain?: { jumps: number; range: number; falloff: number };
+  chain?: { jumps: number };
 }
 
 export interface SuperDef {
@@ -148,6 +150,8 @@ export interface SuperDef {
   turret?: { hp: number; damage: number; interval: number; range: number; shotSpeed: number; shotRadius: number; radius: number; spawnDist: number; spawnDelay: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
+  /** dash(BOULDER): true면 물 타일을 만나도 멈추지 않는다. 끝난 자리가 물이면 가장 가까운 이동 가능한 타일 중심으로 순간이동 */
+  waterWalk?: boolean;
   /** leap: true면 폭탄 대신 착지 지점 둘레(aoeRadius)에 damage 피해 + 넉백(내려찍기) */
   slam?: boolean;
   /** 흡혈: 준 피해의 이 비율만큼 내 체력 회복(0~1) */
@@ -379,6 +383,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 6.3,
       breaksWalls: true,
       knockback: 2.5,
+      waterWalk: true, // 패치 1.1.0: 물 타일을 만나도 멈추지 않고, 끝난 자리가 물이면 가까운 땅으로 순간이동
     },
   },
   {
@@ -564,10 +569,10 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.35,
     attack: {
       name: 'Bounce Beam',
-      description: '빛 구슬 5발을 연사해요. 벽에 닿으면 튕겨 나가요.',
+      description: '빛 구슬 7발을 연사해요. 벽에 닿으면 튕겨 나가고, 튕길 때마다 2칸 더 멀리 날아가요(최대 5번).',
       kind: 'burst',
-      damage: 240,
-      count: 5,
+      damage: 250, // 패치 1.1.0: 11레벨 500 × 7발 (240 × 5에서)
+      count: 7,
       spreadDeg: 0,
       burstInterval: 0.08,
       range: 6.3,
@@ -575,7 +580,8 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.035,
-      bounces: 3,
+      bounces: 5,
+      bounceRange: 2, // 튕길 때마다 남은 비행 거리 +2칸
     },
     super: {
       name: 'Mirror Storm',
@@ -943,7 +949,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Echo Wave',
       description: '앞쪽으로 넓게 퍼지는 음파를 쏴요. 부채꼴(120도) 안의 적이 한꺼번에 맞고, 아군은 다치지 않아요.',
       kind: 'melee',
-      damage: 650, // 11레벨 1300
+      damage: 900, // 11레벨 1800 (패치 1.1.0: 1300에서 상향)
       count: 1,
       spreadDeg: 120,
       burstInterval: 0,
@@ -1021,9 +1027,9 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Arc Bolt',
-      description: '전기 탄을 쏴요. 맞은 적에게서 가까운 다른 적 2명에게 약해지며 튕겨요(벽 너머·보이지 않는 적은 제외).',
+      description: '전기 구슬을 쏴요. 맞은 적에게서 가장 가까운 다른 적에게 똑같은 구슬이 다시 날아가요(벽·시야 무관, 최대 2번, 피해 그대로).',
       kind: 'burst',
-      damage: 750, // 11레벨 1500(첫 적 100%, 둘째 70%, 셋째 49%)
+      damage: 1000, // 11레벨 2000(연쇄 구슬도 같은 피해, 패치 1.1.0)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -1032,7 +1038,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.5,
       superChargePerHit: 0.09,
-      chain: { jumps: 2, range: 2.8, falloff: 0.7 },
+      chain: { jumps: 2 },
     },
     super: {
       name: 'Auto Sentry',

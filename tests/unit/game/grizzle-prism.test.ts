@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getFighter, type AttackDef } from '../../../src/data/fighters';
+import { powerMult } from '../../../src/data/power';
 import { resolveLeapAim } from '../../../src/game/aim';
 import { botInput } from '../../../src/game/bot';
 import { MIN_LEAP_DIST, PROJECTILE_RADIUS, secToTicks } from '../../../src/game/rules';
@@ -83,7 +84,74 @@ describe('PRISM: 튕기는 탄(bounces)', () => {
     }
   });
 
-  it('튕겨도 총 비행 거리는 사거리까지', () => {
+  it('튕겨도 총 비행 거리는 사거리까지(튕김 사거리 보너스 없이)', () => {
+    const def = getFighter('prism').attack as AttackDef;
+    const savedRange = def.bounceRange;
+    def.bounceRange = 0;
+    try {
+      prismRangeBody();
+    } finally {
+      def.bounceRange = savedRange;
+    }
+  });
+
+  it('1.1.0: 11레벨 500 x 7발, 튕김 5번, 튕길 때마다 사거리 +2', () => {
+    expect(PA.damage * powerMult(11)).toBe(500);
+    expect(PA.count).toBe(7);
+    expect(PA.bounces).toBe(5);
+    expect(PA.bounceRange).toBe(2);
+    expect(PS.bounces).toBe(3);
+    expect(PS.damage).toBe(260);
+    expect(PS.count).toBe(12);
+    // 좁은 통로(안쪽 폭 2칸): 튕길 때마다 +2 덕에 5번 튕기고 6번째 벽에서 끝난다. 보너스가 없으면 사거리 때문에 그 전에 끝난다
+    const flips = (bonus: number) => {
+      const def = getFighter('prism').attack as AttackDef;
+      const saved = def.bounceRange;
+      def.bounceRange = bonus;
+      try {
+        const sim = makeSim(testMap(4, 9, [[1, 4, 'A']]), [{ id: 'prism' }], { dummies: false });
+        const { shot, events } = fireFirst(sim, { x: 1, y: 0 });
+        let n = 0;
+        let sx = Math.sign(shot.vel.x);
+        for (let i = 0; i < 120; i++) {
+          events.push(...tick(sim));
+          const s = Math.sign(shot.vel.x);
+          if (s !== sx) n++;
+          sx = s;
+          if (ofType(events, 'projectileEnd').some((e) => e.id === shot.id)) break;
+        }
+        const end = ofType(events, 'projectileEnd').find((e) => e.id === shot.id)!;
+        return { n, reason: end.reason, left: shot.bounces };
+      } finally {
+        def.bounceRange = saved;
+      }
+    };
+    const withBonus = flips(2);
+    expect(withBonus).toEqual({ n: 5, reason: 'wall', left: 0 });
+    expect(flips(0).n).toBeLessThan(5);
+  });
+
+  it('튕김마다 남은 비행 거리가 정확히 2칸 늘어난다', () => {
+    const sim = makeSim(testMap(7, 9, [[3, 4, 'A']]), [{ id: 'prism' }], { dummies: false });
+    const { shot } = fireFirst(sim, { x: 1, y: 0 });
+    let prev = shot.remaining;
+    let b = shot.bounces!;
+    for (let i = 0; i < 40; i++) {
+      tick(sim);
+      if (shot.bounces! < b) {
+        // 이 틱의 이동분을 빼면 직전 남은 거리 + 2
+        const moved = PA.projectileSpeed / 30;
+        expect(shot.remaining).toBeGreaterThan(prev - moved + 1.9 - 1e-6);
+        expect(shot.remaining).toBeLessThan(prev + 2 + 1e-6);
+        break;
+      }
+      prev = shot.remaining;
+      b = shot.bounces!;
+    }
+    expect(shot.bounces).toBe(PA.bounces! - 1);
+  });
+
+  function prismRangeBody() {
     // 안쪽 폭 5칸: 오른쪽 벽에 한 번 튕긴 뒤 사거리 끝에서 멈춘다
     const sim = makeSim(testMap(7, 9, [[3, 4, 'A']]), [{ id: 'prism' }], { dummies: false });
     const { shot, events } = fireFirst(sim, { x: 1, y: 0 });
@@ -93,7 +161,7 @@ describe('PRISM: 튕기는 탄(bounces)', () => {
     expect(shot.bounces).toBe(PA.bounces! - 1);
     const firstLeg = 6 - R - 3.5;
     expect(end.pos.x).toBeCloseTo(6 - R - (PA.range - firstLeg), 2);
-  });
+  }
 
   it('튕긴 탄이 쏜 사람 뒤쪽의 적을 맞힐 수 있다', () => {
     // 궁극기(사거리 더 김): 오른쪽 벽에 튕겨 돌아와 왼쪽 더미를 맞힌다

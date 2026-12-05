@@ -31,7 +31,7 @@ describe('TUNER 기본 공격 Echo Wave: 넓은 음파 부채꼴', () => {
   it('부채꼴 120도, 사거리 3.4(피해·사거리는 그대로)', () => {
     expect(A.spreadDeg).toBe(120);
     expect(A.range).toBe(3.4);
-    expect(A.damage).toBe(650);
+    expect(A.damage * powerMult(11)).toBe(1800); // 패치 1.1.0
   });
 
   it('부채꼴 안의 적 모두 즉발 피해(melee 사건), 각도 밖·사거리 밖·벽 뒤는 안 맞고, 아군은 다치지 않는다', () => {

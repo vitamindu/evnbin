@@ -3,6 +3,7 @@ import { getFighter } from '../../../src/data/fighters';
 import { KNOCKBACK_TICKS } from '../../../src/game/rules';
 import { TICK_DT, TICK_RATE, type Fighter } from '../../../src/game/types';
 import { Tile } from '../../../src/game/world';
+import { circleBlocked } from '../../../src/game/world/collision';
 import { attack, center, dummies, fighters, makeSim, ofType, run, runUntil, superIn, testMap, tick, ticksFor, withoutJitter } from './helpers';
 
 const S = getFighter('boulder').super;
@@ -18,6 +19,10 @@ const column = (x: number, ch: string): Array<[number, number, string]> => [1, 2
 /** 돌진 거리보다 넉넉한 통로(세로 5칸), A는 (2,3) */
 function corridor(extra: Array<[number, number, string]> = []) {
   return testMap(Math.ceil(DASH_END_X) + 8, 7, [[2, 3, 'A'], ...extra]);
+}
+
+function circleBlockedAt(sim: ReturnType<typeof makeSim>, x: number, y: number, r: number) {
+  return circleBlocked(sim.grid, x, y, r);
 }
 
 function startDash(sim: ReturnType<typeof makeSim>, aim = { x: 1, y: 0 }) {
@@ -78,20 +83,67 @@ describe('dash (BOULDER Avalanche Roll)', () => {
     expect(sim.grid.get(wx, 3)).toBe(Tile.HardWall);
   });
 
-  it('물과 맵 끝에서도 멈춘다', () => {
+  it('물은 통과한다(1.1.0): 물 줄을 지나 끝까지 돌진한다', () => {
     const wx = midCol(0.6);
     const water = makeSim(corridor(column(wx, 'W')), [{ id: 'boulder' }]);
-    const a = startDash(water).p;
+    const { p } = startDash(water);
+    const x0 = p.pos.x;
     run(water, DASH_TICKS);
-    expect(a.action).toBeNull();
-    expect(a.pos.x + a.radius).toBeLessThanOrEqual(wx + 1e-9);
-    expect(a.pos.x + a.radius).toBeGreaterThan(wx - 0.05);
+    expect(p.action).toBeNull();
+    expect(p.pos.x - x0).toBeCloseTo(S.range, 6);
+    expect(water.grid.get(wx, 3)).toBe(Tile.Water);
+  });
+
+  it('끝난 자리가 물이면 가장 가까운 물 아닌 이동 가능한 타일 중심으로 순간이동한다', () => {
+    const ex = Math.floor(DASH_END_X);
+    const cols = [ex - 1, ex, ex + 1, ex + 2];
+    const marks: Array<[number, number, string]> = cols.flatMap((x) => column(x, 'W'));
+    const sim = makeSim(corridor(marks), [{ id: 'boulder' }]);
+    const { p } = startDash(sim);
+    const events = run(sim, DASH_TICKS + 2);
+    const tp = ofType(events, 'dashTeleport');
+    expect(tp).toHaveLength(1);
+    const e = tp[0]!;
+    expect(e.unitId).toBe(p.id);
+    expect(e.from.x).toBeCloseTo(DASH_END_X, 6);
+    expect(p.pos).toEqual(e.to);
+    expect(sim.grid.get(Math.floor(p.pos.x), Math.floor(p.pos.y))).not.toBe(Tile.Water);
+    expect(p.pos.x % 1).toBeCloseTo(0.5, 9);
+    expect(p.pos.y % 1).toBeCloseTo(0.5, 9);
+    // 더 가까운 이동 가능 타일이 없다
+    const d = Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y);
+    for (let ty = 0; ty < sim.grid.height; ty++) {
+      for (let tx = 0; tx < sim.grid.width; tx++) {
+        const t = sim.grid.get(tx, ty);
+        if ((t === Tile.Floor || t === Tile.Bush) && !circleBlockedAt(sim, tx + 0.5, ty + 0.5, p.radius)) {
+          expect(Math.hypot(tx + 0.5 - e.from.x, ty + 0.5 - e.from.y)).toBeGreaterThanOrEqual(d - 1e-9);
+        }
+      }
+    }
+    expect(circleBlockedAt(sim, p.pos.x, p.pos.y, p.radius)).toBe(false);
+  });
+
+  it('물을 지나 땅에서 끝나면 순간이동하지 않는다. 맵 끝에서는 멈춘다', () => {
+    const wx = midCol(0.5);
+    const sim = makeSim(corridor(column(wx, 'W')), [{ id: 'boulder' }]);
+    startDash(sim);
+    expect(ofType(run(sim, DASH_TICKS + 2), 'dashTeleport')).toHaveLength(0);
 
     const edge = makeSim(corridor(), [{ id: 'boulder' }]);
     const b = startDash(edge, { x: -1, y: 0 }).p;
     run(edge, DASH_TICKS);
     expect(b.action).toBeNull();
     expect(b.pos.x - b.radius).toBeGreaterThanOrEqual(1 - 1e-9);
+  });
+
+  it('물에서도 단단한 벽은 그대로 막는다', () => {
+    const wx = midCol(0.7);
+    const sim = makeSim(corridor([...column(wx - 1, 'W'), ...column(wx, 'X')]), [{ id: 'boulder' }]);
+    const { p } = startDash(sim);
+    run(sim, DASH_TICKS);
+    expect(p.action).toBeNull();
+    expect(p.pos.x + p.radius).toBeLessThanOrEqual(wx + 1e-9);
+    expect(circleBlockedAt(sim, p.pos.x, p.pos.y, p.radius)).toBe(false);
   });
 
   it('닿은 적에게 한 번씩 피해 + 넉백', () => {

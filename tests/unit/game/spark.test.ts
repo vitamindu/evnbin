@@ -4,7 +4,7 @@ import { powerMult } from '../../../src/data/power';
 import { botInput } from '../../../src/game/bot';
 import { secToTicks } from '../../../src/game/rules';
 import { Sim, isTankByHp } from '../../../src/game/sim';
-import type { Dummy, EntityId, FighterInput } from '../../../src/game/types';
+import type { Dummy, EntityId, FighterInput, SimEvent } from '../../../src/game/types';
 import { attack, dummies, fighters, makeSim, ofType, run, runUntil, superIn, testMap, tick, ticksFor } from './helpers';
 
 const SPARK = getFighter('spark');
@@ -26,9 +26,8 @@ describe('SPARK 스탯·분류', () => {
     expect(isTankByHp('spark')).toBe(false);
     expect(hasMobilitySkill(SPARK)).toBe(false);
     expect(A.kind).toBe('burst');
-    expect(C.jumps).toBeGreaterThanOrEqual(2);
-    expect(C.jumps).toBeLessThanOrEqual(3);
-    expect(C.falloff).toBeLessThan(1);
+    expect(C.jumps).toBe(2);
+    expect(A.damage * powerMult(11)).toBe(2000); // 패치 1.1.0
     expect(S.kind).toBe('turret');
     expect((T as { max?: number }).max).toBeUndefined(); // 시전자당 1개는 규칙(데이터 필드 없음)
     expect((T as { duration?: number }).duration).toBeUndefined(); // 수명 없음
@@ -44,59 +43,65 @@ function arcScene(enemyPos: Array<[number, number]>, marks: Array<[number, numbe
   return { sim, p, ds: enemyPos.map(([x, y]) => ds.find((d) => d.spawn.x === Math.floor(x) + 0.5 && d.spawn.y === Math.floor(y) + 0.5)!) };
 }
 
-describe('SPARK 기본 공격 Arc Bolt: 연쇄 전기 탄', () => {
-  it('첫 적에게 100%, 그 적에서 가장 가까운 다른 적에게 70%, 다시 그 적에서 다음 적에게 49%(최대 jumps번)', () => {
-    // 첫 적 (7.5,7.5), 둘째 (9.0,7.5) 거리 1.5, 셋째 (9.0,9.0) 거리 1.5, 넷째 (9.0,10.4) 거리 1.4(jumps 초과)
+describe('SPARK 기본 공격 Arc Bolt: 연쇄 구슬', () => {
+  it('첫 적에서 가장 가까운 다른 적에게 같은 구슬이 새로 날아간다: 감쇠 없음, 최대 2번(총 3명), 같은 반지름·속도', () => {
+    // 첫 적 (7.5,7.5), 둘째 (9.0,7.5), 셋째 (9.0,9.0), 넷째 (9.0,10.4)(jumps 초과)
     const { sim, p, ds } = arcScene([[7.5, 7.5], [9.0, 7.5], [9.0, 9.0], [9.0, 10.4]]);
     const [e1, e2, e3, e4] = ds as [Dummy, Dummy, Dummy, Dummy];
     const ev = tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
-    expect(ofType(ev, 'hit')).toHaveLength(0); // 탄이 날아가는 중
-    const evs = run(sim, ticksFor(A.range, A.projectileSpeed));
-    const hits = ofType(evs, 'hit');
-    expect(hits.map((h) => h.targetId)).toEqual([e1.id, e2.id, e3.id]);
-    expect(e1.hp).toBe(e1.maxHp - A.damage);
-    expect(e2.hp).toBe(e2.maxHp - Math.round(A.damage * C.falloff));
-    expect(e3.hp).toBe(e3.maxHp - Math.round(Math.round(A.damage * C.falloff) * C.falloff));
+    expect(ofType(ev, 'hit')).toHaveLength(0);
+    const orig = sim.projectiles[0]!;
+    const r0 = orig.radius;
+    const sp0 = Math.hypot(orig.vel.x, orig.vel.y);
+    let hopSeen = false;
+    const evs: SimEvent[] = [];
+    for (let i = 0; i < ticksFor(A.range, A.projectileSpeed) + 20; i++) {
+      evs.push(...tick(sim));
+      for (const q of sim.projectiles) {
+        if (q.homeId !== undefined) {
+          hopSeen = true;
+          expect(q.radius).toBe(r0);
+          expect(Math.hypot(q.vel.x, q.vel.y)).toBeCloseTo(sp0, 9);
+          expect(q.damage).toBe(A.damage);
+          expect(q.isSuper).toBe(false);
+        }
+      }
+    }
+    expect(hopSeen).toBe(true);
+    expect(ofType(evs, 'hit').map((h) => h.targetId)).toEqual([e1.id, e2.id, e3.id]);
+    for (const e of [e1, e2, e3]) expect(e.hp).toBe(e.maxHp - A.damage); // 100%
     expect(e4.hp).toBe(e4.maxHp);
-    // 사건: 전기가 튄 길(첫 적 -> 둘째 -> 셋째)
-    const arcs = ofType(evs, 'arc');
-    expect(arcs.map((a) => [a.fromId, a.toId])).toEqual([[e1.id, e2.id], [e2.id, e3.id]]);
-    for (const a of arcs) expect(a.unitId).toBe(p.id);
-    // 연쇄 적중마다 궁극기가 찬다(3명)
+    const hops = ofType(evs, 'chainHop');
+    expect(hops.map((a) => [a.fromId, a.toId])).toEqual([[e1.id, e2.id], [e2.id, e3.id]]);
+    for (const a of hops) expect(a.unitId).toBe(p.id);
     expect(p.superCharge).toBeCloseTo(A.superChargePerHit * 3, 9);
   });
 
-  it('가장 가까운 적부터 고른다(거리가 먼 적은 건너뛴다), 한 적을 두 번 맞히지 않는다', () => {
-    // 첫 (7.5,7.5): 가까운 B(8.3,7.5) 0.8 / 먼 C(9.8,7.5) 2.3. B 다음은 C(1.5)
+  it('가장 가까운 적부터 고르고 같은 적을 두 번 맞히지 않는다', () => {
     const { sim, p, ds } = arcScene([[7.5, 7.5], [9.8, 7.5], [8.3, 7.5]]);
     const [e1, far, near] = ds as [Dummy, Dummy, Dummy];
-    near.pos = { x: 7.5, y: 8.4 }; // 가깝지만 탄 길 밖
+    near.pos = { x: 7.5, y: 8.4 };
     far.pos = { x: 8.9, y: 7.5 };
     tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
-    const evs = run(sim, ticksFor(A.range, A.projectileSpeed) + 2);
+    const evs = run(sim, ticksFor(A.range, A.projectileSpeed) + 30);
     const ids = ofType(evs, 'hit').map((h) => h.targetId);
-    expect(ids[0]).toBe(e1.id);
-    expect(ids[1]).toBe(near.id); // 거리 0.9 < far 1.4
-    expect(ids[2]).toBe(far.id);
+    expect(ids).toEqual([e1.id, near.id, far.id]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('튕김 거리(2.8) 밖의 적, 벽 너머의 적, 같은 팀은 건너뛴다', () => {
+  it('벽 뒤·멀리 있는 적도 대상이 된다(벽 통과), 같은 팀은 건너뛴다', () => {
     const { sim, p, ds } = arcScene(
-      [[7.5, 7.5], [7.5, 11.0], [9.5, 7.5]],
+      [[7.5, 7.5], [7.5, 12.5], [9.5, 7.5]],
       [[8, 7, 'X'], [8, 8, 'X'], [8, 6, 'X']],
     );
-    const [e1, tooFar, behindWall] = ds as [Dummy, Dummy, Dummy];
-    tooFar.pos = { x: 7.5, y: 11.0 }; // 3.5 떨어짐
-    behindWall.pos = { x: 9.5, y: 7.5 }; // 사이에 벽(8,7)
+    const [e1, far, behind] = ds as [Dummy, Dummy, Dummy];
+    far.pos = { x: 7.5, y: 12.5 }; // 5칸 떨어짐
+    behind.pos = { x: 9.5, y: 7.5 }; // 사이에 벽
     tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
-    const evs = run(sim, ticksFor(A.range, A.projectileSpeed));
-    expect(ofType(evs, 'hit').map((h) => h.targetId)).toEqual([e1.id]);
-    expect(tooFar.hp).toBe(tooFar.maxHp);
-    expect(behindWall.hp).toBe(behindWall.maxHp);
-    expect(ofType(evs, 'arc')).toHaveLength(0);
+    const evs = run(sim, ticksFor(A.range, A.projectileSpeed) + 60);
+    expect(ofType(evs, 'hit').map((h) => h.targetId)).toEqual([e1.id, behind.id, far.id]);
+    expect(ofType(evs, 'hit').map((h) => h.damage)).toEqual([A.damage, A.damage, A.damage]);
 
-    // 같은 팀 파이터는 튕기지 않는다
     const s2 = makeSim(testMap(30, 15, [[3, 7, 'A'], [7, 7, 'd']]), [{ id: 'spark' }, { id: 'rivet', spawnIndex: 1 }]);
     const [q, ally] = fighters(s2) as [ReturnType<typeof fighters>[number], ReturnType<typeof fighters>[number]];
     const d = dummies(s2)[0]!;
@@ -108,20 +113,20 @@ describe('SPARK 기본 공격 Arc Bolt: 연쇄 전기 탄', () => {
     expect(d.hp).toBe(d.maxHp - A.damage);
   });
 
-  it('보이지 않는 적(수풀 안, 우리 팀이 가까이 없음)에게는 튕기지 않는다', () => {
+  it('수풀 안(안 보이는) 적도 대상이 된다', () => {
     const sim = makeSim(testMap(30, 15, [[3, 7, 'A'], [7, 7, 'd'], [9, 7, 'B'], [10, 7, 'B']]), [{ id: 'spark' }, { id: 'rivet', team: 1 }]);
     const [p, foe] = fighters(sim) as [ReturnType<typeof fighters>[number], ReturnType<typeof fighters>[number]];
     const d = dummies(sim)[0]!;
     d.pos = { x: 7.5, y: 7.5 };
-    foe.pos = { x: 9.6, y: 7.5 }; // 첫 적에서 2.1, SPARK에서 6.1(보이는 거리 2.5 밖)
+    foe.pos = { x: 9.6, y: 7.5 };
     tick(sim);
     expect(foe.inBush).toBe(true);
-    const evs = tick(sim, { [p.id]: attack({ x: 1, y: 0 }) }).concat(run(sim, ticksFor(A.range, A.projectileSpeed)));
-    expect(ofType(evs, 'hit').map((h) => h.targetId)).toEqual([d.id]);
-    expect(foe.hp).toBe(foe.maxHp);
+    const evs = tick(sim, { [p.id]: attack({ x: 1, y: 0 }) }).concat(run(sim, ticksFor(A.range, A.projectileSpeed) + 20));
+    expect(ofType(evs, 'hit').map((h) => h.targetId)).toEqual([d.id, foe.id]);
+    expect(foe.hp).toBe(foe.maxHp - A.damage);
   });
 
-  it('11레벨(power): 첫 적 1500, 연쇄는 감쇠한 값에 레벨 배율을 곱한다', () => {
+  it('11레벨(power): 첫 적도 연쇄도 2000', () => {
     const sim = new Sim({
       map: testMap(30, 15, [[3, 7, 'A'], [7, 7, 'd'], [9, 7, 'd']]),
       seed: 1,
@@ -133,9 +138,14 @@ describe('SPARK 기본 공격 Arc Bolt: 연쇄 전기 탄', () => {
     d1!.pos = { x: 7.5, y: 7.5 };
     d2!.pos = { x: 8.8, y: 7.5 };
     tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
-    const hits = ofType(run(sim, 30), 'hit');
-    expect(hits[0]!.damage).toBe(1500);
-    expect(hits[1]!.damage).toBe(Math.round(Math.round(A.damage * C.falloff) * powerMult(11)));
+    const hits = ofType(run(sim, 40), 'hit');
+    expect(hits[0]!.damage).toBe(2000);
+    expect(hits[1]!.damage).toBe(2000);
+  });
+
+  it('포탑 탄은 연쇄하지 않는다', () => {
+    expect(T).toBeDefined();
+    expect((T as { chain?: unknown }).chain).toBeUndefined();
   });
 });
 

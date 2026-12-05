@@ -840,8 +840,11 @@ export class BattleView {
           if (src?.type === 'fighter' && (src.fighterId === 'tuner' || src.copiedSuperId === 'tuner') && e.amount > 0) this.nfx3.healSparkle(e.pos);
           break;
         }
-        case 'arc':
-          this.nfx3.lightning(e.from, e.to, this.shotColor(this.units.get(e.unitId)?.unit));
+        case 'chainHop':
+          // 연쇄 구슬은 일반 투사체로 그려진다(번개 없음). 필요하면 여기서 튕김 이펙트를 추가
+          break;
+        case 'dashTeleport':
+          // BOULDER 돌진이 물 위에서 끝나 가까운 땅으로 순간이동(e.from → e.to). 이펙트는 다음 단계
           break;
         case 'turret': {
           const tv = this.units.get(e.turretId);

@@ -194,6 +194,10 @@ export interface ShotSpec {
   turret?: NonNullable<SuperDef['turret']>;
   /** 기본 공격 연쇄(SPARK) */
   chain?: NonNullable<AttackDef['chain']>;
+  /** 튕길 때마다 남은 비행 거리에 더하는 타일(PRISM 기본 공격) */
+  bounceRange?: number;
+  /** dash: 물 타일을 통과(BOULDER 궁극기) */
+  waterWalk?: boolean;
   /** 복사 궁극기 효과 출처 */
   superSourceId?: FighterId;
 }
@@ -232,6 +236,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.guard ? { guard: s.guard } : {}),
       ...(s.turret ? { turret: s.turret } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
+      ...(s.waterWalk ? { waterWalk: true } : {}),
       ...(superSourceId ? { superSourceId } : {}),
     };
   }
@@ -258,6 +263,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     damageFar: a.damageFar,
     ...(a.puddle ? { puddle: a.puddle } : {}),
     ...(a.chain ? { chain: a.chain } : {}),
+    ...(a.bounceRange ? { bounceRange: a.bounceRange } : {}),
     ...(a.projectileRadius ? { projectileRadius: a.projectileRadius } : {}),
     leapTime: DEFAULT_LEAP_TIME,
     fuse: DEFAULT_FUSE,
@@ -1906,8 +1912,9 @@ export class Sim implements SimView {
       ...(spec.damageFar !== undefined ? { damageFar: spec.damageFar, range: spec.range } : {}),
       pierce: spec.pierce,
       ...(spec.puddle ? { puddle: spec.puddle } : {}),
-      ...(spec.chain ? { chain: spec.chain } : {}),
+      ...(spec.chain ? { chain: { jumps: spec.chain.jumps }, chainHit: [] } : {}),
       ...(spec.bounces > 0 ? { bounces: spec.bounces } : {}),
+      ...(spec.bounceRange ? { bounceRange: spec.bounceRange } : {}),
       ...(groupId !== undefined ? { groupId } : {}),
       hitIds: [],
     });
@@ -2019,13 +2026,15 @@ export class Sim implements SimView {
 
     let to = target;
     let blocked = false;
-    if (circleBlocked(this.grid, target.x, target.y, f.radius)) {
+    // 물 통과(BOULDER): 벽·맵 끝만 막는다
+    const isBlocked = (x: number, y: number) => (spec.waterWalk ? wallBlocked(this.grid, x, y, f.radius) : circleBlocked(this.grid, x, y, f.radius));
+    if (isBlocked(target.x, target.y)) {
       blocked = true;
       to = from;
       const n = Math.max(1, Math.ceil(stepLen / 0.02));
       for (let i = 1; i <= n; i++) {
         const p = { x: from.x + (dx * stepLen * i) / n, y: from.y + (dy * stepLen * i) / n };
-        if (circleBlocked(this.grid, p.x, p.y, f.radius)) break;
+        if (isBlocked(p.x, p.y)) break;
         to = p;
       }
     }
@@ -2043,7 +2052,33 @@ export class Sim implements SimView {
 
     if (blocked || act.remaining <= 1e-6) {
       if (f.action === act) f.action = null;
+      if (spec.waterWalk && circleBlocked(this.grid, f.pos.x, f.pos.y, f.radius)) this.dashLandOnGround(f);
     }
+  }
+
+  /**
+   * 돌진이 물 위에서 끝났다: 최종 위치에서 가장 가까운(같으면 위에서 아래, 왼쪽에서 오른쪽) 이동 가능한 타일(바닥·수풀)의 중심으로
+   * 순간이동한다. 몸 반지름이 벽·물에 걸리지 않는 타일만 쓴다. 갈 곳이 없으면 돌진 시작 자리로 돌아간다.
+   */
+  private dashLandOnGround(f: Fighter) {
+    const from = { ...f.pos };
+    let best: Vec2 | null = null;
+    let bestD = Infinity;
+    for (let ty = 0; ty < this.grid.height; ty++) {
+      for (let tx = 0; tx < this.grid.width; tx++) {
+        const t = this.grid.get(tx, ty);
+        if (t !== Tile.Floor && t !== Tile.Bush) continue;
+        const c = { x: tx + 0.5, y: ty + 0.5 };
+        const d = dist(from, c);
+        if (d >= bestD || circleBlocked(this.grid, c.x, c.y, f.radius)) continue;
+        best = c;
+        bestD = d;
+      }
+    }
+    if (!best) return;
+    f.pos = best;
+    f.inBush = isInBush(this.grid, best);
+    this.events.push({ type: 'dashTeleport', unitId: f.id, from, to: { ...best } });
   }
 
   /**
@@ -2356,6 +2391,7 @@ export class Sim implements SimView {
    */
   private stepProjectile(p: Projectile): boolean {
     if (p.fan) return this.stepFan(p);
+    if (p.homeId !== undefined) return this.stepHop(p);
     let budget = Math.min(len(p.vel) * TICK_DT, p.remaining);
     // 튕길 때마다 이번 틱의 남은 이동 거리로 다시 스윕한다(튕김 횟수가 유한하므로 끝난다)
     for (;;) {
@@ -2407,6 +2443,7 @@ export class Sim implements SimView {
         if ((p.bounces ?? 0) > 0 && p.remaining > 1e-3) {
           p.vel = reflectOffWalls(this.grid, p.pos, p.vel, p.wallRadius ?? p.radius);
           p.bounces = p.bounces! - 1;
+          if (p.bounceRange) p.remaining += p.bounceRange;
           if (budget <= 1e-9) return true;
           continue;
         }
@@ -2497,34 +2534,78 @@ export class Sim implements SimView {
   }
 
   /**
-   * 연쇄(SPARK Arc Bolt): 첫 적 first에서 range 안의 가장 가까운(같으면 units 순서) 다른 적, 그 적에서 또 다음 적으로 최대 jumps번.
-   * 후보는 살아 있고 맞힐 수 있으며 우리 팀 시야에 보이고(수풀 규칙) 직전 적과의 사이에 벽이 없어야 한다. 이미 맞은 적은 건너뛴다.
-   * 튈 때마다 피해는 직전 × falloff(레벨 배율은 damage()가 곱한다). 첫 적이 죽어도 연쇄는 이어진다.
+   * 연쇄(SPARK Arc Bolt): 평타 구슬이 적 first를 맞히면, first에서 맵 전체의 가장 가까운(같으면 units 순서) 다른 적에게
+   * 같은 구슬(반지름·속도·피해 100%)이 새로 날아간다. 후보는 살아 있고 맞힐 수 있는 적 파이터·연습장 더미(소환 포탑 제외)이며
+   * 시야·벽은 무관하다. 이미 맞은 적(p.chainHit)은 건너뛰고, 새 구슬은 벽을 통과하며(ignoreWalls) 표적을 쫓아 반드시 닿는다.
+   * 최대 jumps번. 새 구슬은 일반 투사체(sim.projectiles)이고 다음 틱부터 날아간다.
    */
   private chainFrom(p: Projectile, first: Unit, sourceId: EntityId) {
     const c = p.chain;
-    if (!c || this.over) return;
-    const done = new Set<EntityId>([first.id]);
-    let from: Unit = first;
-    let amount = p.damage;
-    for (let k = 0; k < c.jumps; k++) {
-      let best: Unit | null = null;
-      let bestD = Infinity;
-      for (const v of this.units) {
-        if (done.has(v.id) || !isHittable(v) || v.team === p.team) continue;
-        const d = dist(from.pos, v.pos);
-        if (d - v.radius > c.range || d >= bestD) continue;
-        if (!isVisibleTo(this, v, p.team) || !hasLineOfSight(this.grid, from.pos, v.pos)) continue;
-        best = v;
-        bestD = d;
-      }
-      if (!best) return;
-      amount = Math.round(amount * c.falloff);
-      done.add(best.id);
-      this.events.push({ type: 'arc', unitId: sourceId, fromId: from.id, toId: best.id, from: { ...from.pos }, to: { ...best.pos } });
-      this.damage(best, amount, sourceId, p.isSuper, p.superSourceId);
-      from = best;
+    if (!c || c.jumps <= 0 || this.over) return;
+    const done = [...(p.chainHit ?? []), first.id];
+    let best: Unit | null = null;
+    let bestD = Infinity;
+    for (const v of this.units) {
+      if (done.includes(v.id) || !isHittable(v) || v.team === p.team) continue;
+      if (v.type === 'dummy' && v.ownerId !== undefined) continue;
+      const d = dist(first.pos, v.pos);
+      if (d >= bestD) continue;
+      best = v;
+      bestD = d;
     }
+    if (!best) return;
+    const speed = len(p.vel);
+    const dir = angleOf({ x: best.pos.x - first.pos.x, y: best.pos.y - first.pos.y });
+    this.projectiles.push({
+      id: this.nextId++,
+      type: 'projectile',
+      ownerId: p.ownerId,
+      team: p.team,
+      pos: { ...first.pos },
+      vel: fromAngle(dir, speed),
+      radius: p.radius,
+      ...(p.wallRadius !== undefined ? { wallRadius: p.wallRadius } : {}),
+      damage: p.damage,
+      remaining: bestD * 1.5 + 4,
+      isSuper: p.isSuper,
+      ...(p.superSourceId ? { superSourceId: p.superSourceId } : {}),
+      breaksWalls: false,
+      knockback: 0,
+      pierce: false,
+      chain: { jumps: c.jumps - 1 },
+      chainHit: done,
+      homeId: best.id,
+      ignoreWalls: true,
+      hitIds: [],
+    });
+    this.events.push({ type: 'chainHop', unitId: sourceId, fromId: first.id, toId: best.id, from: { ...first.pos }, to: { ...best.pos } });
+  }
+
+  /** 연쇄 구슬 한 틱: 표적을 향해 벽을 무시하고 날아가 닿으면 맞힌다. 표적이 죽거나 사라지면 끝 */
+  private stepHop(p: Projectile): boolean {
+    const t = this.getUnit(p.homeId!);
+    if (!t || !isHittable(t)) {
+      this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'range' });
+      return false;
+    }
+    const speed = len(p.vel);
+    const stepLen = Math.min(speed * TICK_DT, p.remaining);
+    const d = dist(p.pos, t.pos);
+    p.vel = fromAngle(angleOf({ x: t.pos.x - p.pos.x, y: t.pos.y - p.pos.y }), speed);
+    if (d <= t.radius + p.radius + stepLen) {
+      const at = { x: p.pos.x + (p.vel.x / speed) * Math.max(0, d - t.radius - p.radius), y: p.pos.y + (p.vel.y / speed) * Math.max(0, d - t.radius - p.radius) };
+      p.pos = at;
+      this.projectileHit(p, t, 0);
+      this.events.push({ type: 'projectileEnd', id: p.id, pos: at, reason: 'hit' });
+      return false;
+    }
+    p.pos = { x: p.pos.x + (p.vel.x / speed) * stepLen, y: p.pos.y + (p.vel.y / speed) * stepLen };
+    p.remaining -= stepLen;
+    if (p.remaining <= 1e-3) {
+      this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'range' });
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -2864,6 +2945,19 @@ function circleHitsProjectileWall(grid: Grid, x: number, y: number, r: number): 
       const ox = x - Math.max(tx, Math.min(tx + 1, x));
       const oy = y - Math.max(ty, Math.min(ty + 1, y));
       if (ox * ox + oy * oy < r * r) return true;
+    }
+  }
+  return false;
+}
+
+/** 원이 벽·단단한 벽·맵 끝과 겹치는가(물은 무시) */
+function wallBlocked(grid: Grid, x: number, y: number, r: number): boolean {
+  for (let ty = Math.floor(y - r); ty <= Math.floor(y + r); ty++) {
+    for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
+      if (!grid.blocksProjectile(tx, ty)) continue;
+      const dx = x - Math.max(tx, Math.min(x, tx + 1));
+      const dy = y - Math.max(ty, Math.min(y, ty + 1));
+      if (dx * dx + dy * dy < r * r) return true;
     }
   }
   return false;
