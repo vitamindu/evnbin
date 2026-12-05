@@ -1,4 +1,6 @@
-# 13 신규 파이터 1~3번 명세 (TOTEM · ORBIT · ALEMBIC)
+# 13 신규 파이터 1~6번 명세 (TOTEM · ORBIT · ALEMBIC · TUNER · BASTION · SPARK)
+
+1~3번은 §1~5, **4~6번(TUNER·BASTION·SPARK, 패치 1.0.13)은 §6**.
 
 패치 1.0.7에서 `docs/10-fighter-roadmap.md`의 1~3번을 **엔진·데이터·테스트·봇**까지 구현했다. 정식 모델(glb)·스킨은 아직 없다. **패치 1.0.8에서 임시 도형 모델·이펙트·조준 표시·소환물 체력바·목록 3줄 스크롤까지 구현했다**(아래 §4 참고). 모두 이 프로젝트의 오리지널이다.
 수치는 `CLAUDE.md` 규칙대로 **11레벨 기준**으로 정하고, `src/data/fighters.ts`에는 **÷2(1레벨 기본값)** 를 넣었다. 대상 최대 체력 비율 피해는 없다. 거리는 타일, 시간은 초(틱 1/30초).
@@ -62,7 +64,61 @@
 - **UI**: 캐릭터 목록은 세로 스크롤(헤더 고정), 상세 능력치 막대는 기준값을 넘어도 100%에서 멈춘다(ORBIT 사거리 8.5), 역할 칩 아이콘(소환형·ALEMBIC) 추가, ORBIT 탄창 3칸 확인.
 - **테스트**: `tests/new-fighters2.spec.ts`(목록 스크롤·카드·상세, 이펙트 정지 화면(포격 로켓 비행·불길 구역 포함), 조준 표시, 골렘 체력 막대), `tests/aim-coverage.spec.ts`(모든 파이터 조준 표시 전수), `tests/new-fighters.spec.ts`는 모든 카드 화면 안 검사로 복구.
 
-## 5. 남은 일
+## 5. 남은 일(1~3번)
 - 정식 모델(glb)·스킨, 효과음.
 - 골렘이 수풀에 들어갔을 때의 보임 규칙은 엔진(`isVisibleTo`)을 따른다(렌더에서 따로 처리하지 않음).
 - 이펙트는 느린 화면(swiftshader)에서만 눈으로 확인했다. 실제 태블릿(90Hz)에서의 체감 길이는 미확인.
+
+## 6. 4~6번 파이터 (TUNER · BASTION · SPARK, 패치 1.0.13)
+엔진·데이터·봇·테스트·임시 도형 모델까지 구현했다(정식 모델·이펙트·UI 정리는 다음 단계). 수치는 **11레벨 기준**, `src/data/fighters.ts`에는 ÷2. 이름·외형·기술은 모두 이 프로젝트의 오리지널이다.
+
+### 6-1. 수치표
+| | TUNER | BASTION | SPARK |
+|---|---|---|---|
+| 분류 / 세부 역할 | **서포터** / 지원형(`support`, 새 역할) | **탱커** / 근접형(`brawler`) | 딜러 / 기술자형(`engineer`, 새 역할) |
+| 체력 (데이터 / 11레벨) | 3400 / 6800 | 5500 / 11000 | 2600 / 5200 |
+| 이동 속도 | 2.4 | 2.3(느림~보통) | 2.4 |
+| 이동기 | 없음 | 있음(돌진, 그래도 탱커) | 없음 |
+| 팔레트(primary / secondary / accent) | #2fb7a8 / #f2e9d0 / #ffd36b | #6b7fa8 / #c9a24a / #ffe6a0 | #f2c62e / #33405c / #7fe6ff |
+| tagline | 소리굽쇠를 든 거리의 악사. 울림 하나로 동료를 일으켜 세운다. | 낡은 성문을 등에 지고 다니는 방패 격투가. 물러서는 법을 모른다. | 발전소 수리공. 전기가 흐르는 곳이면 어디든 작업장이다. |
+
+비교용 11레벨 체력: 서포터 기준 6000~8000, 딜러 5000~7000, 탱커 10000 이상(BOULDER 11200, GRIZZLE 11600).
+
+### 6-2. 기본 공격 (Q)
+| | TUNER Echo Wave | BASTION Plate Jabs | SPARK Arc Bolt |
+|---|---|---|---|
+| 종류 | `melee`(즉발 부채꼴) | `melee` 다단(count 3, 간격 0.1초) | `burst` 1발 + 연쇄(`chain`) |
+| 피해 (데이터 / 11레벨) | 650 / 1300 | 300×3 / 600×3(전부 맞으면 1800) | 750 / 1500(첫 적) |
+| 사거리·모양 | 3.4, 80° 부채꼴(시야가 트인 모든 적) | 1.9, 110° 부채꼴 | 5.4, 탄속 11, 관통 없음 |
+| 탄창·재장전 | 3칸·1.3초 | 3칸·1.0초 | 3칸·1.5초 |
+| 적중당 궁극기 충전 | 0.14 | 0.04(연타 한 번마다) | 0.09(연쇄로 맞은 적마다) |
+| 특징 | 아군은 다치지 않는다 | 연타 중에도 이동 가능, 맞으면 탱커 게이지(자기 충전의 30%) | 첫 적 100% → 둘째 70% → 셋째 49%(`jumps` 2, 튕김 거리 2.8, `falloff` 0.7). 벽 너머·보이지 않는 적·아군 제외 |
+
+### 6-3. 궁극기 (R)
+| | TUNER Grand Resonance | BASTION Bulwark Rush | SPARK Auto Sentry |
+|---|---|---|---|
+| 종류 | `pulse`(새) | `dash` + `guard`(새 필드) | `turret`(새) |
+| 핵심 수치 | 몸 중심 반지름 3.2. 범위 안 아군(자신 포함) **최대 체력의 30% 치유**(고정량이 아니라 비율을 골랐다), 적은 피해 없이 1.2칸 밀려남 | 5칸 돌진(초속 7.5), 길목의 적에게 700 / 1400 한 번씩 + 1.2칸 밀침, 벽은 안 부순다. 돌진 시작부터 끝난 뒤 3초까지 **받는 피해 −60%** | 조준 방향 1.4칸 앞에 포탑 설치. 체력 1800 / 3600, 한 발 130 / 260, 간격 0.6초, 사거리 5.2, 탄속 11, 수명 14초, 반지름 0.4, 처음 0.5초 대기. **시전자당 최대 2개** |
+| 아군 | 치유 | - | 포탑은 아군을 쏘지 않는다 |
+| 레벨 배율 | 치유는 체력 비율이라 **배율 없음** | 피해에 배율, 감소는 배율을 곱한 뒤 적용 | 포탑 체력·피해에 시전자 레벨 배율 |
+
+### 6-4. 설계 결정
+- **치유(TUNER)**: 새 SuperKind `pulse`. 범위 안 살아 있는 아군 파이터마다 `heal`(private) → `heal` 사건 `{targetId, amount(실제 회복량), sourceId: 시전자}`. 가득 찬 아군은 사건이 없다. 적(더미 포함)은 시야가 트인 경우에만 시전자 반대쪽으로 `knockback`만큼 밀리고 피해는 없다. 치유로는 궁극기가 차지 않는다. 사건 `pulse {unitId, pos, radius}`. CHAINER가 복사하면 시전자 기준으로 동작한다.
+- **방패(BASTION)**: `Fighter.damageReduceUntilTick`·`damageReduceAmount`를 새로 뒀다. `Sim.damage()`가 레벨 배율을 곱한 뒤 `Math.round(amount × (1 − reduce))`로 줄이므로 화면의 피해 숫자도 줄어든 값이다(지대·충격파 등 모든 피해에 적용). 돌진이 끝난 뒤에도 `lingerSec` 동안 유지, 쓰러지거나 부활하면 초기화, 속박 중에는 돌진 자체가 안 나가 방패도 없다. 사건 `guard {unitId, untilTick, reduce}`. 다단 `melee`는 연사(`burst` 행동)와 같은 틱 규칙으로 간격마다 `doMelee`를 부른다(`melee` 사건이 연타마다 나온다). BASTION은 11레벨 체력 11000이라 `isTankByHp`와 분류 탱커가 일치하고, 피해를 입으면 궁극기가 조금 찬다. 이동기(돌진)가 있어도 암살자가 아니라 탱커다(BOULDER와 같다).
+- **연쇄(SPARK)**: `Projectile.chain`. 탄이 첫 적을 맞힌 같은 틱에 `chainFrom`이 처리한다(날아가는 연쇄 탄 없음). 후보는 살아 있고 맞힐 수 있으며 우리 팀 시야에 보이는(수풀 규칙) 적이고 직전 적과 벽이 없어야 한다(`hasLineOfSight`). 가장 가까운 적부터(같으면 `units` 순서), 이미 맞은 적은 건너뛴다. 튈 때마다 사건 `arc {unitId, fromId, toId, from, to}`와 일반 `hit`. 연쇄 적중마다 궁극기 충전.
+- **포탑(SPARK)**: 새 유닛 종류 대신 기존 **turret 더미를 확장**했다: `Dummy {behavior: 'turret', ownerId, expireTick}`. `ownerId`가 있으면 소환물(SPARK 포탑), 없으면 연습장 turret 더미다. 골렘과 같은 규칙: `isSummon`(골렘·포탑)을 때려서는 궁극기가 안 차고 KO 점수도 없으며, 부서지거나 수명이 다하면 `death` 사건과 함께 사라져 되살아나지 않는다(개체는 남아 다시 쓴다). 시전자당 최대 `max`(2)개: 죽은 개체를 먼저 다시 쓰고, 모두 살아 있으면 `expireTick`이 가장 작은(가장 오래된) 포탑을 새 자리에 다시 세운다(`turret` 사건 `{unitId, turretId, pos, replaced}`). 포탑은 사거리 안·보이는·시야가 트인 가장 가까운 적(파이터·더미·골렘·적 포탑)에게 interval마다 한 발을 쏜다. 탄은 `Projectile.ownerId = 포탑`, `creditId = 설치한 파이터`: 피해·KO 점수·피해량 집계는 **설치한 파이터 것**(레벨 배율 포함)이지만 설치한 파이터의 궁극기는 차지 않는다. 포탑은 밀리지 않고, 기절하면 쏘지 않는다. 공 모드 킥오프에서는 골렘·포탑이 사라진다.
+- **봇**: TUNER는 범위 안 아군이 체력 60% 미만이면 공명파(적이 없어도), BASTION은 적이 돌진 사거리의 90% 안·시야가 트이면 돌진하고 기본 연타는 붙어서(사거리 70% 유지), SPARK는 적이 포탑 사거리+1 안에서 시야가 트이면 포탑을 세운다.
+- **분류**: TUNER는 이 프로젝트 첫 서포터. 분류별 목록(18명): 탱커 BOULDER·GRIZZLE·BASTION, 딜러 VOLLEY·HINAKO·FUSE·SHARD·PRISM·TOTEM·ORBIT·ALEMBIC·SPARK, 인파이터 RIVET, 서포터 TUNER, 암살자 REAPER·FISTER·CHAINER·KARIA.
+
+### 6-5. 새 공개 타입·함수·사건 (렌더·UI가 알아야 할 점)
+- `FighterId`: `'tuner' | 'bastion' | 'spark'`, `Role`: `'support' | 'engineer'`, `SuperKind`: `'pulse' | 'turret'`.
+- `AttackDef.chain {jumps, range, falloff}`, `SuperDef.pulse {radius, healRatio}`, `SuperDef.guard {reduce, lingerSec}`, `SuperDef.turret {hp, damage, interval, range, shotSpeed, shotRadius, duration, radius, spawnDist, spawnDelay, max}`.
+- `Fighter.damageReduceUntilTick`·`damageReduceAmount`(방패 중인지는 `damageReduceUntilTick > tick`), `Projectile.chain`·`creditId`, `Dummy.ownerId`·`expireTick`(포탑도 사용; 포탑 판별 = `behavior === 'turret' && ownerId !== undefined`).
+- 사건: `pulse`, `guard`, `arc`, `turret`(위 설명). 포탑의 발사는 `attack {unitId: 포탑}`. 피해 숫자의 `sourceId`는 설치한 파이터다.
+- 조준 표시: `melee`는 기존 부채꼴, BASTION `dash`는 기존 직선, TUNER `pulse`는 **전용 조준 모양이 아직 없어** 사거리 직선으로 그려진다(원이 좋다), SPARK `turret`도 마찬가지(포탑 위치 원 + 사거리 길이 좋다).
+- 렌더는 임시: 모델은 `fighterModel.ts`의 최소 도형(`buildTuner`·`buildBastion`·`buildSpark`), 포탑은 연습장 turret 더미 모델(보라색)을 그대로 쓴다(팀 링·체력 막대 이름·정식 포탑 모델은 다음 단계).
+
+### 6-6. 남은 일
+- 정식 모델·스킨·이펙트(공명파 링·치유 숫자·방패 오라·번개 연쇄선·포탑 모델), 효과음, 조준 표시(`pulse`·`turret`), 포탑 팀 링·이름('포탑').
+- 오프라인(`fakeSession`)에서 포탑을 부수면 처치로 세는 문제: `behavior === 'golem'`만 제외하고 있다(포탑도 제외해야 한다).
+- 수치는 첫 안이다(플레이 테스트로 조정).

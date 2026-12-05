@@ -193,6 +193,9 @@ function fakeModule(): AccountModule {
         totem: { trophies: 0, power: 1 },
         orbit: { trophies: 0, power: 1 },
         alembic: { trophies: 0, power: 1 },
+        tuner: { trophies: 0, power: 1 },
+        bastion: { trophies: 0, power: 1 },
+        spark: { trophies: 0, power: 1 },
       },
     };
   };

@@ -77,6 +77,9 @@ export interface Fighter extends UnitBase {
   rootedUntilTick?: number;
   /** 은신 종료 틱: 적 시야에서 사라진다(수풀과 같은 규칙). 공격하면 풀린다 */
   stealthUntilTick?: number;
+  /** BASTION 방패: 이 틱까지 받는 피해가 damageReduceAmount(0~1) 비율만큼 줄어든다(돌진 중 + 끝난 뒤 잠시). 죽으면 초기화 */
+  damageReduceUntilTick?: number;
+  damageReduceAmount?: number;
   /** 시간제 둔화: 이 틱까지 slowAmount(0~1)만큼 느려진다 */
   slowedUntilTick?: number;
   slowAmount?: number;
@@ -124,9 +127,12 @@ export interface Dummy extends UnitBase {
   nextFireTick?: number;
   /** 기절(KARIA R 등): 이 틱 전까지 patrol·turret이 멈춘다 */
   stunnedUntilTick?: number;
-  /** golem(TOTEM 소환물): 소환한 파이터의 id. 소환한 쪽 팀이고, KO 점수·궁극기 충전을 주지 않는다 */
+  /**
+   * 소환물(TOTEM 골렘, SPARK 포탑 = behavior 'turret'인데 ownerId가 있는 것): 소환한 파이터의 id.
+   * 소환한 쪽 팀이고, 부숴도 KO 점수·궁극기 충전을 주지 않는다. 연습장의 turret 더미(ownerId 없음)와 구분한다
+   */
   ownerId?: EntityId;
-  /** golem: 이 틱이 되면 사라진다 */
+  /** 소환물: 이 틱이 되면 사라진다 */
   expireTick?: number;
 }
 
@@ -146,6 +152,10 @@ export interface Projectile {
   wallRadius?: number;
   /** 터진 자리(적중·벽·사거리 끝)에 남기는 불길 구역(ORBIT Rail Rocket). 모양은 ALEMBIC 웅덩이와 같다 */
   puddle?: { radius: number; duration: number; slow: number; dps: number };
+  /** 맞히면 가까운 다른 적으로 튕겨 가는 연쇄(SPARK Arc Bolt). 적중 틱에 즉시 처리된다 */
+  chain?: { jumps: number; range: number; falloff: number };
+  /** 소환물(SPARK 포탑)이 쏜 탄: 피해·처치 기록은 이 파이터 것이고(레벨 배율 포함), 궁극기 게이지는 차지 않는다 */
+  creditId?: EntityId;
   damage: number;
   /** 남은 비행 거리(타일) */
   remaining: number;
@@ -268,6 +278,14 @@ export type SimEvent =
   | { type: 'shockwaveBlast'; id: EntityId; unitId: EntityId; pos: Vec2; faces: Array<{ x: number; y: number; dir: number }> }
   /** 충격파가 벽 없이 사거리 끝에서 사라짐(폭발·피해 없음) */
   | { type: 'shockwaveEnd'; id: EntityId; pos: Vec2 }
+  /** TUNER 궁극기: 공명파(pos 중심, radius). 치유는 별도 heal 사건(sourceId = 시전자)으로 온다 */
+  | { type: 'pulse'; unitId: EntityId; pos: Vec2; radius: number }
+  /** BASTION 궁극기: 방패 펼침. untilTick까지 받는 피해가 reduce(0~1)만큼 준다(돌진이 끝난 뒤에도 유지) */
+  | { type: 'guard'; unitId: EntityId; untilTick: number; reduce: number }
+  /** SPARK 연쇄: 전기가 fromId에서 toId로 튕김(from·to는 두 유닛의 위치, hit 사건은 따로) */
+  | { type: 'arc'; unitId: EntityId; fromId: EntityId; toId: EntityId; from: Vec2; to: Vec2 }
+  /** SPARK 궁극기: 자동 포탑 설치(replaced: 가장 오래된 포탑을 다시 세웠는가) */
+  | { type: 'turret'; unitId: EntityId; turretId: EntityId; pos: Vec2; replaced: boolean }
   /** TOTEM 궁극기: 골렘 소환(replaced: 이전 골렘을 지웠는가) */
   | { type: 'summon'; unitId: EntityId; golemId: EntityId; pos: Vec2; replaced: boolean }
   /** ORBIT 궁극기: 포격 시작(center 주변 scatter 안에 shots발이 delay 뒤부터 떨어진다) */

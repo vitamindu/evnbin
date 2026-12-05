@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -26,7 +26,7 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner';
+export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
@@ -46,7 +46,9 @@ export type SuperKind =
   | 'steal' // 직선 사슬로 첫 파이터의 궁극기를 복사
   | 'shockwave' // 충격파를 밀어 벽 윤곽을 따라 폭발(KARIA)
   | 'summon' // 소환물(이끼 골렘)을 불러낸다(TOTEM)
-  | 'barrage'; // 조준한 지점 주변에 지연 뒤 여러 발이 연달아 떨어지는 상공 포격(ORBIT)
+  | 'barrage' // 조준한 지점 주변에 지연 뒤 여러 발이 연달아 떨어지는 상공 포격(ORBIT)
+  | 'pulse' // 자기 중심 큰 공명파: 범위 안 아군(자신 포함) 치유, 적은 밀쳐낸다(TUNER)
+  | 'turret'; // 자동 포탑 설치: 가장 가까운 적을 조준 사격하는 소환물(SPARK)
 
 export interface AttackDef {
   name: string;
@@ -94,6 +96,11 @@ export interface AttackDef {
   projectileRadius?: number;
   /** lob: 터진 자리에 남는 불길 웅덩이(ALEMBIC). 아군은 안 다치고, 안의 적이 0.5초마다 피해(초당 dps). slow는 보통 0 */
   puddle?: { radius: number; duration: number; slow: number; dps: number };
+  /**
+   * 연쇄(SPARK): 탄이 첫 적을 맞히면, 그 적에서 range 안의 가장 가까운 다른 적(시야가 트이고 보이는 적)으로 최대 jumps번 튕긴다.
+   * 튈 때마다 피해는 직전 피해 × falloff(감쇠)
+   */
+  chain?: { jumps: number; range: number; falloff: number };
 }
 
 export interface SuperDef {
@@ -129,6 +136,12 @@ export interface SuperDef {
   summon?: { hp: number; damage: number; attackInterval: number; reach: number; speed: number; duration: number; radius: number; spawnDist: number; spawnDelay: number };
   /** barrage(ORBIT): 조준 지점 주변 scatter 안에서 delay초 뒤 시작해 interval초 간격으로 shots발. 발마다 반지름 radius에 damage */
   barrage?: { shots: number; delay: number; interval: number; radius: number; scatter: number };
+  /** pulse(TUNER): 자기 중심 반지름 radius. 범위 안 아군(자신 포함)은 최대 체력의 healRatio만큼 치유(체력 비율이라 레벨 배율 없음). 적은 knockback만큼 밀리고 피해는 없다 */
+  pulse?: { radius: number; healRatio: number };
+  /** dash(BASTION): 돌진 시작부터 끝난 뒤 lingerSec초까지 받는 피해를 reduce(0~1) 비율만큼 줄인다 */
+  guard?: { reduce: number; lingerSec: number };
+  /** turret(SPARK): 자동 포탑. hp·damage는 1레벨 기본값. 한 번에 max개까지(넘으면 가장 오래된 것을 다시 세운다) */
+  turret?: { hp: number; damage: number; interval: number; range: number; shotSpeed: number; shotRadius: number; duration: number; radius: number; spawnDist: number; spawnDelay: number; max: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** leap: true면 폭탄 대신 착지 지점 둘레(aoeRadius)에 damage 피해 + 넉백(내려찍기) */
@@ -909,6 +922,129 @@ export const FIGHTERS: readonly FighterDef[] = [
       aoeRadius: 1.8,
       fuse: 0.25,
       puddle: { radius: 1.8, duration: 6, slow: 0, dps: 500 }, // 11레벨 초당 1000
+    },
+  },
+  {
+    id: 'tuner',
+    model: { type: 'primitive' },
+    name: 'TUNER',
+    role: 'support',
+    roleLabel: '지원형',
+    group: 'support',
+    tagline: '소리굽쇠를 든 거리의 악사. 울림 하나로 동료를 일으켜 세운다.',
+    palette: { primary: '#2fb7a8', secondary: '#f2e9d0', accent: '#ffd36b', skin: '#f2c9a5', dark: '#12373a' },
+    hp: 3400, // 11레벨 6800
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Echo Wave',
+      description: '앞쪽으로 넓게 퍼지는 음파를 쏴요. 부채꼴 안의 적이 한꺼번에 맞고, 아군은 다치지 않아요.',
+      kind: 'melee',
+      damage: 650, // 11레벨 1300
+      count: 1,
+      spreadDeg: 80,
+      burstInterval: 0,
+      range: 3.4,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1.3,
+      superChargePerHit: 0.14,
+    },
+    super: {
+      name: 'Grand Resonance',
+      description: '큰 공명파를 퍼뜨려요. 범위 안 아군(자신 포함)은 최대 체력의 30%를 회복하고, 적은 피해 없이 밀려나요.',
+      kind: 'pulse',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 3.2,
+      breaksWalls: false,
+      knockback: 1.2,
+      aoeRadius: 3.2,
+      pulse: { radius: 3.2, healRatio: 0.3 },
+    },
+  },
+  {
+    id: 'bastion',
+    model: { type: 'primitive' },
+    name: 'BASTION',
+    role: 'brawler',
+    roleLabel: '근접형',
+    group: 'tank',
+    tagline: '낡은 성문을 등에 지고 다니는 방패 격투가. 물러서는 법을 모른다.',
+    palette: { primary: '#6b7fa8', secondary: '#c9a24a', accent: '#ffe6a0', skin: '#e0b08a', dark: '#222b44' },
+    hp: 5500, // 11레벨 11000
+    moveSpeed: 2.3,
+    attack: {
+      name: 'Plate Jabs',
+      description: '방패 모서리로 3번 빠르게 후려쳐요. 아주 가까이 있어야 맞고, 앞쪽 부채꼴 안의 적이 모두 맞아요.',
+      kind: 'melee',
+      damage: 300, // 11레벨 600 × 3연타
+      count: 3,
+      spreadDeg: 110,
+      burstInterval: 0.1,
+      range: 1.9,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1,
+      superChargePerHit: 0.04,
+    },
+    super: {
+      name: 'Bulwark Rush',
+      description: '방패를 펼치고 앞으로 돌진해요. 돌진 중과 끝난 뒤 3초 동안 받는 피해가 60% 줄고, 길목의 적은 피해를 입고 살짝 밀려나요.',
+      kind: 'dash',
+      damage: 700, // 11레벨 1400
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 7.5,
+      range: 5,
+      breaksWalls: false,
+      knockback: 1.2,
+      guard: { reduce: 0.6, lingerSec: 3 },
+    },
+  },
+  {
+    id: 'spark',
+    model: { type: 'primitive' },
+    name: 'SPARK',
+    role: 'engineer',
+    roleLabel: '기술자형',
+    group: 'dealer',
+    tagline: '발전소 수리공. 전기가 흐르는 곳이면 어디든 작업장이다.',
+    palette: { primary: '#f2c62e', secondary: '#33405c', accent: '#7fe6ff', skin: '#ecc19a', dark: '#1c2236' },
+    hp: 2600, // 11레벨 5200
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Arc Bolt',
+      description: '전기 탄을 쏴요. 맞은 적에게서 가까운 다른 적 2명에게 약해지며 튕겨요(벽 너머·보이지 않는 적은 제외).',
+      kind: 'burst',
+      damage: 750, // 11레벨 1500(첫 적 100%, 둘째 70%, 셋째 49%)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 5.4,
+      projectileSpeed: 11,
+      ammo: 3,
+      reload: 1.5,
+      superChargePerHit: 0.09,
+      chain: { jumps: 2, range: 2.8, falloff: 0.7 },
+    },
+    super: {
+      name: 'Auto Sentry',
+      description: '자동 포탑을 설치해요. 14초 동안 가장 가까운 적을 알아서 쏘고, 적이 부술 수 있어요. 한 번에 2개까지 세울 수 있어요.',
+      kind: 'turret',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5.2,
+      breaksWalls: false,
+      knockback: 0,
+      // 11레벨: 포탑 체력 3600, 한 발 260
+      turret: { hp: 1800, damage: 130, interval: 0.6, range: 5.2, shotSpeed: 11, shotRadius: 0.2, duration: 14, radius: 0.4, spawnDist: 1.4, spawnDelay: 0.5, max: 2 },
     },
   },
 ];

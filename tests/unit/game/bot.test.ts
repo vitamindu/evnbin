@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getFighter, type FighterId } from '../../../src/data/fighters';
+import { FIGHTERS, getFighter, type FighterId } from '../../../src/data/fighters';
 import { BLOSSOM_ARENA } from '../../../src/data/maps/arena';
 import { AIM_JITTER, KEEP_RANGE, LEAP_HP, RANGE_BAND, REACT_MAX_TICKS, RETREAT_HP, SELF_DEFENSE, botInput } from '../../../src/game/bot';
 import { TEAMFIGHT_TICKS } from '../../../src/game/rules';
@@ -225,6 +225,44 @@ describe('3대3 봇 경기(BLOSSOM ARENA)', () => {
     expect(ofType(events, 'hit').length).toBeGreaterThan(0);
     const types = new Set(events.map((e) => e.type));
     expect(types.has('summon') || types.has('barrage') || sim.zones.length > 0 || types.has('explode')).toBe(true);
+  });
+
+  it('TUNER·BASTION·SPARK 봇도 60초 동안 오류 없이 싸운다(치유·방패·포탑을 쓰고 벽 안에 들어가지 않음)', () => {
+    const six: Spec[] = [
+      { id: 'tuner', team: 0, spawnIndex: 0 },
+      { id: 'bastion', team: 0, spawnIndex: 1 },
+      { id: 'spark', team: 0, spawnIndex: 2 },
+      { id: 'spark', team: 1, spawnIndex: 0 },
+      { id: 'tuner', team: 1, spawnIndex: 1 },
+      { id: 'bastion', team: 1, spawnIndex: 2 },
+    ];
+    const { sim, botIds } = makeBotSim(BLOSSOM_ARENA, six, 'teamfight', 9);
+    const events: SimEvent[] = [];
+    for (let i = 0; i < 60 * 30; i++) {
+      events.push(...runBots(sim, botIds, 1));
+      for (const f of fighters(sim)) {
+        expect(Number.isFinite(f.pos.x) && Number.isFinite(f.pos.y)).toBe(true);
+        if (f.alive && !isAirborne(f)) expect(circleBlocked(sim.grid, f.pos.x, f.pos.y, f.radius)).toBe(false);
+      }
+      for (const u of sim.units) if (u.type === 'dummy' && u.ownerId !== undefined && u.alive) expect(circleBlocked(sim.grid, u.pos.x, u.pos.y, u.radius)).toBe(false);
+    }
+    expect(new Set(ofType(events, 'attack').filter((e) => fighters(sim).some((f) => f.id === e.unitId)).map((e) => e.unitId)).size).toBeGreaterThanOrEqual(4);
+    expect(ofType(events, 'hit').length).toBeGreaterThan(0);
+    const types = new Set(events.map((e) => e.type));
+    expect(types.has('arc') || types.has('turret') || types.has('guard') || types.has('pulse')).toBe(true);
+  });
+
+  it('18명 모두 봇으로 조종해도 오류가 없다(서버 빈자리 봇도 같은 botInput을 쓴다): 짝을 지어 20초씩', () => {
+    const ids = FIGHTERS.map((f) => f.id);
+    expect(ids).toHaveLength(18);
+    for (let i = 0; i < ids.length; i += 3) {
+      const specs: Spec[] = [0, 1, 2].map((k) => ({ id: ids[(i + k) % ids.length]!, team: 0 as Team, spawnIndex: k })).concat([0, 1, 2].map((k) => ({ id: ids[(i + k + 9) % ids.length]!, team: 1 as Team, spawnIndex: k })));
+      const { sim, botIds } = makeBotSim(BLOSSOM_ARENA, specs, 'teamfight', 30 + i);
+      for (let t = 0; t < 20 * 30; t++) {
+        runBots(sim, botIds, 1);
+        for (const f of fighters(sim)) expect(Number.isFinite(f.pos.x) && Number.isFinite(f.pos.y) && Number.isFinite(f.hp)).toBe(true);
+      }
+    }
   });
 
   it('경기가 끝까지 진행되고 matchEnd는 한 번', () => {
