@@ -59,6 +59,8 @@ interface ShotVisual {
   moss?: { origin: Vec2; last: Vec2 | null };
   /** SPARK 전기 구슬 탄(포탑 탄은 small): 날아가며 불꽃이 지나온 길에 남는다 */
   orb?: { last: Vec2 | null; color: string; small: boolean };
+  /** TUNER 치유파(fan 투사체): 시전 지점 origin 기준으로 반지름 = 파면까지의 거리인 초록 부채꼴을 그린다 */
+  fan?: { origin: Vec2; range: number };
 }
 
 /** 투사체 몸통 색(카툰 명암을 받는다). 빛 테두리·꼬리는 이 색을 흰색 쪽으로 섞은 밝은 색 */
@@ -358,12 +360,15 @@ export class BattleView {
         const sentryShot = owner?.type === 'dummy' && isSentry(owner);
         const isOrb = !p.isSuper && ((owner?.type === 'fighter' && owner.fighterId === 'spark') || sentryShot);
         // 넓은 탄(REAPER 궁극기, TOTEM 충격파 등): 맞히는 지름과 똑같은 원판 하나가 날아간다(너무 커 보이지 않게)
-        const isDisc = !ringShot && !isRocket && !isOrb && !isChainShot && !fxSuper && p.radius > 0.4;
+        const isFan = !!p.fan;
+        const isDisc = !isFan && !ringShot && !isRocket && !isOrb && !isChainShot && !fxSuper && p.radius > 0.4;
         // ZEUS 스킨: 로켓 대신 번개창(색은 같은 팀 색 규칙)
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
         const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
-        const obj = isEmber
+        const obj = isFan
+          ? this.nfx3.buildFan(p.fan!.spreadDeg)
+          : isEmber
           ? this.ember.buildBullet(this.shotColor(owner), !!p.isSuper)
           : isSpear
           ? this.thunder.buildSpear(this.shotColor(owner))
@@ -376,12 +381,12 @@ export class BattleView {
           : ringShot
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
           : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper));
-        obj.rotation.y = -Math.atan2(p.vel.y, p.vel.x);
+        obj.rotation.y = isFan ? -p.fan!.dir : -Math.atan2(p.vel.y, p.vel.x);
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
-        if (!ringShot && !isRocket && !isDisc && !isEmber && !isOrb && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && p.radius > base + 0.01) obj.scale.setScalar(p.radius / base);
         this.scene.add(obj);
-        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
+        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
         if (isOrb) {
           this.orbShots.set(p.id, { color: this.shotColor(owner), small: sentryShot });
           this.nfx3.muzzle(p.pos, Math.atan2(p.vel.y, p.vel.x), this.shotColor(owner), sentryShot);
@@ -825,8 +830,9 @@ export class BattleView {
           break;
         }
         case 'resonance': {
-          // TUNER 치유 공명파(임시: 시전 지점 링만. 부채꼴 파면 이펙트는 다음 단계). 치유 반짝임은 heal 사건에서
-          this.nfx3.resonance(e.pos, 2, this.shotColor(this.units.get(e.unitId)?.unit));
+          // TUNER 궁극기 시전 순간: 몸 주변 짧은 파동만. 파동 본체는 fan 투사체(buildFan), 치유 반짝임은 heal 사건에서
+          const rv = this.units.get(e.unitId);
+          this.nfx3.resonance(rv ? { x: rv.model.root.position.x, y: rv.model.root.position.z } : e.pos, 1.4, this.shotColor(rv?.unit));
           break;
         }
         case 'heal': {
@@ -838,7 +844,10 @@ export class BattleView {
           this.nfx3.lightning(e.from, e.to, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
         case 'turret': {
-          const tm = this.units.get(e.turretId)?.model;
+          const tv = this.units.get(e.turretId);
+          const tm = tv?.model;
+          // 교체: 이전 포탑이 있던 자리에서 스파크와 함께 사라진다(같은 개체를 새 자리로 옮기므로 직전 틱 위치)
+          if (e.replaced && tv && Math.hypot(tv.prev.x - e.pos.x, tv.prev.y - e.pos.y) > 0.3) this.nfx3.sentryBreak(tv.prev, this.shotColor(this.units.get(e.turretId)?.unit));
           if (tm && 'emerge' in tm) tm.emerge?.();
           this.nfx3.sentryAssemble(e.pos, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
@@ -951,6 +960,13 @@ export class BattleView {
     }
     for (const s of this.shots.values()) {
       s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), s.lift ?? 0.6, lerp(s.prev.y, s.curr.y, alpha));
+      if (s.fan) {
+        // 치유파: 원점은 시전 지점에 두고 반지름만 (보간된) 파면 거리로 키운다
+        const r = Math.hypot(s.obj.position.x - s.fan.origin.x, s.obj.position.z - s.fan.origin.y);
+        s.obj.position.set(s.fan.origin.x, 0.06, s.fan.origin.y);
+        this.nfx3.fanUpdate(s.obj, r, s.fan.range);
+        continue;
+      }
       if (s.chain) {
         const owner = s.ownerId !== undefined ? this.units.get(s.ownerId) : undefined;
         const o = owner ? owner.model.root.position : s.obj.position;
@@ -1318,7 +1334,7 @@ export class BattleView {
       }
     }
     // 방어선: 새 종류를 데이터에 추가하고 위 switch에 넣는 것을 잊으면 아무것도 안 보이는 조각이 되므로, 사거리 직선이라도 그린다
-    if (!group.children.length) {
+    if (kind !== 'guard' && !group.children.length) {
       const geo = new THREE.PlaneGeometry(range, 0.5);
       geo.translate(range / 2, 0, 0);
       flat(geo);

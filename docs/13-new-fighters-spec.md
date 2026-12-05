@@ -117,7 +117,7 @@
 - `AttackDef.chain {jumps, range, falloff}`, `SuperDef.wave {healRatio}`(각도·사거리·속도는 `spreadDeg`·`range`·`projectileSpeed`), `SuperDef.guard {reduce, durationSec}`, `SuperDef.turret {hp, damage, interval, range, shotSpeed, shotRadius, radius, spawnDist, spawnDelay}`(`duration`·`max` 삭제).
 - `Fighter.damageReduceUntilTick`·`damageReduceAmount`(방패 중인지는 `damageReduceUntilTick > tick`), `Projectile.chain`·`creditId`·**`fan`**(TUNER 치유파), `Dummy.ownerId`(포탑 판별 = `behavior === 'turret' && ownerId !== undefined`; `expireTick`은 골렘만).
 - 사건: **`resonance`**(옛 `pulse` 교체), `guard`, `arc`, `turret`(위 설명). 포탑의 발사는 `attack {unitId: 포탑}`. 피해 숫자의 `sourceId`는 설치한 파이터다.
-- 조준 표시: `melee`는 기존 부채꼴(120°), TUNER `wave`는 120° 부채꼴 사거리 7(임시로 `aimShape`에 초록 부채꼴을 넣음), BASTION `guard`는 즉시 발동이라 조준 표시 없음, SPARK `turret`은 포탑 위치 원 + 사거리 링.
+- 조준 표시: `melee`는 기존 부채꼴(120°), TUNER `wave`는 120° 부채꼴 사거리 7(`aimShape`의 초록 부채꼴), BASTION `guard`는 즉시 발동이라 조준 표시 없음, SPARK `turret`은 포탑 위치 원 + 사거리 링.
 - 렌더는 임시: 모델은 `fighterModel.ts`의 최소 도형(`buildTuner`·`buildBastion`·`buildSpark`), 포탑은 연습장 turret 더미 모델(보라색)을 그대로 쓴다(팀 링·체력 막대 이름·정식 포탑 모델은 다음 단계).
 
 ### 6-5b. 렌더·UI 단계 (구현 완료, `docs/07` §8-2b·`docs/08` 참고)
@@ -125,7 +125,7 @@
 - **엔진 변경 때문에 교체가 필요한 렌더 부분**: ① TUNER 궁극기가 부채꼴 초록 관통 투사체로 바뀌면 `pulse` 원형 이펙트(`resonance`)·원형 조준(`aimShape` `pulse`)을 교체, 치유 반짝임(`heal` 사건 처리)은 유지. ② BASTION 궁극기에서 돌진이 빠지면 `aimShape`의 `dash`(폭 1.0)·테스트(`dash:5`)를 방패 상태용으로 교체(돌진 연출은 만들지 않았고 오라·HUD 아이콘만 있다). ③ 포탑이 수명 없는 1개로 바뀌면 `sentryBreak`는 파괴 때만 쓰이므로 그대로, 포탑 설치 이펙트의 '교체(replaced)'는 쓰지 않는다. ④ 부채꼴 각도(80°→120°)는 `melee` 사건의 `spreadDeg`·데이터를 그대로 읽으므로 렌더에 상수가 없다(테스트의 `melee:3.4`·`melee:1.9` 사거리만 확인).
 
 ### 6-6. 남은 일
-- **1.0.14 렌더 후속(다음 단계)**: 엔진 변경에 맞춰 ① TUNER 치유파 부채꼴 파면 이펙트(`resonance` 사건 + `Projectile.fan`의 origin·dir·spreadDeg·range·pos로 그림, 지금은 시전 지점 링 임시), ② BASTION 방패는 `guard` 사건·`damageReduceUntilTick`로 오라만(돌진 연출 없음, 조준 표시 없음), ③ 포탑 `replaced` 이펙트는 교체 연출로 사용 가능(수명 없음). 플레이어용 Playwright 기대값(`tests/new-fighters3.spec.ts`)은 새 값(`wave:7`·`guard:0`·`resonance`)으로 고쳐 두었으나 실행하지 않았다.
+- **1.0.14 렌더 후속(완료)**: ① TUNER 치유파 = `fan` 투사체를 `buildFan`/`fanUpdate`로 매 프레임 반지름에 맞춘 초록 120° 부채꼴(파면 호 + 동심 호 3겹, 깊이 무시, 시전 순간 몸 주변 짧은 파동은 `resonance`), ② BASTION 방패 = 시전 순간 `shieldCast`(육각 링 확장 + 푸른 번쩍) + 5초 오라·HUD 아이콘·끝 0.6초 깜빡, 조준 표시 없음·버튼 누르는 즉시 발동(`input.ts`), ③ 포탑 `replaced`는 이전 위치 `sentryBreak` 후 새 자리 조립. 테스트·문서 갱신 완료.
 - 정식 모델·스킨·이펙트(공명파 링·치유 숫자·방패 오라·번개 연쇄선·포탑 모델), 효과음, 조준 표시(`pulse`·`turret`), 포탑 팀 링·이름('포탑').
 - 오프라인(`fakeSession`)에서 포탑을 부수면 처치로 세는 문제: `behavior === 'golem'`만 제외하고 있다(포탑도 제외해야 한다).
 - 수치는 첫 안이다(플레이 테스트로 조정).

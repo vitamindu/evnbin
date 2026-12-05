@@ -2,6 +2,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import {
   type QaWindow,
   aimState,
+  Fingers,
   idleDummyWithSpot,
   openBattle,
   setSuperCharge,
@@ -110,7 +111,30 @@ test('TUNER 기본 공격: 앞쪽 부채꼴로 동심 호 3겹 음파', async ({
   await shot(page, testInfo, 'tuner-q-wave.png');
 });
 
-test('TUNER 궁극기: 공명파 링 + 치유받는 아군(나) 위 초록 십자, 치유 숫자', async ({ page }, testInfo) => {
+/** 치유파(fan 투사체)의 화면 개체 정보 */
+const fanInfo = (page: Page) =>
+  page.evaluate(() => {
+    const b = (window as QaWindow).__fgBattle!;
+    const v = b.view as unknown as {
+      shots: Map<number, { obj: { name: string; position: { x: number; z: number }; userData: { fan?: { front: { scale: { x: number }; material: { color: { getHexString: () => string }; depthTest: boolean } }; fill: { material: { color: { getHexString: () => string }; depthTest: boolean } }; inner: unknown[] } } } }>;
+    };
+    const s = [...v.shots.values()].find((x) => x.obj.name === 'heal-fan');
+    const p = (b.sim.projectiles as { fan?: { origin: { x: number; y: number }; range: number }; pos: { x: number; y: number } }[]).find((q) => q.fan);
+    if (!s || !p) return null;
+    const f = s.obj.userData.fan!;
+    return {
+      scale: f.front.scale.x,
+      front: f.front.material.color.getHexString(),
+      fill: f.fill.material.color.getHexString(),
+      depthTest: f.front.material.depthTest || f.fill.material.depthTest,
+      inner: f.inner.length,
+      dist: Math.hypot(p.pos.x - p.fan!.origin.x, p.pos.y - p.fan!.origin.y),
+      range: p.fan!.range,
+    };
+  });
+
+test('TUNER 궁극기: 120도 초록 치유파가 7칸까지 퍼진다(커짐·초록·깊이 무시), 자힐 숫자·십자', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
   await openBattle(page, 'tuner');
   await standByDummy(page);
   await page.evaluate(() => {
@@ -118,15 +142,42 @@ test('TUNER 궁극기: 공명파 링 + 치유받는 아군(나) 위 초록 십�
     p.hp = Math.round(p.maxHp * 0.4);
   });
   await setSuperCharge(page, 1);
-  await armFreeze(page, "window.__qa.events.some((e) => e.type === 'heal')", 4);
+  // 파면이 사거리의 60%쯤 나아갔을 때 멈춘다
+  await armFreeze(page, "window.__fgBattle.sim.projectiles.some((p) => p.fan && Math.hypot(p.pos.x - p.fan.origin.x, p.pos.y - p.fan.origin.y) >= 4)", 1);
   await page.keyboard.press('e');
+  const sizes: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    const f = await fanInfo(page);
+    if (f && (sizes.length === 0 || f.scale !== sizes[sizes.length - 1])) sizes.push(f.scale);
+    if (await page.evaluate(() => (window as unknown as { __frozen?: boolean }).__frozen === true)) break;
+    await page.waitForTimeout(80);
+  }
   await waitFrozen(page);
-  const pulse = await waitForEvent(page, { type: 'resonance', unitId: '$player' });
-  expect(pulse.range).toBeCloseTo(7, 2);
+  const res = await waitForEvent(page, { type: 'resonance', unitId: '$player' });
+  expect(res.range).toBeCloseTo(7, 2);
+  expect(res.spreadDeg).toBe(120);
+  expect(res.speed).toBeCloseTo(10, 2);
   const heal = await waitForEvent(page, { type: 'heal' });
-  expect(heal.amount).toBeGreaterThan(0);
-  expect(await fx3(page)).toBeGreaterThan(5);
-  await shot(page, testInfo, 'tuner-r-resonance.png');
+  expect(heal.amount).toBeGreaterThan(0); // 아군 연습 대상이 없으니 시전자 자힐
+  const f = (await fanInfo(page))!;
+  expect(f.front).toBe('6dff9a'); // 초록(탄환 색 규칙 예외)
+  expect(f.fill).toBe('3fe27a');
+  expect(f.depthTest).toBe(false); // 벽을 통과해 그려진다
+  expect(f.inner).toBe(3);
+  expect(Math.abs(f.scale - f.dist)).toBeLessThan(0.45); // 반지름 = 진행 거리(그림은 틱 사이를 보간)
+  if (sizes.length > 1) expect(sizes[sizes.length - 1]!).toBeGreaterThan(sizes[0]!);
+  await shot(page, testInfo, 'tuner-r-fan.png');
+});
+
+test('TUNER 치유파: 시간이 지나면 부채꼴이 사거리 끝까지 커지고 사라진다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBattle(page, 'tuner');
+  await standByDummy(page);
+  await setSuperCharge(page, 1);
+  await page.keyboard.press('e');
+  await waitForEvent(page, { type: 'resonance', unitId: '$player' });
+  await expect.poll(async () => (await fanInfo(page))?.scale ?? 0, { timeout: 10_000 }).toBeGreaterThan(0.1);
+  await expect.poll(() => fanInfo(page), { timeout: 20_000 }).toBeNull(); // 7칸에서 사라진다
 });
 
 test('BASTION 기본 공격: 방패 3연타 충격 호(0.1초 간격)', async ({ page }, testInfo) => {
@@ -161,6 +212,21 @@ test('BASTION 궁극기: 방패 상태 동안 육각 오라 + HUD 방패 아이�
   expect(st.active).toBe(true);
   await expect(page.locator('.ub.is-me .ub-guard')).toBeVisible();
   await shot(page, testInfo, 'bastion-r-aura.png');
+});
+
+test('BASTION 궁극기: 돌진 없이 시전 즉시 방패 막이 펼쳐진다(육각 링 + 번쩍임), 몸은 제자리', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await openBattle(page, 'bastion');
+  await standByDummy(page);
+  await setSuperCharge(page, 1);
+  const before = await page.evaluate(() => ({ ...(window as QaWindow).__fgBattle!.player.pos }));
+  await armFreeze(page, playerEvent('guard'), 1);
+  await page.keyboard.press('e');
+  await waitFrozen(page);
+  expect(await fx3(page)).toBeGreaterThanOrEqual(3);
+  const after = await page.evaluate(() => ({ ...(window as QaWindow).__fgBattle!.player.pos }));
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(0.3); // 돌진 없음
+  await shot(page, testInfo, 'bastion-r-cast.png');
 });
 
 test('BASTION 방패: 맞으면 오라가 번쩍이고 방패가 끝나면 HUD 아이콘이 꺼진다', async ({ page }) => {
@@ -339,18 +405,29 @@ async function aimShot(page: Page, testInfo: TestInfo, id: FighterId, which: 'at
   return kind;
 }
 
-test('조준 표시 TUNER: 부채꼴(음파), 공명파 원', async ({ page }, testInfo) => {
+test('조준 표시 TUNER: 120도 부채꼴(음파 3.4), 치유파 부채꼴 7', async ({ page }, testInfo) => {
   await openBattle(page, 'tuner');
   await standByDummy(page);
   expect(await aimShot(page, testInfo, 'tuner', 'attack', { x: 1, y: 0 }, 'aim-tuner-attack.png')).toBe('melee:3.4');
   expect(await aimShot(page, testInfo, 'tuner', 'super', { x: 1, y: 0 }, 'aim-tuner-super.png')).toBe('wave:7');
 });
 
-test('조준 표시 BASTION: 부채꼴 1.9, 돌진 직선(폭 1.0)', async ({ page }, testInfo) => {
+test('조준 표시 BASTION: 부채꼴 1.9, 궁극기(방패)는 즉발이라 조준 모양 없음', async ({ page }, testInfo) => {
   await openBattle(page, 'bastion');
   await standByDummy(page);
   expect(await aimShot(page, testInfo, 'bastion', 'attack', { x: 1, y: 0 }, 'aim-bastion-attack.png')).toBe('melee:1.9');
   expect(await aimShot(page, testInfo, 'bastion', 'super', { x: 1, y: 0 }, 'aim-bastion-super.png')).toBe('guard:0');
+  // 실제 입력: 궁극기 버튼을 누르는 순간 조준 없이 바로 발동한다
+  await setSuperCharge(page, 1);
+  const fingers = await Fingers.create(page);
+  try {
+    await fingers.down(1, 1010, 700);
+    await waitForEvent(page, { type: 'guard', unitId: '$player' });
+    expect((await aimState(page)).shapes.filter((k) => k.startsWith('bastion|super'))).toHaveLength(0);
+    await fingers.up(1);
+  } finally {
+    await fingers.dispose();
+  }
 });
 
 test('조준 표시 SPARK: 직선 5.4, 포탑 위치 원 + 사거리 링', async ({ page }, testInfo) => {

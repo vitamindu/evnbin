@@ -65,7 +65,7 @@ export class NewFighterFx3 {
   private readonly hexTorus = new THREE.TorusGeometry(1, 0.03, 4, 6).rotateX(Math.PI / 2);
   private readonly hexPrism = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
   private readonly edgeGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 5);
-  private readonly sectors = new Map<number, { arc: THREE.RingGeometry; fill: THREE.CircleGeometry }>();
+  private readonly sectors = new Map<number, { arc: THREE.RingGeometry; thin: THREE.RingGeometry; fill: THREE.CircleGeometry }>();
   private crossGeo: THREE.BufferGeometry | null = null;
 
   constructor(private readonly scene: THREE.Scene) {}
@@ -117,7 +117,7 @@ export class NewFighterFx3 {
     this.effects = [];
     this.timers = [];
     for (const id of [...this.auras.keys()]) this.dropUnit(id);
-    for (const s of this.sectors.values()) (s.arc.dispose(), s.fill.dispose());
+    for (const s of this.sectors.values()) (s.arc.dispose(), s.thin.dispose(), s.fill.dispose());
     for (const g of [this.sphere, this.box, this.tetra, this.ringGeo, this.thinRingGeo, this.discGeo, this.plane, this.hexTorus, this.hexPrism, this.edgeGeo]) g.dispose();
     this.crossGeo?.dispose();
   }
@@ -184,6 +184,7 @@ export class NewFighterFx3 {
       const spread = THREE.MathUtils.degToRad(Math.max(8, Math.min(360, spreadDeg)));
       s = {
         arc: new THREE.RingGeometry(0.9, 1, 40, 1, -spread / 2, spread).rotateX(-Math.PI / 2),
+        thin: new THREE.RingGeometry(0.96, 1, 40, 1, -spread / 2, spread).rotateX(-Math.PI / 2),
         fill: new THREE.CircleGeometry(1, 40, -spread / 2, spread).rotateX(-Math.PI / 2),
       };
       this.sectors.set(key, s);
@@ -238,21 +239,67 @@ export class NewFighterFx3 {
     });
   }
 
-  /** 궁극기(Grand Resonance): 시전자 중심에서 반지름 radius까지 공명파 링이 확장(청록·흰 + 가장자리 팀 색), 바닥이 은은하게 빛난다 */
+  /** 궁극기(Grand Resonance) 시전 순간: 몸 주변에 짧은 초록 공명 파동만(파동 본체는 fan 투사체 `buildFan`) */
   resonance(at: Vec2, radius: number, teamColor: string) {
-    const fillMat = this.basic(TEAL, 0.28, true);
+    const fillMat = this.basic(HEAL, 0.3, true);
     const fill = new THREE.Mesh(this.discGeo, fillMat);
     fill.position.set(at.x, 0.05, at.y);
-    this.add(fill, 0.75, (k) => {
-      fill.scale.setScalar(Math.max(0.05, radius * easeOut(clamp01(k / 0.55))));
-      fillMat.opacity = 0.28 * (1 - Math.pow(k, 1.4));
+    this.add(fill, 0.4, (k) => {
+      fill.scale.setScalar(Math.max(0.05, radius * easeOut(clamp01(k / 0.6))));
+      fillMat.opacity = 0.3 * (1 - Math.pow(k, 1.4));
     }, () => fillMat.dispose());
-    const cols = [TEAL, '#ffffff', teamColor];
-    for (let i = 0; i < 3; i++) {
-      // 마지막(가장 바깥, 팀 색)이 판정 반지름 그대로
-      this.later(i * 0.08, () => this.groundRing(at, radius * (0.64 + i * 0.18), cols[i]!, 0.6, 0.15, 0.07 + i * 0.005, i === 2));
-    }
-    this.sparks(at, 18, { colors: [GOLD, '#ffffff', TEAL], speed: radius * 1.5, up: 0.8, size: 0.09, y: 0.3, dur: 0.55 });
+    const cols = [HEAL, '#ffffff', teamColor];
+    for (let i = 0; i < 2; i++) this.later(i * 0.06, () => this.groundRing(at, radius * (0.7 + i * 0.3), cols[i * 2]!, 0.4, 0.2, 0.07 + i * 0.005, i === 1));
+    this.sparks(at, 10, { colors: [GOLD, '#ffffff', HEAL], speed: radius * 1.6, up: 0.8, size: 0.08, y: 0.3, dur: 0.4 });
+  }
+
+  /**
+   * 치유파 본체(Grand Resonance의 fan 투사체). 로컬 +x가 부채꼴 중심 방향이고 원점이 시전 위치다.
+   * 항상 초록(탄환 색 규칙 예외, 가장자리 팀 구분은 발밑 팀 링). 깊이를 무시해 벽·몸 너머까지 보인다.
+   * 구성: 옅게 채운 바닥 + 파면 호(밝고 굵게) + 안쪽 동심 호 3겹. `fanUpdate`가 매 프레임 반지름을 맞춘다.
+   */
+  buildFan(spreadDeg: number): THREE.Group {
+    const sec = this.sector(spreadDeg);
+    const g = new THREE.Group();
+    g.name = 'heal-fan';
+    const mats: THREE.MeshBasicMaterial[] = [];
+    const mk = (c: string, base: number) => {
+      const m = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: base, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      m.userData.base = base;
+      mats.push(m);
+      return m;
+    };
+    const part = (geo: THREE.BufferGeometry, m: THREE.MeshBasicMaterial, y: number, order: number) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.y = y;
+      mesh.renderOrder = order;
+      g.add(mesh);
+      return mesh;
+    };
+    const fill = part(sec.fill, mk('#3fe27a', 0.2), 0.04, 20);
+    const front = part(sec.arc, mk(HEAL, 0.95), 0.07, 22);
+    const core = part(sec.thin, mk('#eafff0', 1), 0.075, 23);
+    const inner = [0.8, 0.6, 0.4].map((r, i) => ({ r, m: part(sec.thin, mk(i === 0 ? '#9bffb8' : HEAL, 0.55 - i * 0.12), 0.05 + i * 0.002, 21) }));
+    g.userData.fan = { fill, front, core, inner, mats };
+    g.userData.dispose = () => {
+      for (const m of mats) m.dispose();
+    };
+    return g;
+  }
+
+  /** 치유파 매 프레임: 반지름(진행 거리)과 사거리 비율로 크기·투명도를 맞춘다(갈수록 옅어진다) */
+  fanUpdate(g: THREE.Group, radius: number, range: number) {
+    const f = g.userData.fan as { fill: THREE.Mesh; front: THREE.Mesh; core: THREE.Mesh; inner: { r: number; m: THREE.Mesh }[]; mats: THREE.MeshBasicMaterial[] };
+    const r = Math.max(0.05, radius);
+    const k = clamp01(radius / Math.max(0.1, range));
+    const fade = 1 - 0.65 * k * k;
+    f.fill.scale.setScalar(r);
+    f.front.scale.setScalar(r);
+    f.core.scale.setScalar(r * 0.985);
+    for (const i of f.inner) i.m.scale.setScalar(r * i.r);
+    // 처음 0.5타일은 빠르게 나타난다
+    const appear = clamp01(radius / 0.5);
+    for (const m of f.mats) m.opacity = (m.userData.base as number) * fade * appear;
   }
 
   /** 공명파가 치유한 아군 위: 초록 링 + 십자 반짝임이 떠오른다 */
@@ -468,12 +515,46 @@ export class NewFighterFx3 {
     (a.rings[1]!.material as THREE.MeshBasicMaterial).color.set(tint);
   }
 
+  /** 방패 시전 순간: 몸에서 육각 방패 막(링 3겹)이 위아래로 펼쳐지며 퍼지고 푸른 번쩍임이 인다 */
+  private shieldCast(at: Vec2, color: string) {
+    const group = new THREE.Group();
+    group.position.set(at.x, 0, at.y);
+    const mats: THREE.MeshBasicMaterial[] = [];
+    const rings: { m: THREE.Mesh; y: number; delay: number }[] = [];
+    for (let i = 0; i < 3; i++) {
+      const mat = this.basic(i === 1 ? '#ffffff' : color, 0.95);
+      mats.push(mat);
+      const m = new THREE.Mesh(this.hexTorus, mat);
+      m.renderOrder = 6;
+      rings.push({ m, y: 0.2 + i * 0.6, delay: i * 0.06 });
+      group.add(m);
+    }
+    const flashMat = this.basic(STEEL, 0.55);
+    const flash = new THREE.Mesh(this.sphere, flashMat);
+    flash.position.y = 0.8;
+    flash.renderOrder = 6;
+    group.add(flash);
+    this.add(group, 0.5, (k) => {
+      for (const r of rings) {
+        const kk = clamp01((k - r.delay) / 0.7);
+        r.m.scale.setScalar(Math.max(0.05, 0.5 + 0.9 * easeOut(kk)));
+        r.m.position.y = r.y;
+        r.m.rotation.y = kk * 1.2;
+      }
+      for (const m of mats) m.opacity = 0.95 * (1 - k * k);
+      flash.scale.setScalar(0.5 + 1.5 * easeOut(clamp01(k / 0.5)));
+      flashMat.opacity = 0.55 * (1 - clamp01(k / 0.5));
+    }, () => (mats.forEach((m) => m.dispose()), flashMat.dispose()));
+    this.sparks(at, 8, { colors: ['#ffffff', STEEL, color], speed: 2.4, up: 1.6, size: 0.07, y: 0.8, dur: 0.4 });
+  }
+
   /** 오라 켜짐(on): 발밑에서 육각 링이 번진다 / 꺼짐(off): 육각 조각이 흩어진다 */
   private guardPop(root: THREE.Object3D, color: string, on: boolean) {
     const at = { x: root.position.x, y: root.position.z };
     if (on) {
       this.groundRing(at, 1.5, color, 0.35, 0.4, 0.1);
       this.groundRing(at, 1.1, '#ffffff', 0.25, 0.3, 0.11, true);
+      this.shieldCast(at, color);
       return;
     }
     const mat = this.basic(STEEL, 0.9, true);

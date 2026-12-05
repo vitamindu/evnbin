@@ -72,6 +72,9 @@ async function aimInfo(page: Page, id: FighterId, which: 'attack' | 'super', vec
   return info;
 }
 
+/** 조준 없이 즉시 발동하는 종류(`which:kind`) */
+const INSTANT = new Set(['super:guard']);
+
 const ids = FIGHTERS.map((f) => f.id);
 
 for (const id of ids) {
@@ -84,9 +87,14 @@ for (const id of ids) {
     const def = getFighter(id);
     for (const which of ['attack', 'super'] as const) {
       const info = (await aimInfo(page, id, which))[0]!;
-      expect(info.meshes, `${id} ${which} (${def[which].kind}) 보이는 메시 수`).toBeGreaterThan(0);
-      // 모양이 실제 크기를 가진다: 직선·부채꼴은 앞쪽 끝이 있고, 원은 반지름이 있다
-      expect(Math.max(info.reach, info.half), `${id} ${which} 크기`).toBeGreaterThan(0.2);
+      // 즉발 궁극기(BASTION 방패 guard)는 조준이 필요 없다: 버튼을 누르면 바로 발동하므로 조준 모양이 없는 것이 정상
+      if (INSTANT.has(`${which}:${def[which].kind}`)) {
+        expect(info.meshes, `${id} ${which} (${def[which].kind}) 즉발이라 조준 모양 없음`).toBe(0);
+      } else {
+        expect(info.meshes, `${id} ${which} (${def[which].kind}) 보이는 메시 수`).toBeGreaterThan(0);
+        // 모양이 실제 크기를 가진다: 직선·부채꼴은 앞쪽 끝이 있고, 원은 반지름이 있다
+        expect(Math.max(info.reach, info.half), `${id} ${which} 크기`).toBeGreaterThan(0.2);
+      }
       await page.screenshot({ path: testInfo.outputPath(`aim-${id}-${which}.png`) });
       await page.evaluate(() => (window as QaWindow).__fgBattle!.view.setAim(null));
     }
@@ -132,4 +140,17 @@ test('실제 손가락 입력 경로: SHARD 궁극기 스틱을 끌면 지대 �
   } finally {
     await fingers.dispose();
   }
+});
+
+test('조준 부채꼴: TUNER·BASTION 기본 공격 120도, TUNER 궁극기 치유파 120도 사거리 7', async ({ page }) => {
+  for (const [id, which, range] of [['tuner', 'attack', 3.4], ['bastion', 'attack', 1.9], ['tuner', 'super', 7]] as const) {
+    expect(getFighter(id)[which].spreadDeg, `${id} ${which} 각도`).toBe(120);
+    expect(getFighter(id)[which].range, `${id} ${which} 사거리`).toBe(range);
+  }
+  await openBattle(page, 'tuner');
+  const i = (await aimInfo(page, 'tuner', 'super'))[0]!;
+  expect(i.kind).toBe('wave');
+  expect(i.reach).toBeCloseTo(7, 2);
+  // 120도 부채꼴이라 옆 반폭 = 7 × sin60
+  expect(i.half).toBeCloseTo(7 * Math.sin(Math.PI / 3), 1);
 });

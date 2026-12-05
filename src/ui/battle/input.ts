@@ -221,6 +221,12 @@ export class BattleInput {
         return;
       }
       if (ctl === 'skill' && !hasSkillButton(getFighter(s.player.fighterId))) return;
+      // 즉발 궁극기(BASTION 방패 `guard`): 조준이 없으니 누르는 순간 바로 발동한다(스틱·조준 표시 없음)
+      if (ctl === 'super' && s.player.alive && getFighter(s.player.copiedSuperId ?? s.player.fighterId).super.kind === 'guard') {
+        this.fire('super', null, !mouse);
+        e.preventDefault();
+        return;
+      }
       this.aimTrack = {
         kind: 'aim',
         id: e.pointerId,
