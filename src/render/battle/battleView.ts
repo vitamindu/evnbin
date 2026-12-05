@@ -15,6 +15,7 @@ import { ChainLine, ChainSprite, burstTexture, type ChainPath } from './chainFx'
 import { ELEMENT_COLOR, KariaFx } from './kariaFx';
 import { NewFighterFx, type FirePool, type LobFx } from './newFighterFx';
 import { NewFighterFx3 } from './newFighterFx3';
+import { nextPrev } from './tickInterp';
 import { Sim, absorbElement } from '../../game/sim';
 import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, LOB_MIN_DIST, ZONE_MIN_DIST } from '../../game/rules';
 
@@ -38,7 +39,12 @@ interface UnitVisual {
   facingPrev: number;
   facingCurr: number;
   hidden: boolean;
+  /** 물 위 돌진 뒤 땅으로 옮겨질 때(dashTeleport): 보간 위치에 더하는 오프셋이 0.25초 동안 줄어들며 옆으로 미끄러진다 */
+  glide?: { dx: number; dy: number; age: number };
 }
+
+/** BOULDER 물 위 이동 연출 시간(초) */
+const GLIDE_SEC = 0.25;
 
 interface ShotVisual {
   obj: THREE.Group;
@@ -311,8 +317,7 @@ export class BattleView {
       }
       v.unit = u;
       // 순간이동(부활 등)은 보간하지 않는다
-      const jump = Math.hypot(u.pos.x - v.curr.x, u.pos.y - v.curr.y) > 2;
-      v.prev = jump ? { ...u.pos } : v.curr;
+      v.prev = nextPrev(v.curr, u.pos);
       v.curr = { ...u.pos };
       v.facingPrev = v.facingCurr;
       v.facingCurr = u.facing;
@@ -843,9 +848,18 @@ export class BattleView {
         case 'chainHop':
           // 연쇄 구슬은 일반 투사체로 그려진다(번개 없음). 필요하면 여기서 튕김 이펙트를 추가
           break;
-        case 'dashTeleport':
-          // BOULDER 돌진이 물 위에서 끝나 가까운 땅으로 순간이동(e.from → e.to). 이펙트는 다음 단계
+        case 'dashTeleport': {
+          // BOULDER 돌진이 물 위에서 끝나 가까운 땅으로 이동(e.from → e.to). 엔진 위치는 이미 to지만 모델은 jump 없이
+          // 지금 그려진 자리에서 to까지 0.25초 동안 미끄러진다(오프라인·온라인 모두: 현재 화면 위치 − 새 위치를 오프셋으로 두고 줄인다)
+          const tv = this.units.get(e.unitId);
+          if (!tv) break;
+          const pos = tv.model.root.position;
+          const dx = pos.x - tv.curr.x;
+          const dy = pos.z - tv.curr.y;
+          if (Math.hypot(dx, dy) > 0.05) tv.glide = { dx, dy, age: 0 };
+          this.nfx3.dashSplash(e.from, e.to);
           break;
+        }
         case 'turret': {
           const tv = this.units.get(e.turretId);
           const tm = tv?.model;
@@ -947,8 +961,16 @@ export class BattleView {
   frame(t: number, dt: number, alpha: number) {
     const tickF = this.simTick + alpha;
     for (const v of this.units.values()) {
-      const x = lerp(v.prev.x, v.curr.x, alpha);
-      const y = lerp(v.prev.y, v.curr.y, alpha);
+      let x = lerp(v.prev.x, v.curr.x, alpha);
+      let y = lerp(v.prev.y, v.curr.y, alpha);
+      if (v.glide) {
+        v.glide.age += dt;
+        const k = Math.min(1, v.glide.age / GLIDE_SEC);
+        const rest = 1 - k * k * (3 - 2 * k); // smoothstep으로 줄어든다
+        x += v.glide.dx * rest;
+        y += v.glide.dy * rest;
+        if (k >= 1) v.glide = undefined;
+      }
       let h = 0;
       const act = v.unit.type === 'fighter' ? v.unit.action : null;
       if (act?.kind === 'leap') {

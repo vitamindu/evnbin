@@ -271,7 +271,7 @@ async function clusterDummies(page: Page) {
   await page.waitForTimeout(200);
 }
 
-test('SPARK 기본 공격: 전기 구슬 탄 + 연쇄 번개 줄기', async ({ page }, testInfo) => {
+test('SPARK 기본 공격: 전기 구슬 탄(연쇄 구체도 같은 모양)', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await openBattle(page, 'spark');
   await shot(page, testInfo, 'spark-idle.png');
@@ -437,21 +437,3 @@ test('조준 표시 SPARK: 직선 5.4, 포탑 위치 원 + 사거리 링', async
   expect(await aimShot(page, testInfo, 'spark', 'super', { x: 1, y: 0 }, 'aim-spark-super.png')).toBe('turret:5.2');
 });
 
-test('SPARK 연쇄 번개 줄기: 두 점 사이 지그재그(흰 코어 + 팀 색), 같은 틱 정지 화면', async ({ page }, testInfo) => {
-  await openBattle(page, 'spark');
-  await standByDummy(page);
-  await page.evaluate(() => {
-    const b = (window as QaWindow).__fgBattle!;
-    const v = b.view as unknown as { nfx3: { lightning: (a: unknown, c: unknown, col: string) => void; frame: (dt: number, t: number) => void } };
-    // 느린 화면에서 프레임 하나가 0.2초를 넘기면 번개가 한 프레임도 안 보이고 끝나므로 dt를 줄여 먹인다
-    const orig = v.nfx3.frame.bind(v.nfx3);
-    v.nfx3.frame = (dt, t) => orig(Math.min(dt, 0.03), t);
-    const p = b.player.pos;
-    v.nfx3.lightning({ x: p.x + 1.5, y: p.y }, { x: p.x + 3.6, y: p.y + 1.2 }, '#1e63f0');
-    v.nfx3.lightning({ x: p.x + 3.6, y: p.y + 1.2 }, { x: p.x + 4.2, y: p.y - 1.0 }, '#e01b2b');
-  });
-  await armFreeze(page, 'true', 1);
-  await waitFrozen(page);
-  expect(await fx3(page)).toBeGreaterThan(4);
-  await shot(page, testInfo, 'spark-lightning.png');
-});

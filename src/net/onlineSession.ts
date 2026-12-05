@@ -5,7 +5,7 @@ import { TICK_DT, type Aim, type EntityId, type Fighter, type MatchState, type S
 import { Grid, Tile, isInBush } from '../game/world';
 import { BattleView } from '../render/battle/battleView';
 import { ServerClock } from './clock';
-import { Predictor } from './predict';
+import { Predictor, isDashAction } from './predict';
 import type { ClientMsg, MatchResult, MatchStartInfo, Snapshot } from './protocol';
 import { rosterSpawns } from './roster';
 import { NetSimView, SnapshotBuffer } from './snapshots';
@@ -33,12 +33,20 @@ export interface OnlineSessionOptions {
   createView?: (grid: Grid, followId: EntityId) => BattleView;
   /** 시각(ms). 기본 performance.now */
   now?: () => number;
+  /** false면 내 돌진을 예측하지 않는다(수정 전 동작. 측정 비교용) */
+  predictDash?: boolean;
 }
 
 /** 이보다 크게 어긋나면 부드럽게 잇지 않고 바로 옮긴다(부활·넉백 등) */
 const SMOOTH_MAX_DIST = 1.5;
 /** 보정 차이를 줄이는 비율(틱마다, 시간 상수 0.1초) */
 const SMOOTH_KEEP = Math.exp(-TICK_DT / 0.1);
+/**
+ * 돌진 시작 보정: 서버가 돌진을 알려 주는 첫 snap에서 예측 위치가 왕복 지연만큼 돌진을 따라잡아 앞으로 나간다(최대 약 2타일).
+ * 이 차이는 순간이동으로 보이지 않게 더 멀리까지(DASH_SMOOTH_MAX_DIST) 이어 주고, 돌진 속도에 어울리게 더 빨리(0.07초) 줄인다.
+ */
+const DASH_SMOOTH_MAX_DIST = 3.5;
+const DASH_SMOOTH_KEEP = Math.exp(-TICK_DT / 0.07);
 /** 최신 snap보다 이만큼(틱)까지만 앞질러 그린다 */
 /** 내 탄을 그려진 내 위치에 맞추는 효과가 사라지는 거리(타일) */
 const SHOT_ALIGN_DIST = 2.5;
@@ -94,6 +102,8 @@ export class OnlineSession implements BattleLike {
   private pendingSkill: { aim: Aim } | null = null;
   private readonly eventQueue: { tick: number; events: SimEvent[] }[] = [];
   private meOffset: Vec2 = { x: 0, y: 0 };
+  /** meOffset이 돌진 시작 보정이라 더 멀리·더 빨리 줄이는 중 */
+  private offsetDash = false;
   private meShown: Vec2 | null = null;
   private meMode: 'pred' | 'remote' | null = null;
   private readonly netStats: NetStats = {
@@ -126,7 +136,7 @@ export class OnlineSession implements BattleLike {
       sim.crystals.map((c) => ({ ...c })),
     );
     const meUnit = me ? sim.getUnit(me.entityId) : undefined;
-    this.predictor = meUnit?.type === 'fighter' ? new Predictor(this.grid, meUnit.fighterId, meUnit.radius) : null;
+    this.predictor = meUnit?.type === 'fighter' ? new Predictor(this.grid, meUnit.fighterId, meUnit.radius, opts.predictDash ?? true) : null;
 
     this.view = (opts.createView ?? ((g, id) => new BattleView(g, id, me?.team ?? 0)))(this.grid, this.playerId);
     const skins = new Map(info.roster.filter((r) => r.skin).map((r) => [r.entityId, r.skin!]));
@@ -248,8 +258,10 @@ export class OnlineSession implements BattleLike {
           this.netStats.corrections++;
           this.netStats.maxCorrection = Math.max(this.netStats.maxCorrection, d);
         }
-        if (d < SMOOTH_MAX_DIST) {
+        const dashing = this.predictor.dashing || (server?.type === 'fighter' && isDashAction(server.action));
+        if (d < (dashing ? DASH_SMOOTH_MAX_DIST : SMOOTH_MAX_DIST)) {
           this.meOffset = { x: this.meOffset.x - corr.x, y: this.meOffset.y - corr.y };
+          if (dashing && d > SMOOTH_MAX_DIST * 0.2) this.offsetDash = true;
         } else {
           this.meOffset = { x: 0, y: 0 };
         }
@@ -387,8 +399,11 @@ export class OnlineSession implements BattleLike {
           : { x: 0, y: 0 };
       this.meMode = mode;
     } else {
-      this.meOffset = { x: this.meOffset.x * SMOOTH_KEEP, y: this.meOffset.y * SMOOTH_KEEP };
-      if (Math.hypot(this.meOffset.x, this.meOffset.y) > SMOOTH_MAX_DIST) this.meOffset = { x: 0, y: 0 };
+      const keep = this.offsetDash ? DASH_SMOOTH_KEEP : SMOOTH_KEEP;
+      this.meOffset = { x: this.meOffset.x * keep, y: this.meOffset.y * keep };
+      const left = Math.hypot(this.meOffset.x, this.meOffset.y);
+      if (left < 0.02) this.offsetDash = false;
+      if (left > (this.offsetDash ? DASH_SMOOTH_MAX_DIST : SMOOTH_MAX_DIST)) this.meOffset = { x: 0, y: 0 };
     }
     const pos = { x: target.x + this.meOffset.x, y: target.y + this.meOffset.y };
     this.meShown = pos;

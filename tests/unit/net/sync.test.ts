@@ -148,13 +148,16 @@ describe('Predictor', () => {
     expect(pred.pos.y).toBeCloseTo(history[19]!.pos.y, 9);
   });
 
-  it('stops predicting while the server says dashing/dead', () => {
+  it('stops predicting while the server says knockback/dead (dashes are predicted)', () => {
     const server = serverSim();
     const me = server.units[0] as Fighter;
     const pred = new Predictor(new Grid(map), me.fighterId, me.radius);
     pred.reconcile(0, structuredClone(me));
     expect(pred.active).toBe(true);
     pred.reconcile(0, { ...structuredClone(me), action: { kind: 'dash', dir: 0, remaining: 3, speed: 9, hitIds: [] } });
+    expect(pred.active).toBe(true);
+    expect(pred.dashing).toBe(true);
+    pred.reconcile(0, { ...structuredClone(me), action: { kind: 'knockback', vx: 1, vy: 0, untilTick: 99 } });
     expect(pred.active).toBe(false);
     pred.reconcile(0, { ...structuredClone(me), alive: false });
     expect(pred.active).toBe(false);

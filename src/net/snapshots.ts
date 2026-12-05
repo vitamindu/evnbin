@@ -173,11 +173,19 @@ function interpolate(a: BufferedSnap, b: BufferedSnap, t: number): NetSimView {
   for (const u of b.units) bUnits.set(u.id, u);
   const units: Unit[] = [];
   const seen = new Set<EntityId>();
+  // 돌진이 물 위에서 끝나 땅으로 옮겨진 유닛(dashTeleport): 이 구간에서는 도착 자리(to)가 아니라 돌진이 끝난 자리(from)까지만 보간한다.
+  // 새 자리로는 뷰가 사건을 받는 순간부터 미끄러진다(battleView glide)
+  const teleportFrom = new Map<EntityId, Vec2>();
+  for (const e of b.events) if (e.type === 'dashTeleport') teleportFrom.set(e.unitId, e.from);
   for (const u of a.units) {
     seen.add(u.id);
     const bu = bUnits.get(u.id);
     const c = { ...u, pos: { ...u.pos } } as Unit;
-    if (bu && Math.hypot(bu.pos.x - u.pos.x, bu.pos.y - u.pos.y) <= TELEPORT_DIST) {
+    const held = teleportFrom.get(u.id);
+    if (bu && held) {
+      c.pos = { x: lerp(u.pos.x, held.x, k), y: lerp(u.pos.y, held.y, k) };
+      c.facing = lerpAngle(u.facing, bu.facing, k);
+    } else if (bu && Math.hypot(bu.pos.x - u.pos.x, bu.pos.y - u.pos.y) <= TELEPORT_DIST) {
       c.pos = { x: lerp(u.pos.x, bu.pos.x, k), y: lerp(u.pos.y, bu.pos.y, k) };
       c.facing = lerpAngle(u.facing, bu.facing, k);
     }

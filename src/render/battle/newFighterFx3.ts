@@ -652,62 +652,6 @@ export class NewFighterFx3 {
     this.sparks(at, small ? 5 : 8, { colors: ['#ffffff', color, CYAN], speed: 3, up: 1.4, size: small ? 0.05 : 0.07, y: 0.55, dur: 0.3 });
   }
 
-  /** 연쇄 번개(arc 사건): 두 점 사이를 지그재그로 잇는 줄기. 0.2초 동안 0.05초마다 모양이 다시 굴러간다 */
-  lightning(from: Vec2, to: Vec2, teamColor: string, h = 0.7) {
-    const N = 9;
-    const group = new THREE.Group();
-    const coreMat = this.basic('#ffffff', 1);
-    const glowMat = this.basic(teamColor, 0.8);
-    const midMat = this.basic(CYAN, 0.55);
-    const segs: { core: THREE.Mesh; glow: THREE.Mesh; mid: THREE.Mesh }[] = [];
-    for (let i = 0; i < N; i++) {
-      const core = new THREE.Mesh(this.box, coreMat);
-      const glow = new THREE.Mesh(this.box, glowMat);
-      const mid = new THREE.Mesh(this.box, midMat);
-      segs.push({ core, glow, mid });
-      group.add(glow, mid, core);
-    }
-    const a = new THREE.Vector3(from.x, h, from.y);
-    const b = new THREE.Vector3(to.x, h, to.y);
-    const dir = b.clone().sub(a);
-    const nrm = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
-    const len = dir.length();
-    const pts: THREE.Vector3[] = Array.from({ length: N + 1 }, () => new THREE.Vector3());
-    let lastRoll = -1;
-    const roll = () => {
-      for (let i = 0; i <= N; i++) {
-        const edge = i === 0 || i === N;
-        const amp = edge ? 0 : Math.min(0.5, 0.18 + len * 0.07);
-        pts[i]!.copy(a).addScaledVector(dir, i / N).addScaledVector(nrm, (Math.random() - 0.5) * 2 * amp);
-        pts[i]!.y += edge ? 0 : (Math.random() - 0.5) * 0.35;
-      }
-      for (let i = 0; i < N; i++) {
-        const p = pts[i]!;
-        const q = pts[i + 1]!;
-        const l = Math.max(0.01, p.distanceTo(q));
-        for (const [m, w] of [[segs[i]!.core, 0.045], [segs[i]!.mid, 0.1], [segs[i]!.glow, 0.2]] as const) {
-          m.position.copy(p).add(q).multiplyScalar(0.5);
-          m.updateWorldMatrix(true, false); // lookAt이 월드 위치를 쓴다(아직 장면에 안 붙은 첫 굴림에서도 맞게)
-          m.lookAt(q);
-          m.scale.set(w, w, l + w * 0.5);
-        }
-      }
-    };
-    roll();
-    this.add(group, 0.2, (k) => {
-      const slot = Math.floor(k * 4);
-      if (slot !== lastRoll) {
-        lastRoll = slot;
-        roll();
-      }
-      const f = 1 - Math.pow(k, 2);
-      coreMat.opacity = f;
-      midMat.opacity = 0.55 * f;
-      glowMat.opacity = 0.8 * f;
-    }, () => (coreMat.dispose(), glowMat.dispose(), midMat.dispose()));
-    for (const p of [from, to]) this.sparks(p, 4, { colors: ['#ffffff', teamColor, CYAN], speed: 2.2, up: 1.2, size: 0.05, y: h, dur: 0.25 });
-  }
-
   /** 포탑 설치 표식: 설치 위치에 팀 색 링이 조여들며 모서리 표식이 번쩍인다(0.85초) */
   deployMark(at: Vec2, teamColor: string) {
     const g = new THREE.Group();
@@ -752,6 +696,13 @@ export class NewFighterFx3 {
         this.puff(at.x + Math.cos(a) * 0.4, 0.15, at.y + Math.sin(a) * 0.4, 0.22, DUST, 0.55, 0.4, 0.5);
       }
     });
+  }
+
+  /** BOULDER 물 위 돌진 뒤 옆으로 미끄러질 때: 떠나는 자리의 물 튀김 + 도착 자리의 작은 먼지(가볍게) */
+  dashSplash(from: Vec2, to: Vec2) {
+    this.groundRing(from, 0.9, '#9fd8ff', 0.3, 0.3, 0.08);
+    this.sparks(from, 8, { colors: ['#ffffff', '#9fd8ff', '#5fb4ff'], speed: 2.2, up: 2.6, size: 0.06, y: 0.3, dur: 0.4 });
+    this.sparks(to, 5, { colors: ['#e8dcc0', '#c9b890'], speed: 1.6, up: 0.9, size: 0.06, y: 0.15, dur: 0.35 });
   }
 
   /** 포탑이 부서졌을 때: 금속 조각과 전기 불꽃, 연기 */
