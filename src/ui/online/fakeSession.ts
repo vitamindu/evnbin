@@ -219,8 +219,8 @@ export class FakeOnlineSession implements BattleLike {
         const dst = this.sim.getUnit(e.targetId);
         if (src && dst && src.team !== dst.team) {
           this.stats.get(src.id)!.damage += e.damage;
-          // 골렘(소환물)을 부순 것은 처치로 세지 않는다
-          if (e.killed && !(dst.type === 'dummy' && dst.behavior === 'golem')) {
+          // 소환물(골렘, SPARK 포탑)을 부순 것은 처치로 세지 않는다
+          if (e.killed && !(dst.type === 'dummy' && (dst.behavior === 'golem' || (dst.behavior === 'turret' && dst.ownerId !== undefined)))) {
             this.stats.get(src.id)!.kills++;
             if (this.ownRules) {
               const team = src.team as Team;
