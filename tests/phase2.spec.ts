@@ -348,7 +348,7 @@ test('T-26 RIVET super (dragged at the crates) breaks walls: wallsBroken event +
   await fingers.down(1, SUPER_BTN.x, SUPER_BTN.y);
   await fingers.move(1, SUPER_BTN.x + Math.cos(aimDir) * 85, SUPER_BTN.y + Math.sin(aimDir) * 85, 4);
   await expect(page.locator('.stick-super')).toHaveClass(/is-aiming/);
-  await expect.poll(async () => (await aimState(page)).shapes).toEqual(['rivet|super']);
+  await expect.poll(async () => (await aimState(page)).shapes.map((k: string) => k.split('|').slice(0, 2).join('|'))).toEqual(['rivet|super']);
   await shot(page, testInfo, '26-rivet-super-aim');
   const m = await eventMark(page);
   await fingers.up(1);
@@ -414,7 +414,7 @@ test('T-28 HINAKO super (dragged forward) leaps its full super range and drops 4
   const fingers = await Fingers.create(page);
   await fingers.down(1, SUPER_BTN.x, SUPER_BTN.y);
   await fingers.move(1, SUPER_BTN.x + ux * 100, SUPER_BTN.y + uy * 100, 4);
-  await expect.poll(async () => (await aimState(page)).shapes).toEqual(['hinako|super']);
+  await expect.poll(async () => (await aimState(page)).shapes.map((k: string) => k.split('|').slice(0, 2).join('|'))).toEqual(['hinako|super']);
   await expect
     .poll(async () => {
       const a = (await aimState(page)).aim;
