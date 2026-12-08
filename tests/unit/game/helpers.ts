@@ -22,6 +22,10 @@ export interface FighterSpec {
   id: FighterId;
   team?: Team;
   spawnIndex?: number;
+  /** 캐릭터 레벨 1~11 */
+  power?: number;
+  /** 진화 상태를 강제로 켠다(docs/14-evolution-spec.md) */
+  evolved?: boolean;
 }
 
 export function makeSim(map: MapDef, fighters: FighterSpec[], opts: { dummies?: boolean; seed?: number } = {}): Sim {
@@ -29,7 +33,7 @@ export function makeSim(map: MapDef, fighters: FighterSpec[], opts: { dummies?: 
     map,
     seed: opts.seed ?? 1,
     dummies: opts.dummies ?? true,
-    fighters: fighters.map((f) => ({ fighterId: f.id, team: f.team ?? 0, controller: 'player', spawnIndex: f.spawnIndex ?? 0 })),
+    fighters: fighters.map((f) => ({ fighterId: f.id, team: f.team ?? 0, controller: 'player', spawnIndex: f.spawnIndex ?? 0, ...(f.power ? { power: f.power } : {}), ...(f.evolved ? { evolved: true } : {}) })),
   });
 }
 

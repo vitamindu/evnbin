@@ -70,7 +70,8 @@ export class Match {
     cfg: MatchConfig,
     private readonly hooks: MatchHooks,
   ) {
-    const spawns = rosterSpawns(cfg.roster);
+    // 진화는 계정에서 서버가 채운 값만 믿는다: 봇은 진화하지 않는다
+    const spawns = rosterSpawns(cfg.roster.map((r) => (r.bot && r.evolved ? { ...r, evolved: false } : r)));
     this.sim = new Sim({ map: getMap(cfg.mapId), seed: cfg.seed, mode: cfg.mode, fighters: spawns, dummies: false });
     // Sim은 fighters 순서대로 파이터를 만든다
     this.roster = cfg.roster.map((r, i) => ({
@@ -82,6 +83,7 @@ export class Match {
       bot: r.bot,
       ...(r.skin ? { skin: r.skin } : {}),
       ...(r.power && r.power > 1 ? { power: r.power } : {}),
+      ...(r.evolved && !r.bot ? { evolved: true } : {}),
     }));
     this.humans = this.roster.filter((r) => !r.bot);
     for (const r of cfg.roster) if (!r.bot && r.account) this.accounts.set(r.playerId, r.account);

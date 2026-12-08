@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PROTOCOL_VERSION, type ClientMsg, type MatchResult, type ServerMsg } from '../src/net/protocol';
 import type { FighterId } from '../src/data/fighters';
+import { isCoinMatch } from '../src/data/evolution';
 import { AccountStore, RateLimiter, defaultDataDir, type AccountResult } from './accounts';
 import { PartyStore } from './party';
 import { DEFAULT_API_ORIGINS, handleApi } from './api';
@@ -218,6 +219,11 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
     if (!match) return;
     const accountOf = new Map<string, string>();
     const list: AccountResult[] = [];
+    const per: [number, number] = [0, 0];
+    for (const h of match.humans) per[h.team]++;
+    const ranked = isRankedMatch(per);
+    // 파이터 코인: 랭크 경기이고 봇이 없을 때만(이긴 로그인 계정에게)
+    const coinMatch = isCoinMatch(ranked, match.info.roster.length - match.humans.length);
     for (const h of match.humans) {
       const account = match.accounts.get(h.playerId);
       if (!account) continue;
@@ -226,13 +232,12 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
         .filter((s) => s.team === h.team)
         .sort((a, b) => b.damage - a.damage || b.kills - a.kills);
       const place = Math.max(0, mates.findIndex((s) => s.playerId === h.playerId));
-      list.push({ account, fighterId: h.fighterId, outcome, place, teamSize: mates.length });
+      const damage = result.stats.find((s) => s.playerId === h.playerId)?.damage ?? 0;
+      list.push({ account, fighterId: h.fighterId, outcome, place, teamSize: mates.length, damage, coinMatch });
       accountOf.set(h.playerId, account);
     }
     try {
-      const per: [number, number] = [0, 0];
-      for (const h of match.humans) per[h.team]++;
-      result.ranked = isRankedMatch(per);
+      result.ranked = ranked;
       const ranks = accounts.applyMatchResults(list, result.ranked);
       for (const s of result.stats) {
         const acc = accountOf.get(s.playerId);
@@ -301,7 +306,7 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
     const seed = randomInt(1, 2 ** 31 - 1);
     const match = new Match(
       { seed, mapId: room.mapId, mode: room.mode, roster: room.rosterSeeds().map((r) =>
-        r.account ? { ...r, skin: accounts.skinFor(r.account, r.fighterId), power: accounts.profile(r.account)?.fighters[r.fighterId]?.power ?? 1 } : r,
+        r.account ? { ...r, skin: accounts.skinFor(r.account, r.fighterId), power: accounts.profile(r.account)?.fighters[r.fighterId]?.power ?? 1, evolved: accounts.isEvolved(r.account, r.fighterId) } : r,
       ), ...opts.match },
       {
         send: (pid, data) => {

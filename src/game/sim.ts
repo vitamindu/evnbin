@@ -1,3 +1,4 @@
+import { EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../data/evolution';
 import { MAX_POWER, powerMult } from '../data/power';
 import { getFighter, hasSkillButton, type AttackDef, type Element, type FighterDef, type FighterId, type SuperDef, type SuperKind } from '../data/fighters';
 import { MIN_AIM_LEN, resolveAim, resolveLeapAim } from './aim';
@@ -373,7 +374,9 @@ export class Sim implements SimView {
       const spawns = this.grid.teamSpawns[spec.team];
       const spawn = spawns[spec.spawnIndex % Math.max(1, spawns.length)] ?? { x: 2, y: 2 };
       const def = getFighter(spec.fighterId);
-      const hp = Math.round(def.hp * powerMult(spec.power));
+      // 진화: 레벨 배율을 곱한 최대 체력에 ×1.1(탱커 판정 isTankByHp는 데이터 기준이라 영향 없음)
+      const baseHp = Math.round(def.hp * powerMult(spec.power));
+      const hp = spec.evolved ? Math.round(baseHp * EVOLUTION_HP_MULT) : baseHp;
       const f: Fighter = {
         id: this.nextId++,
         type: 'fighter',
@@ -386,6 +389,7 @@ export class Sim implements SimView {
         hp,
         maxHp: hp,
         ...(spec.power && spec.power > 1 ? { power: spec.power } : {}),
+        ...(spec.evolved ? { evolved: true } : {}),
         alive: true,
         respawnTick: 0,
         facing: defaultFacing(spec.team),
@@ -2691,11 +2695,19 @@ export class Sim implements SimView {
   /** 골렘의 내리치기 동안 true: 소환한 파이터의 궁극기 충전을 막는다 */
   private suppressCharge = false;
 
+  /** 피해를 입힌 쪽이 진화한 파이터(소환물이면 소유자)면 EVOLUTION_DAMAGE_MULT, 아니면 1 */
+  private evolveMult(src: Unit | undefined): number {
+    const owner = src?.type === 'dummy' && src.ownerId !== undefined ? this.getUnit(src.ownerId) : src;
+    return owner?.type === 'fighter' && owner.evolved ? EVOLUTION_DAMAGE_MULT : 1;
+  }
+
   private damage(u: Unit, amount: number, sourceId: EntityId, isSuper: boolean, superSourceId?: FighterId, scaleByPower = true): number {
     if (!isHittable(u) || amount <= 0 || this.over) return 0;
     // 캐릭터 레벨: 모든 피해(공격·궁극기·폭탄·지대)에 같은 배율
     const src = this.getUnit(sourceId);
     if (scaleByPower && src?.type === 'fighter' && src.power && src.power > 1) amount = Math.round(amount * powerMult(src.power));
+    // 진화: 레벨 배율 뒤에 모든 피해 ×1.1(대상 최대 체력 비례분 포함. 비례분의 대상 체력은 진화 후 u.maxHp 그대로)
+    amount = Math.round(amount * this.evolveMult(src));
     // BASTION 방패: 받는 피해 감소(레벨 배율을 먼저 곱한 뒤 줄인다. 화면의 피해 숫자도 줄어든 값)
     if (u.type === 'fighter' && (u.damageReduceUntilTick ?? 0) > this.tick) amount = Math.round(amount * (1 - (u.damageReduceAmount ?? 0)));
     if (amount <= 0) return 0;

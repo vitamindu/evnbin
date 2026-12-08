@@ -68,6 +68,7 @@ npx playwright test tests/shop.spec.ts --trace off      E2E 일부만 (먼저 np
   - 이펙트 이미지: REAPER 돌진 잔상·궁극기 탄·적중은 연결됨.
   - REAPER·FISTER 수치는 첫 안이라 플레이 테스트로 조정.
 
+- **진화 시스템(2.1.0, 1단계 틀 완료):** 단일 기준 `docs/14-evolution-spec.md`. 파이터별 능력·UI는 다음 단계.
 - **시점 고정(2.0.0):** 내 팀은 항상 화면 아래. 위쪽 팀(팀 1)은 `BattleView.flipped`로 카메라를 180° 돌리고, 입력은 `screenToWorld` 한 곳에서 변환(docs/08 §5, `tests/viewpoint.spec.ts`).
 
 ## 6. 모델 한계에 대비한 습관

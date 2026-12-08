@@ -49,6 +49,8 @@ export interface Fighter extends UnitBase {
   controller: ControllerKind;
   /** 캐릭터 레벨(1~11). 체력·피해량 배율은 powerMult */
   power?: number;
+  /** 진화한 파이터(docs/14-evolution-spec.md). 체력 +10%·피해 +10%. 스냅샷으로 모든 클라이언트에 전달된다 */
+  evolved?: boolean;
   /** 0..maxAmmo. 소수 부분 = 다음 칸 재장전 진행도 */
   ammo: number;
   maxAmmo: number;
@@ -328,6 +330,8 @@ export interface SpawnFighter {
   spawnIndex: number;
   /** 캐릭터 레벨 1~11(src/data/power.ts). 체력·피해량 배율. 없으면 1 */
   power?: number;
+  /** 진화한 파이터(src/data/evolution.ts). 최대·현재 체력 ×1.1(레벨 배율 뒤), 입히는 모든 피해 ×1.1 */
+  evolved?: boolean;
 }
 
 /** 경기 방식. training: 연습장(끝 없음), teamfight: 3대3 쓰러뜨리기 대결 */

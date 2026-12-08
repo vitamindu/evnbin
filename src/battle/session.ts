@@ -1,5 +1,6 @@
 import type { FighterId } from '../data/fighters';
 import { Sim } from '../game/sim';
+import { getProfile, isEvolved } from '../state/profile';
 import { TICK_DT, type Aim, type EntityId, type Fighter, type FighterInput, type MatchMode, type MatchState, type SimEvent, type SimView, type Vec2 } from '../game/types';
 import type { MapDef } from '../game/world';
 import { BattleView } from '../render/battle/battleView';
@@ -22,6 +23,8 @@ export interface BattleOptions {
   skin?: string;
   /** 내 캐릭터 레벨(1~11) */
   power?: number;
+  /** 진화 여부. 없으면 로컬 프로필의 evolved 목록으로 정한다(테스트에서 강제로 켜려면 true) */
+  evolved?: boolean;
 }
 
 export class BattleSession implements BattleLike {
@@ -48,7 +51,7 @@ export class BattleSession implements BattleLike {
       seed: opts.seed ?? 1,
       mode: opts.mode,
       dummies: (opts.mode ?? 'training') === 'training',
-      fighters: [{ fighterId: opts.fighterId, team: 0, controller: 'player', spawnIndex: 0, power: opts.power }],
+      fighters: [{ fighterId: opts.fighterId, team: 0, controller: 'player', spawnIndex: 0, power: opts.power, evolved: opts.evolved ?? isEvolved(getProfile(), opts.fighterId) }],
     });
     this.playerId = this.sim.units[0]!.id;
     this.playerName = opts.playerName;

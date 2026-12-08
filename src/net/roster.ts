@@ -7,7 +7,7 @@
 import type { SpawnFighter } from '../game/types';
 import type { MatchRosterEntry } from './protocol';
 
-export function rosterSpawns(roster: readonly (Pick<MatchRosterEntry, 'team' | 'fighterId' | 'bot'> & { power?: number })[]): SpawnFighter[] {
+export function rosterSpawns(roster: readonly (Pick<MatchRosterEntry, 'team' | 'fighterId' | 'bot'> & { power?: number; evolved?: boolean })[]): SpawnFighter[] {
   const perTeam = [0, 0];
   return roster.map((r) => ({
     fighterId: r.fighterId,
@@ -15,5 +15,6 @@ export function rosterSpawns(roster: readonly (Pick<MatchRosterEntry, 'team' | '
     controller: r.bot ? 'bot' : 'player',
     spawnIndex: perTeam[r.team]!++,
     ...(r.power && r.power > 1 ? { power: r.power } : {}),
+    ...(r.evolved ? { evolved: true } : {}),
   }));
 }

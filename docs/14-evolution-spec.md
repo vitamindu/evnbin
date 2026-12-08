@@ -1,0 +1,70 @@
+# 14 진화 시스템 (패치 2.1.0)
+
+이 시스템의 **단일 기준 문서**다. 수치를 바꾸면 이 문서와 `src/data/evolution.ts`를 같이 고친다.
+
+## 1. 확정 규칙
+1. **파이터 코인**: 랭크 경기에서 이긴 사람이 그 경기에서 쓴 파이터의 코인으로 쌓인다(파이터마다 따로). 이름은 파이터 이름 + " COIN"(예: `VOLLEY COIN`).
+   - 지급량은 **딜량 절대치**(경기 중 그 플레이어가 입힌 총 피해, `MatchResult.stats[].damage`)로 정한다(아래 표).
+   - **랭크 경기만**: 봇 없이 양 팀 사람 수가 같은 랭크 경기(`isCoinMatch`). AI 상대·봇이 낀 경기, 비랭크전, 연습장은 지급 없음.
+   - **승리한 팀의 로그인 계정만**. 패배·무승부, 게스트, 봇은 없음. 경기 도중 나간 사람도 트로피처럼 팀이 이기면 받는다(`applyMatchResults` 한 곳에서 같이 처리).
+2. **진화**: 그 파이터의 코인 **100개**(`EVOLVE_COST`)를 쓰면 진화(계정당 파이터마다 1회, 영구). **관리자는 코인 없이** 진화한다. 진화한 파이터는 모든 모드(온라인·연습장)에서 효과를 받는다.
+3. **공통 능력치**: 체력 +10%, 피해 +10%.
+   - 체력: 레벨(11레벨 ×2) 배율을 곱한 최대 체력에 ×1.1(`round`). 현재 체력은 가득 찬 채 시작.
+   - 피해: 자기가 입히는 **모든 피해**(평타·궁극기·장판·폭탄, 소환물(골렘·포탑 등)은 소유자 기준)에 레벨 배율 **뒤** ×1.1.
+   - **대상 최대 체력 비례 피해**(CHAINER W의 잃은 체력 비례, KARIA R의 최대 체력 25% 등)도 공격자가 진화했으면 합산 피해에 ×1.1을 한다. 비례분의 레벨 배율 규칙은 그대로(비례분은 레벨 배율 없음). 비례분 계산에 쓰는 체력은 **진화한 대상의 진화 후 `maxHp`**(×1.1 반영) 그대로다.
+   - **탱커 취급 불변**: `isTankByHp`와 탱커 궁극기 충전 규칙은 진화 전 `def.hp × powerMult(11)` 기준을 그대로 쓴다(진화로 10000을 넘어도 탱커 아님, BOULDER는 그대로 탱커).
+4. 진화한 파이터 아래에 **옅은 보라색 원**이 모든 플레이어에게 보인다(렌더는 UI 단계). 1단계에서는 `Fighter.evolved`가 스냅샷으로 전달되는 것까지.
+
+## 2. 코인 지급표(승리, 랭크 경기)
+| 딜량 | 코인 |
+|---|---|
+| 50000 이상 | 30 |
+| 40000 이상 | 20 |
+| 30000 이상 | 15 |
+| 그 미만 | 10 |
+
+`COIN_TIERS`, `coinsForDamage(d)`, `coinName(id)`는 `src/data/evolution.ts`.
+
+## 3. 파이터별 능력(공통 체력 +10%·피해 +10% 외)
+구현 해석 칸은 능력을 구현하는 다음 단계 에이전트가 채운다.
+
+| 파이터 | 능력 | 구현 해석 |
+|---|---|---|
+| RIVET | 궁극기 적중 시 대상 3초간 30% 둔화 | |
+| VOLLEY | 이동속도 +13%, 사거리 +1칸 | |
+| BOULDER | 체력 50% 이하일 때 재장전 속도 2배(약간 붉게) | |
+| HINAKO | 평타 적중 시 평타 0.7칸 즉시 재장전 | |
+| FUSE | 자신의 폭탄에 자기가 맞으면 1초간 공중부양해 이동(궁극기에 맞으면 더 멀리) | |
+| SHARD | 평타가 최대 사거리에 닿으면 파편이 바깥쪽으로 회전하며 흩어짐 | |
+| GRIZZLE | 궁극기 사용 시 3초간 이동속도 +20% | |
+| PRISM | 탄환이 벽에 튕기면 피해 1.5배(궁극기 포함, 한 번만 적용) | |
+| REAPER | 적을 처치하면 체력 2000 회복 | |
+| FISTER | 궁극기 착지 지점 반경 1칸에 피해 1800 | |
+| CHAINER | E 스킬 쿨타임 5초 | |
+| KARIA | 대지 평타 피해 2배(원래 1.6배), 수풀 평타 은신 +0.5초, 물 평타 속박 +0.5초 | |
+| TOTEM | 소환수 체력 +2000, 이동속도 +20%, 피해량 +20% | |
+| ORBIT | 15초마다 강력 로켓 장전, 다음 평타가 강력 로켓(피격 범위 1.5배, 반경 1칸 이내 벽 파괴) | |
+| ALEMBIC | 평타가 아군에게는 50%의 회복을 제공 | |
+| TUNER | 궁극기가 적에게 1000 피해, 평타가 팀원에게 적중하면 체력 700 회복(자신 제외) | |
+| BASTION | 수풀에 있으면 궁극기 충전·체력 회복·피해 +10% | |
+| SPARK | 포탑이 0.2초마다 500 피해, 궁극기 충전 속도 +20% | |
+
+설명 텍스트는 `EVOLUTION_TEXT`(`src/data/evolution.ts`)와 같게 유지한다.
+
+## 4. 데이터·API·프로토콜 위치
+- 데이터: `src/data/evolution.ts` — `EVOLVE_COST`, `COIN_TIERS`, `coinsForDamage`, `coinName`, `isCoinMatch`, `isEvolvable`, `EVOLUTION_HP_MULT`, `EVOLUTION_DAMAGE_MULT`, `EVOLUTION_TEXT`.
+- 프로필: `fighterCoins?: Partial<Record<FighterId, number>>`, `evolved?: FighterId[]`(서버 `normalizeProfile`이 옛 저장본을 빈 값으로 이전, `src/net/accountApi.ts`·`src/state/profile.ts`의 `isEvolved(p, id)`).
+- 서버(`server/accounts.ts`): `applyMatchResults`가 코인 지급(`AccountResult.damage/coinMatch`), `evolveFighter`, `isEvolved`. `server/app.ts` `applyResults`가 `coinMatch`를 계산하고, `startMatch`가 계정의 evolved를 로스터에 채운다(클라이언트가 보낸 값은 안 믿음. 봇·게스트는 false).
+- HTTP: `POST /api/evolve {fighterId}` → `{ profile, username }`. 오류: `bad_request`(모르는 파이터), `already_owned`(이미 진화), `not_enough_fighter_coins`(코인 부족), `unauthorized`. 클라이언트 `evolveFighter(id)`(`src/net/account.ts`).
+- 프로토콜(`PROTOCOL_VERSION` 그대로 2, 추가 필드는 모두 옵션): `MatchRosterEntry.evolved?`, `PlayerStats.fighterCoins?`(승리·랭크·봇 없음일 때만, 결과 화면용).
+- 엔진: `SpawnFighter.evolved`, `Fighter.evolved`(다음 단계 능력은 `f.evolved`로 읽는다), `src/net/roster.ts rosterSpawns`가 전달, `Sim.damage()`가 ×1.1 적용(`evolveMult`). 오프라인 연습장은 `BattleSession`이 로컬 프로필 evolved로 결정(`BattleOptions.evolved`로 강제 가능). 테스트에서는 `makeSim`의 `{ evolved: true }`.
+
+## 5. 단계 진행 상태
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| 1 | 틀: 데이터·서버·코인·진화 API·경기 전달·엔진 공통(체력·피해) | 완료 |
+| 2 | 파이터별 능력 18개 | 예정 |
+| 3 | UI(진화 화면, 보라 원, 결과 코인 표시) | 예정 |
+| 4 | 패치노트·버전 2.1.0 | 예정 |
+
+테스트: `tests/unit/net/evolution.test.ts`, `tests/unit/game/evolution-common.test.ts`.

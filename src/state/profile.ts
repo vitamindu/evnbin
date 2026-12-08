@@ -36,6 +36,10 @@ export interface Profile {
   skins?: string[];
   /** 캐릭터별로 고른 스킨 id(없으면 기본 외형) */
   skinSel?: Partial<Record<FighterId, string>>;
+  /** 파이터 코인(진화 재료, 파이터마다 따로, src/data/evolution.ts) */
+  fighterCoins?: Partial<Record<FighterId, number>>;
+  /** 진화한 파이터(영구). 연습장·온라인 모두 진화 효과가 적용된다 */
+  evolved?: FighterId[];
 }
 
 const KEY = 'fg.profile.v1';
@@ -128,6 +132,11 @@ export function ownsSkin(p: Readonly<Profile>, skinId: string): boolean {
   if (p.admin) return true;
   const skin = getSkin(skinId);
   return !!skin && isSkinReleased(skin) && !!p.skins?.includes(skinId); // 미출시 스킨은 관리자만
+}
+
+/** 이 프로필에서 그 파이터가 진화했는가 */
+export function isEvolved(p: Readonly<Profile>, fighterId: FighterId): boolean {
+  return !!p.evolved?.includes(fighterId);
 }
 
 /** 캐릭터에 지금 입힌 스킨 id(가진 것만, 없으면 undefined = 기본) */
