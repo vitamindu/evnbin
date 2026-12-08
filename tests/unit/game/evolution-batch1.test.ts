@@ -307,13 +307,13 @@ describe('진화 SHARD: 사거리 끝에서 회전 파편', () => {
 
   it('진화함·허공: 사거리 끝에서 shardScatter와 회전 파편 6개(기본 파편 6개 별도)', () => {
     const { sim, events } = shoot(true);
-    const ev = [...events, ...runUntil(sim, () => sim.projectiles.some((p) => p.turnPerTick), 80)];
+    const ev = [...events, ...runUntil(sim, () => sim.projectiles.some((p) => p.swirl), 80)];
     const sc = ofType(ev, 'shardScatter');
     expect(sc).toHaveLength(1);
     expect(sc[0]!.count).toBe(cfg.count);
     expect(sc[0]!.pos.x).toBeCloseTo(3.5 + def.attack.range, 1);
-    const curved = sim.projectiles.filter((p) => p.turnPerTick);
-    const plain = sim.projectiles.filter((p) => !p.turnPerTick);
+    const curved = sim.projectiles.filter((p) => p.swirl);
+    const plain = sim.projectiles.filter((p) => !p.swirl);
     expect(curved).toHaveLength(cfg.count);
     expect(plain).toHaveLength(def.attack.split!.count);
     for (const p of curved) {
@@ -322,31 +322,38 @@ describe('진화 SHARD: 사거리 끝에서 회전 파편', () => {
     }
   });
 
-  it('파편은 틱마다 시계 방향으로 꺾인다(진행 각도가 매 틱 같은 양 증가)', () => {
-    const { sim, events } = shoot(true);
-    runUntil(sim, () => sim.projectiles.some((p) => p.turnPerTick), 80);
-    void events;
-    const id = sim.projectiles.find((p) => p.turnPerTick)!.id;
-    const ang = () => {
+  it('파편은 제자리 회전이 아니라 한 점(사거리 끝)을 중심으로 돌며 바깥으로 퍼진다', () => {
+    const { sim } = shoot(true);
+    runUntil(sim, () => sim.projectiles.some((p) => p.swirl), 80);
+    const first = sim.projectiles.find((p) => p.swirl)!;
+    const id = first.id;
+    const { cx, cy } = first.swirl!;
+    expect(cx).toBeCloseTo(3.5 + def.attack.range, 1);
+    const polar = () => {
       const p = sim.projectiles.find((q) => q.id === id)!;
-      return Math.atan2(p.vel.y, p.vel.x);
+      return { r: Math.hypot(p.pos.x - cx, p.pos.y - cy), th: Math.atan2(p.pos.y - cy, p.pos.x - cx) };
     };
-    const a0 = ang();
-    tick(sim);
-    const a1 = ang();
-    tick(sim);
-    const a2 = ang();
-    const turn = (cfg.turnDegPerTick * Math.PI) / 180;
+    const a0 = polar();
+    expect(a0.r).toBeCloseTo(cfg.startRadius, 5);
     const norm = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
-    expect(norm(a1 - a0)).toBeCloseTo(turn, 9);
-    expect(norm(a2 - a1)).toBeCloseTo(turn, 9);
+    let prev = a0;
+    let turned = 0;
+    for (let i = 0; i < 6; i++) {
+      tick(sim);
+      const cur = polar();
+      expect(cur.r).toBeGreaterThan(prev.r); // 바깥으로 퍼진다
+      expect(norm(cur.th - prev.th)).toBeGreaterThan(0); // 중심 둘레를 같은 방향으로 돈다
+      turned += norm(cur.th - prev.th);
+      prev = cur;
+    }
+    expect(turned).toBeGreaterThan(0.2);
   });
 
   it('진화 안 함: 회전 파편 없음', () => {
     const { sim, events } = shoot(false);
     const ev = [...events, ...run(sim, 80)];
     expect(ofType(ev, 'shardScatter')).toHaveLength(0);
-    expect(sim.projectiles.some((p) => p.turnPerTick)).toBe(false);
+    expect(sim.projectiles.some((p) => p.swirl)).toBe(false);
   });
 
   it('벽에 막힌 평타는 회전 파편이 없다', () => {
@@ -354,7 +361,7 @@ describe('진화 SHARD: 사거리 끝에서 회전 파편', () => {
     const ev = [...events, ...run(sim, 40)];
     expect(ofType(ev, 'projectileEnd').some((e) => e.reason === 'wall')).toBe(true);
     expect(ofType(ev, 'shardScatter')).toHaveLength(0);
-    expect(sim.projectiles.some((p) => p.turnPerTick)).toBe(false);
+    expect(sim.projectiles.some((p) => p.swirl)).toBe(false);
   });
 
   it('적중한 평타는 회전 파편이 없다', () => {
@@ -417,6 +424,6 @@ describe('진화 안 함 회귀: 6파이터의 한 판은 진화 필드만 다�
     const { log, sim } = play(false);
     for (const l of log) expect(l).not.toMatch(/"type":"(slow|levitate|shardScatter|evolveReload)"/);
     for (const f of fighters(sim)) expect(f.evolved).toBeUndefined();
-    for (const p of sim.projectiles) expect(p.turnPerTick).toBeUndefined();
+    for (const p of sim.projectiles) expect(p.swirl).toBeUndefined();
   });
 });

@@ -2417,7 +2417,7 @@ export class Sim implements SimView {
 
   /**
    * 진화 SHARD 회전 파편: 평타가 사거리 끝에서 끝난 자리에서 count개를 방사형으로(기본 파편 사이사이에 끼도록 반 칸 어긋나게)
-   * 내보내고, 각 파편은 틱마다 시계 방향으로 turnDegPerTick도씩 꺾이며 range칸 날아간다. 피해 = 평타 피해 × damageRatio(파편마다, 같은 적도 파편마다).
+   * 내보내고, 각 파편은 그 점(중심)을 둘러 나선으로 돌며 range칸 날아간다(제자리 회전이 아니라 중심 둘레 소용돌이). 피해 = 평타 피해 × damageRatio(파편마다, 같은 적도 파편마다).
    */
   private makeEvolvedShards(p: Projectile): Projectile[] {
     const owner = this.getUnit(p.ownerId);
@@ -2426,14 +2426,17 @@ export class Sim implements SimView {
     const dmg = Math.round(getFighter(owner.fighterId).attack.damage * cfg.damageRatio);
     const base = angleOf(p.vel) + Math.PI / cfg.count;
     const out: Projectile[] = [];
+    const swirlAngle = (cfg.swirlDeg * Math.PI) / 180;
     for (let i = 0; i < cfg.count; i++) {
+      const a = base + (i * Math.PI * 2) / cfg.count;
+      const pos = { x: p.pos.x + Math.cos(a) * cfg.startRadius, y: p.pos.y + Math.sin(a) * cfg.startRadius };
       out.push({
         id: this.nextId++,
         type: 'projectile',
         ownerId: p.ownerId,
         team: p.team,
-        pos: { ...p.pos },
-        vel: fromAngle(base + (i * Math.PI * 2) / cfg.count, cfg.speed),
+        pos,
+        vel: fromAngle(a + swirlAngle, cfg.speed),
         radius: PROJECTILE_RADIUS,
         damage: dmg,
         remaining: cfg.range,
@@ -2441,7 +2444,7 @@ export class Sim implements SimView {
         breaksWalls: false,
         knockback: 0,
         pierce: false,
-        turnPerTick: (cfg.turnDegPerTick * Math.PI) / 180,
+        swirl: { cx: p.pos.x, cy: p.pos.y, angle: swirlAngle },
         hitIds: [],
       });
     }
@@ -2536,7 +2539,8 @@ export class Sim implements SimView {
    */
   private stepProjectile(p: Projectile): boolean {
     if (p.fan) return this.stepFan(p);
-    if (p.turnPerTick) p.vel = fromAngle(angleOf(p.vel) + p.turnPerTick, len(p.vel));
+    // 진화 SHARD 소용돌이 파편: 중심에서 바깥으로 향하는 방향에서 항상 swirl.angle만큼 벌어진 쪽으로 날아가 중심 둘레를 돌며 퍼진다
+    if (p.swirl) p.vel = fromAngle(Math.atan2(p.pos.y - p.swirl.cy, p.pos.x - p.swirl.cx) + p.swirl.angle, len(p.vel));
     let budget = Math.min(len(p.vel) * TICK_DT, p.remaining);
     // 튕길 때마다 이번 틱의 남은 이동 거리로 다시 스윕한다(튕김 횟수가 유한하므로 끝난다)
     for (;;) {

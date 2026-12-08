@@ -9,6 +9,7 @@
 - **진화 능력**: RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD·GRIZZLE·PRISM·REAPER·FISTER·CHAINER·KARIA·TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK 각각 고유 능력(상세는 `docs/14-evolution-spec.md`). 진화하지 않은 파이터의 동작은 바뀌지 않는다.
 - **연출**: GRIZZLE 속도 증가(작은 주황 위쪽 화살표), FISTER 착지(바닥 금), PRISM 강화 탄(빛남) 등.
 - **PRISM**: 탄환을 캡슐 대신 동그란 구슬로 표시.
+- **SHARD 진화 파편**: 사거리 끝 한 점을 중심으로 소용돌이처럼 돌며 바깥으로 퍼진다(제자리 회전 아님).
 - 엔진: `Fighter.evolved`, `EVOLUTION_ABILITY`(`src/data/evolution.ts`), `POST /api/evolve`.
 
 ## 2.0.4

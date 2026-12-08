@@ -205,8 +205,8 @@ export interface Projectile {
   element?: Element;
   /** 남은 튕김 횟수. 있고 0보다 크면 벽(부서지지 않은 벽·단단한 벽·맵 끝)에서 반사되어 남은 사거리만큼 더 간다 */
   bounces?: number;
-  /** 진화 SHARD 파편: 틱마다 진행 방향을 이 각도(라디안, +는 화면 기준 시계 방향)만큼 꺾는다. 없으면 직선 */
-  turnPerTick?: number;
+  /** 진화 SHARD 파편: 중심(cx,cy)에서 바깥으로 향하는 방향보다 항상 angle(라디안)만큼 시계 방향으로 벌어져 날아가 중심 둘레를 도는 나선이 된다. 없으면 직선 */
+  swirl?: { cx: number; cy: number; angle: number };
   /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
   bouncedBoost?: boolean;
   /** 진화 ORBIT: 강력 로켓(피격 반지름 ×1.5, 끝난 자리 반경 1칸의 벽을 부순다). 렌더는 이 값으로 더 크게·밝게 그릴 수 있다 */
@@ -326,7 +326,7 @@ export type SimEvent =
   | { type: 'slow'; unitId: EntityId; untilTick: number; amount: number }
   /** 진화 FUSE: 자기 폭탄에 맞아 공중부양 이동 시작(action은 leap과 같다). center=폭발 중심, isSuper=궁극기 폭탄 */
   | { type: 'levitate'; unitId: EntityId; from: Vec2; to: Vec2; startTick: number; endTick: number; center: Vec2; isSuper: boolean }
-  /** 진화 SHARD: 평타가 사거리 끝에서 회전 파편으로 흩어졌다(pos=그 자리, count개, 파편은 Projectile.turnPerTick로 휜다) */
+  /** 진화 SHARD: 평타가 사거리 끝에서 회전 파편으로 흩어졌다(pos=그 자리, count개, 파편은 Projectile.swirl로 중심 둘레를 돈다) */
   | { type: 'shardScatter'; unitId: EntityId; pos: Vec2; count: number }
   /** 진화 HINAKO: 평타 적중으로 amount칸 즉시 재장전(실제로 찬 양, 0보다 클 때만) */
   | { type: 'evolveReload'; unitId: EntityId; amount: number }
