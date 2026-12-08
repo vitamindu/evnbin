@@ -249,7 +249,8 @@ test('T-24 drag the attack stick: aim indicator follows, release fires that way;
   await expect(page.locator('.stick-attack')).toHaveClass(/is-held/);
   await fingers.move(1, ATTACK_STICK.x + 60, ATTACK_STICK.y - 60, 4);
   await expect(page.locator('.stick-attack')).toHaveClass(/is-aiming/);
-  await expect.poll(async () => (await aimState(page)).shapes).toEqual(['rivet|attack']);
+  // 조준 모양 캐시 키는 'rivet|attack|사거리|종류|스킨' 형식이라 앞 두 칸만 본다
+  await expect.poll(async () => (await aimState(page)).shapes.map((k: string) => k.split('|').slice(0, 2).join('|'))).toEqual(['rivet|attack']);
   await expect
     .poll(async () => {
       const a = (await aimState(page)).aim;
