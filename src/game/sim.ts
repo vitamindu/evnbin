@@ -1,5 +1,5 @@
 import { EVOLUTION_ABILITY, EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../data/evolution';
-import { effectiveMoveSpeed, effectiveRange, reloadSpeedMult } from './evolution';
+import { effectiveEarth, effectiveMoveSpeed, effectiveRange, effectiveRootSec, effectiveSkillCooldown, effectiveStealthSec, reloadSpeedMult } from './evolution';
 import { MAX_POWER, powerMult } from '../data/power';
 import { getFighter, hasSkillButton, type AttackDef, type Element, type FighterDef, type FighterId, type SuperDef, type SuperKind } from '../data/fighters';
 import { MIN_AIM_LEN, resolveAim, resolveLeapAim } from './aim';
@@ -889,7 +889,7 @@ export class Sim implements SimView {
     const move = input ? clampLen(input.move, 1) : { x: 0, y: 0 };
     // 속박: 이동 입력을 무시한다(제자리 공격·스킬은 가능)
     if (len(move) > 0.05 && !this.isRooted(f)) {
-      const speed = effectiveMoveSpeed(f, def.moveSpeed) * TICK_DT * (1 - this.slowAt(f));
+      const speed = effectiveMoveSpeed(f, def.moveSpeed, this.tick) * TICK_DT * (1 - this.slowAt(f));
       const next = moveCircle(this.grid, f.pos, f.radius, move.x * speed, move.y * speed);
       f.moving = dist(next, f.pos) > 1e-4;
       f.pos = next;
@@ -945,6 +945,11 @@ export class Sim implements SimView {
     const { dir, ratio } = spec.kind === 'leap' ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined) : spec.kind === 'guard' ? { dir: f.facing, ratio: 1 } : resolveAim(this, f, aim, spec.range);
     if (isSuper) {
       f.superCharge = 0;
+      if (f.evolved && f.fighterId === 'grizzle' && !superSourceId) {
+        const cfg = EVOLUTION_ABILITY.grizzle;
+        f.speedBoostUntilTick = this.tick + secToTicks(cfg.sec);
+        this.events.push({ type: 'speedBoost', unitId: f.id, untilTick: f.speedBoostUntilTick, mult: cfg.moveSpeedMult });
+      }
       if (superSourceId) {
         f.copiedSuperId = undefined;
         f.copiedSuperExpiresTick = undefined;
@@ -1712,7 +1717,7 @@ export class Sim implements SimView {
     const shot = this.projectiles[this.projectiles.length - 1]!;
     shot.element = element;
     // 수풀 원소 Q는 쓰는 순간(안 맞아도) 2초 은신. 단 은신을 풀며 쏜 Q는 다시 은신을 걸지 않는다
-    if (element === 'grass' && !wasStealth) this.grantStealth(f, kit.grass.stealthSec);
+    if (element === 'grass' && !wasStealth) this.grantStealth(f, effectiveStealthSec(f, kit.grass.stealthSec));
   }
 
   private grantStealth(f: Fighter, sec: number) {
@@ -1737,13 +1742,14 @@ export class Sim implements SimView {
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team) continue;
       if (!segmentCircle(path.from, path.to, u.pos, half + u.radius)) continue;
-      this.nextHitCrit = element === 'earth' && earthApplies(u, kit.earth);
-      this.damage(u, element === 'earth' ? earthDamage(base, u, kit.earth) : base, f.id, false);
+      const earth = effectiveEarth(f, kit.earth);
+      this.nextHitCrit = element === 'earth' && earthApplies(u, earth);
+      this.damage(u, element === 'earth' ? earthDamage(base, u, earth) : base, f.id, false);
       this.nextHitCrit = false;
       if (element) this.applyQueenElement(f, element, u);
     }
     // 처형도 Q: 수풀 원소면 쓰는 순간 은신(이미 은신 중이었다면 걸지 않는다)
-    if (element === 'grass' && !wasStealth) this.grantStealth(f, kit.grass.stealthSec);
+    if (element === 'grass' && !wasStealth) this.grantStealth(f, effectiveStealthSec(f, kit.grass.stealthSec));
   }
 
   /** Q(또는 처형)에 맞은 적에게 원소 효과: 물 = 속박 후 둔화, 수풀(은신은 쓰는 순간 걸린다), 대지 = 피해 보너스(damage 쪽) */
@@ -1752,7 +1758,7 @@ export class Sim implements SimView {
     const kit = getFighter(owner.fighterId).elementKit;
     if (!kit) return;
     if (element === 'water' && u.type === 'fighter' && u.alive) {
-      const rootTicks = secToTicks(kit.water.rootSec);
+      const rootTicks = secToTicks(effectiveRootSec(owner, kit.water.rootSec));
       const rootUntil = this.tick + rootTicks;
       u.rootedUntilTick = Math.max(u.rootedUntilTick ?? 0, rootUntil);
       // 속박이 풀린 뒤 이어서 둔화(이미 더 센 둔화가 남아 있으면 그 값을 유지)
@@ -1836,7 +1842,7 @@ export class Sim implements SimView {
     const kit = getFighter(f.fighterId).chainKit;
     f.chainSkillPhase = undefined;
     f.chainSkillUntilTick = undefined;
-    if (kit) f.chainSkillReadyTick = this.tick + secToTicks(kit.skillCooldown);
+    if (kit) f.chainSkillReadyTick = this.tick + secToTicks(effectiveSkillCooldown(f, kit.skillCooldown));
   }
 
   private launchSuperSteal(f: Fighter, spec: ShotSpec, dir: number) {
@@ -2190,6 +2196,19 @@ export class Sim implements SimView {
       f.inBush = isInBush(this.grid, f.pos);
       const spec = shotSpec(getFighter(f.fighterId), true, act.superSourceId);
       if (spec.slam) this.slamLand(f, spec, act);
+      else if (spec.moveOnly && f.evolved && f.fighterId === 'fister' && !act.superSourceId) this.fisterLand(f, act.to);
+    }
+  }
+
+  /** 진화 FISTER: 궁극기 착지 지점 반경 landRadius(+대상 반지름) 안의 적에게 landDamage 한 번(넉백·벽 파괴 없음) */
+  private fisterLand(f: Fighter, at: Vec2) {
+    const cfg = EVOLUTION_ABILITY.fister;
+    this.events.push({ type: 'fisterLand', unitId: f.id, pos: { ...at }, radius: cfg.landRadius });
+    this.markCombat(f);
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team) continue;
+      if (dist(u.pos, at) > cfg.landRadius + u.radius) continue;
+      this.damage(u, cfg.landDamage, f.id, true);
     }
   }
 
@@ -2517,6 +2536,7 @@ export class Sim implements SimView {
         if ((p.bounces ?? 0) > 0 && p.remaining > 1e-3) {
           p.vel = reflectOffWalls(this.grid, p.pos, p.vel, p.wallRadius ?? p.radius);
           p.bounces = p.bounces! - 1;
+          if (this.isEvolvedPrismShot(p)) p.bouncedBoost = true;
           if (p.bounceRange) {
             // 누적 보너스 상한(PRISM +3칸): 남은 한도만큼만 늘린다
             const room = p.bounceRangeMax === undefined ? p.bounceRange : Math.max(0, Math.min(p.bounceRange, p.bounceRangeMax - (p.bounceBonus ?? 0)));
@@ -2574,9 +2594,17 @@ export class Sim implements SimView {
     if (p.element === 'earth' && owner?.type === 'fighter') {
       const kit = getFighter(owner.fighterId).elementKit;
       if (kit) {
-        this.nextHitCrit = earthApplies(u, kit.earth);
-        amount = earthDamage(amount, u, kit.earth);
+        const earth = owner.type === 'fighter' ? effectiveEarth(owner, kit.earth) : kit.earth;
+        this.nextHitCrit = earthApplies(u, earth);
+        amount = earthDamage(amount, u, earth);
       }
+    }
+    if (p.bouncedBoost) {
+      // 진화 PRISM: 튕긴 뒤 처음 명중하는 순간 한 번만 ×1.5(레벨·진화 공통 배율보다 앞)
+      p.bouncedBoost = false;
+      const mult = EVOLUTION_ABILITY.prism.bounceDamageMult;
+      amount = Math.round(amount * mult);
+      this.events.push({ type: 'bounceBoost', unitId: sourceId, targetId: u.id, mult });
     }
     if (p.creditId !== undefined) this.suppressCharge = true;
     this.damage(u, amount, sourceId, p.isSuper, p.superSourceId);
@@ -2620,6 +2648,13 @@ export class Sim implements SimView {
         else this.applyKnockback(u, p.vel.x, p.vel.y, p.knockback, angleOf(p.vel));
       }
     }
+  }
+
+  /** 진화한 PRISM이 쏜 탄인가(복사 궁극기·소환물 탄 제외: 쏜 파이터 본인의 탄만) */
+  private isEvolvedPrismShot(p: Projectile): boolean {
+    if (p.creditId !== undefined) return false;
+    const o = this.getUnit(p.ownerId);
+    return o?.type === 'fighter' && o.evolved === true && o.fighterId === 'prism' && !p.superSourceId;
   }
 
   /** 진화 능력 중 투사체 적중에 붙는 것: RIVET 궁극기 둔화, HINAKO 평타 즉시 재장전 */
@@ -2830,6 +2865,15 @@ export class Sim implements SimView {
     return dealt;
   }
 
+  /** 진화 REAPER: 적(파이터·연습장 더미, 소환물 제외)을 처치하면 체력 healOnKill 회복. 소환물이 처치해도 주인이 받는다 */
+  private evolveOnKill(victim: Unit, sourceId: EntityId) {
+    if (this.isSummon(victim)) return;
+    const src = this.getUnit(sourceId);
+    const killer = src?.type === 'dummy' && src.ownerId !== undefined ? this.getUnit(src.ownerId) : src;
+    if (killer?.type !== 'fighter' || !killer.evolved || killer.fighterId !== 'reaper' || killer.team === victim.team) return;
+    this.heal(killer, EVOLUTION_ABILITY.reaper.healOnKill);
+  }
+
   /** 죽거나 부활할 때: 원소·은신·속박·둔화·처형 상태를 모두 지운다 */
   private clearQueenState(u: Fighter) {
     u.element = undefined;
@@ -2839,6 +2883,7 @@ export class Sim implements SimView {
       this.events.push({ type: 'stealth', unitId: u.id, on: false });
     }
     u.rootedUntilTick = undefined;
+    u.speedBoostUntilTick = undefined;
     u.slowedUntilTick = undefined;
     u.slowAmount = undefined;
     u.damageReduceUntilTick = undefined;
@@ -2889,6 +2934,7 @@ export class Sim implements SimView {
       (u as SimDummy).knock = null;
     }
     this.events.push({ type: 'death', unitId: u.id, pos: { ...u.pos } });
+    this.evolveOnKill(u, sourceId);
     if (u.type === 'fighter') this.dropCrystals(u);
     if (this.ball?.carrierId === u.id) this.dropBall(u);
     this.scoreKo(u, sourceId);

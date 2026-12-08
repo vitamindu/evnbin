@@ -36,12 +36,12 @@
 | HINAKO | 평타 적중 시 평타 0.7칸 즉시 재장전 | 평타 투사체가 적에게 맞을 때 한 번 `ammo += 0.7`(최대 탄창 이내로 자름). 실제로 찬 양이 0보다 크면 사건 `evolveReload`. 궁극기(점프 폭탄)는 해당 없음 |
 | FUSE | 자신의 폭탄에 자기가 맞으면 1초간 공중부양해 이동(궁극기에 맞으면 더 멀리) | **해석(정정 가능)**: 자기 폭탄(평타·궁극기)의 폭발 범위에 자신이 들어 있으면 피해는 없고(원래 아군 피해 없음), 폭발 중심 반대 방향(폭탄이 2개면 먼저 터지는 쪽 기준)으로 1초 동안 `leap`처럼 공중 이동(맞힐 수 없음, 벽·물 통과). 평타 폭탄 2.5칸, **궁극기 폭탄 4.5칸**. 착지가 벽·맵 밖이면 점프와 같은 보정(`LEAP_LAND_SEARCH`). 공중부양 중에는 재발동 없음. 사건 `levitate` |
 | SHARD | 평타가 최대 사거리에 닿으면 파편이 바깥쪽으로 회전하며 흩어짐 | **해석(정정 가능)**: 평타가 적을 맞히지 못하고 사거리 끝에서 끝나면(벽에 막힌 것·적중은 제외) 기본 6갈래 파편에 **더해** 그 자리에서 회전 파편 6개가 사이사이로 퍼지고, 틱마다 시계 방향 8도씩 꺾이며(`Projectile.turnPerTick`) 1.8칸 날아간다. 한 파편 피해 = 평타 피해 × 30%(데이터 374, 11레벨 748)에 공통 ×1.1, 같은 적도 파편마다 맞는다. 사건 `shardScatter` |
-| GRIZZLE | 궁극기 사용 시 3초간 이동속도 +20% | |
-| PRISM | 탄환이 벽에 튕기면 피해 1.5배(궁극기 포함, 한 번만 적용) | |
-| REAPER | 적을 처치하면 체력 2000 회복 | |
-| FISTER | 궁극기 착지 지점 반경 1칸에 피해 1800 | |
-| CHAINER | E 스킬 쿨타임 5초 | |
-| KARIA | 대지 평타 피해 2배(원래 1.6배), 수풀 평타 은신 +0.5초, 물 평타 속박 +0.5초 | |
+| GRIZZLE | 궁극기 사용 시 3초간 이동속도 +20% | 궁극기를 쓰는 **순간**(점프 시작)부터 3초(`Fighter.speedBoostUntilTick`, 점프 시간 포함) 이동속도 ×1.2. 다시 쓰면 그 시점부터 3초로 갱신(중첩 없음). 죽거나 부활하면 사라짐. 복사 궁극기(CHAINER)는 해당 없음. 사건 `speedBoost`. 공용 `effectiveMoveSpeed(f, 기본 속도, tick)`(tick을 줘야 반영)·`grizzleBoosted(f, tick)`. 수치 `EVOLUTION_ABILITY.grizzle` |
+| PRISM | 탄환이 벽에 튕기면 피해 1.5배(궁극기 포함, 한 번만 적용) | **해석(정정 가능)**: 진화한 PRISM이 쏜 탄이 벽에 한 번이라도 튕기면 `Projectile.bouncedBoost`가 켜지고, 그 탄이 **처음 명중**할 때 기본 피해에 ×1.5(레벨 배율·공통 ×1.1보다 앞)를 곱한 뒤 꺼진다(투사체당 한 번, 사거리 보너스 등 다른 규칙은 불변). 튕김 전에 맞으면 보너스 없음. 사건 `bounceBoost`. 수치 `EVOLUTION_ABILITY.prism` |
+| REAPER | 적을 처치하면 체력 2000 회복 | 내가 막타를 쳐 적 파이터(또는 연습장 더미)가 쓰러지면 최대 체력까지 2000 회복(`heal` 사건). **고정 수치**라 레벨·진화 배율을 곱하지 않는다. 소환물(골렘·포탑)이 쓰러져도 없음, 내 소환물이 막타를 쳐도 주인이 받음. 어시스트 없음. 수치 `EVOLUTION_ABILITY.reaper.healOnKill` |
+| FISTER | 궁극기 착지 지점 반경 1칸에 피해 1800 | 점프(Rooftop Leap)가 착지하는 순간 착지 지점 반경 1칸(+대상 반지름) 안의 적 전부에게 한 번 피해(11레벨 1800 = data 900×2, 이어서 공통 ×1.1). 넉백·벽 파괴 없음, 날아가는 중에는 피해 없음. 사건 `fisterLand`(착지 지점·반경, 피해는 `hit`). 수치 `EVOLUTION_ABILITY.fister` |
+| CHAINER | E 스킬 쿨타임 5초 | 콤보(E1→E2→W)가 끝나는 순간부터 세는 E1 재사용 대기시간 7초 → 5초. 콤보 제한시간(5초)·다른 값은 불변. 공용 `effectiveSkillCooldown(f, 기본초)`(UI 쿨다운 링은 `src/ui/battle/input.ts`에서 이 함수를 써야 함). 수치 `EVOLUTION_ABILITY.chainer` |
+| KARIA | 대지 평타 피해 2배(원래 1.6배), 수풀 평타 은신 +0.5초, 물 평타 속박 +0.5초 | 대지: 체력 50% 이하 대상에게 원소 Q·처형 피해 ×2(data의 bonus 0.6 대신 1.0, 조건 불변). 수풀: 원소 Q를 쓰는 순간의 은신 2초 → 2.5초. 물: 속박 1초 → 1.5초(뒤의 1초 20% 둔화는 그대로 이어짐). 공용 `effectiveEarth/effectiveStealthSec/effectiveRootSec`. 수치 `EVOLUTION_ABILITY.karia` |
 | TOTEM | 소환수 체력 +2000, 이동속도 +20%, 피해량 +20% | |
 | ORBIT | 15초마다 강력 로켓 장전, 다음 평타가 강력 로켓(피격 범위 1.5배, 반경 1칸 이내 벽 파괴) | |
 | ALEMBIC | 평타가 아군에게는 50%의 회복을 제공 | |
@@ -63,8 +63,10 @@
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 1 | 틀: 데이터·서버·코인·진화 API·경기 전달·엔진 공통(체력·피해) | 완료 |
-| 2 | 파이터별 능력 18개: **2-1단계(RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD) 완료**, 나머지 12개 예정 | 진행 중 |
+| 2 | 파이터별 능력 18개: **2-1단계(RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD)·2-2단계(GRIZZLE·PRISM·REAPER·FISTER·CHAINER·KARIA) 완료**, 나머지 6개(TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK) 예정 | 진행 중 |
 | 3 | UI(진화 화면, 보라 원, 결과 코인 표시) | 예정 |
 | 4 | 패치노트·버전 2.1.0 | 예정 |
 
-테스트: `tests/unit/net/evolution.test.ts`, `tests/unit/game/evolution-common.test.ts`, `tests/unit/game/evolution-batch1.test.ts`(6개 능력).
+테스트: `tests/unit/net/evolution.test.ts`, `tests/unit/game/evolution-common.test.ts`, `tests/unit/game/evolution-batch1.test.ts`(6개 능력), `tests/unit/game/evolution-batch2.test.ts`(2-2단계 6개 능력).
+
+렌더용 추가 필드·사건(`src/game/types.ts`): `Fighter.speedBoostUntilTick`(GRIZZLE 증가 중), `Projectile.bouncedBoost`(PRISM 튕긴 탄), 사건 `speedBoost`·`fisterLand`·`bounceBoost`.

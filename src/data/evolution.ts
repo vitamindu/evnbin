@@ -63,7 +63,7 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
 };
 
 /**
- * 진화 고유 능력 수치(2단계: 6명). 피해·시간·거리는 1레벨 기본값 기준이고 비율·시간·거리는 그대로다.
+ * 진화 고유 능력 수치(2단계: 12명). 피해·시간·거리는 1레벨 기본값 기준이고 비율·시간·거리는 그대로다.
  * 구현 해석은 docs/14-evolution-spec.md §3. 진화한 파이터(Fighter.evolved)에게만 적용한다.
  */
 export const EVOLUTION_ABILITY = {
@@ -85,6 +85,18 @@ export const EVOLUTION_ABILITY = {
    * 틱마다 turnDegPerTick도씩 시계 방향으로 꺾이며 range칸 날아간다. 한 파편 피해 = 평타 피해 × damageRatio
    */
   shard: { count: 6, range: 1.8, speed: 8, turnDegPerTick: 8, damageRatio: 0.3 },
+  /** GRIZZLE: 궁극기를 쓰는 순간부터 sec초 동안 이동속도 moveSpeedMult배(1.2 = +20%) */
+  grizzle: { sec: 3, moveSpeedMult: 1.2 },
+  /** PRISM: 벽에 한 번이라도 튕긴 탄이 처음 명중할 때 그 탄의 피해 ×bounceDamageMult(투사체당 한 번) */
+  prism: { bounceDamageMult: 1.5 },
+  /** REAPER: 적을 처치하면 체력 healOnKill 회복(고정 수치, 레벨 배율 없음) */
+  reaper: { healOnKill: 2000 },
+  /** FISTER: 궁극기 착지 지점 반지름 landRadius칸의 적에게 landDamage(1레벨 기본값. 11레벨 1800 = 900×2) */
+  fister: { landRadius: 1, landDamage: 900 },
+  /** CHAINER: E 스킬(콤보가 끝난 뒤의 재사용 대기시간)을 skillCooldown초로 */
+  chainer: { skillCooldown: 5 },
+  /** KARIA: 대지 원소 피해 배율(체력 기준 이하 대상, 기본 1.6 → earthMult), 수풀 은신 +grassStealthBonusSec초, 물 속박 +waterRootBonusSec초 */
+  karia: { earthMult: 2, grassStealthBonusSec: 0.5, waterRootBonusSec: 0.5 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

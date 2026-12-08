@@ -9,6 +9,8 @@ import type { FighterId } from '../data/fighters';
 export interface EvolvedLike {
   fighterId: FighterId;
   evolved?: boolean;
+  /** GRIZZLE 진화: 이 틱 전까지 이동속도 증가(sim이 궁극기 사용 때 채운다) */
+  speedBoostUntilTick?: number;
 }
 
 const isEv = (f: EvolvedLike, id: FighterId): boolean => f.evolved === true && f.fighterId === id;
@@ -22,9 +24,39 @@ export function effectiveRange(f: EvolvedLike, base: number | { range: number })
   return isEv(f, 'volley') ? r + EVOLUTION_ABILITY.volley.rangeBonus : r;
 }
 
-/** 진화 반영 이동속도(타일/초). 둔화 전 값. 클라이언트 예측(net/predict.ts)도 이 값을 써야 서버와 맞는다 */
-export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number): number {
-  return isEv(f, 'volley') ? baseSpeed * EVOLUTION_ABILITY.volley.moveSpeedMult : baseSpeed;
+/**
+ * 진화 반영 이동속도(타일/초). 둔화 전 값. 클라이언트 예측(net/predict.ts)도 이 값을 써야 서버와 맞는다.
+ * tick을 주면 시간제 증가(GRIZZLE 궁극기 뒤 3초 +20%)도 반영한다. tick을 안 주면 시간제 증가는 무시한다
+ */
+export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number, tick?: number): number {
+  if (isEv(f, 'volley')) return baseSpeed * EVOLUTION_ABILITY.volley.moveSpeedMult;
+  if (tick !== undefined && grizzleBoosted(f, tick)) return baseSpeed * EVOLUTION_ABILITY.grizzle.moveSpeedMult;
+  return baseSpeed;
+}
+
+/** GRIZZLE(진화)가 궁극기 뒤 이동속도 증가 중인가(렌더·UI 표시용) */
+export function grizzleBoosted(f: EvolvedLike, tick: number): boolean {
+  return isEv(f, 'grizzle') && (f.speedBoostUntilTick ?? 0) > tick;
+}
+
+/** CHAINER E 스킬 재사용 대기시간(초). 진화하면 5초. UI의 쿨다운 표시도 이 값을 써야 한다 */
+export function effectiveSkillCooldown(f: EvolvedLike, baseSec: number): number {
+  return isEv(f, 'chainer') ? EVOLUTION_ABILITY.chainer.skillCooldown : baseSec;
+}
+
+/** KARIA 대지 원소: 진화하면 배율 ×2(bonus = 배율 - 1). 기본은 data의 earth 그대로 */
+export function effectiveEarth<E extends { hpBelow: number; bonus: number }>(f: EvolvedLike, earth: E): E {
+  return isEv(f, 'karia') ? { ...earth, bonus: EVOLUTION_ABILITY.karia.earthMult - 1 } : earth;
+}
+
+/** KARIA 수풀 은신 시간(초): 진화하면 +0.5 */
+export function effectiveStealthSec(f: EvolvedLike, baseSec: number): number {
+  return isEv(f, 'karia') ? baseSec + EVOLUTION_ABILITY.karia.grassStealthBonusSec : baseSec;
+}
+
+/** KARIA 물 속박 시간(초): 진화하면 +0.5 */
+export function effectiveRootSec(f: EvolvedLike, baseSec: number): number {
+  return isEv(f, 'karia') ? baseSec + EVOLUTION_ABILITY.karia.waterRootBonusSec : baseSec;
 }
 
 /** BOULDER(진화)가 체력 50% 이하(정확히 50% 포함)인가. 렌더가 몸을 붉게 칠하는 기준 */

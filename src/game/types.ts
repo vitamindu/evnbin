@@ -51,6 +51,8 @@ export interface Fighter extends UnitBase {
   power?: number;
   /** 진화한 파이터(docs/14-evolution-spec.md). 체력 +10%·피해 +10%. 스냅샷으로 모든 클라이언트에 전달된다 */
   evolved?: boolean;
+  /** 진화 GRIZZLE: 궁극기를 쓴 뒤 이 틱 전까지 이동속도 +20%(렌더·클라이언트 예측용. 죽으면 지운다) */
+  speedBoostUntilTick?: number;
   /** 0..maxAmmo. 소수 부분 = 다음 칸 재장전 진행도 */
   ammo: number;
   maxAmmo: number;
@@ -201,6 +203,8 @@ export interface Projectile {
   bounces?: number;
   /** 진화 SHARD 파편: 틱마다 진행 방향을 이 각도(라디안, +는 화면 기준 시계 방향)만큼 꺾는다. 없으면 직선 */
   turnPerTick?: number;
+  /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
+  bouncedBoost?: boolean;
   hitIds: EntityId[];
 }
 
@@ -320,6 +324,12 @@ export type SimEvent =
   | { type: 'shardScatter'; unitId: EntityId; pos: Vec2; count: number }
   /** 진화 HINAKO: 평타 적중으로 amount칸 즉시 재장전(실제로 찬 양, 0보다 클 때만) */
   | { type: 'evolveReload'; unitId: EntityId; amount: number }
+  /** 진화 GRIZZLE: 궁극기 사용으로 이동속도 증가 시작(untilTick까지 mult배) */
+  | { type: 'speedBoost'; unitId: EntityId; untilTick: number; mult: number }
+  /** 진화 FISTER: 궁극기 착지 폭발(pos=착지 지점, radius=피해 반경). 피해는 일반 hit 사건으로 온다 */
+  | { type: 'fisterLand'; unitId: EntityId; pos: Vec2; radius: number }
+  /** 진화 PRISM: 튕긴 탄이 명중해 피해 ×mult가 적용됐다(탄 하나당 한 번. targetId=맞은 대상) */
+  | { type: 'bounceBoost'; unitId: EntityId; targetId: EntityId; mult: number }
   | { type: 'score'; team: Team; score: [number, number]; killerId: EntityId; victimId: EntityId }
   | { type: 'matchEnd'; winner: Team | -1; score: [number, number] }
   | { type: 'crystalSpawn'; id: EntityId; pos: Vec2 }
