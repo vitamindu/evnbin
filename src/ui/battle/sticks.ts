@@ -97,6 +97,11 @@ export class AimStickView {
     this.el.classList.toggle('is-element', on);
   }
 
+  /** 쿨타임 링만 보이게 한다(CHAINER E: 기존 모양 + 링) */
+  setRing(on: boolean) {
+    this.el.classList.toggle('has-ring', on);
+  }
+
   /** 지금 흡수한 원소(없으면 빈 칸). 바뀔 때만 DOM을 건드린다 */
   setElement(e: Element | undefined) {
     const next = e ?? null;

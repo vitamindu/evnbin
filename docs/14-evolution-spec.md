@@ -64,10 +64,25 @@
 |---|---|---|
 | 1 | 틀: 데이터·서버·코인·진화 API·경기 전달·엔진 공통(체력·피해) | 완료 |
 | 2 | 파이터별 능력 18개: **2-1단계(RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD)·2-2단계(GRIZZLE·PRISM·REAPER·FISTER·CHAINER·KARIA) 완료**, **2-3단계(TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK) 완료** → 능력 18개 모두 구현 | 완료 |
-| 3 | UI(진화 화면, 보라 원, 결과 코인 표시) | 예정 |
+| 3 | (옛 계획 3단계: UI) → 5단계에서 구현 | 5단계로 이동 |
 | 4 | 패치노트·버전 2.1.0 | 예정 |
+| 5 | UI·렌더·클라 예측: 진화 화면, 결과 코인, 연보라 원, 능력 연출, 조준·예측 정합, 가짜 계정 | 완료 |
 
 테스트: `tests/unit/net/evolution.test.ts`, `tests/unit/game/evolution-common.test.ts`, `tests/unit/game/evolution-batch1.test.ts`(6개 능력), `tests/unit/game/evolution-batch2.test.ts`(2-2단계 6개 능력), `tests/unit/game/evolution-batch3.test.ts`(2-3단계 6개 능력 + 미진화 회귀).
 
 렌더용 추가 필드·사건(`src/game/types.ts`): `Fighter.speedBoostUntilTick`(GRIZZLE 증가 중), `Projectile.bouncedBoost`(PRISM 튕긴 탄), 사건 `speedBoost`·`fisterLand`·`bounceBoost`.
 2-3단계 렌더용 추가: `Fighter.heavyRocketReady`·`heavyRocketAtTick`(ORBIT 진화, 충전 표시·장전 표시), `Projectile.heavyRocket`(강력 로켓 강조), 사건 `heavyRocketReady`·`heavyRocket`·`heavyRocketBlast`. BASTION은 새 필드 없이 `bastionInBush(f)`로 수풀 효과 표시. 모두 진화한 해당 파이터에게만 생긴다.
+
+## 6. 5단계(UI·렌더·클라 예측) 구현 위치
+- **진화 화면**: `src/ui/screens/fighterDetail.ts`의 진화 카드(`.evo-card`, 화면 오른쪽 위). `VOLLEY COIN 37/100`(`coinName`), 진행 막대, 능력 설명(`EVOLUTION_TEXT`), 진화 버튼(`.btn-evolve`, 코인 100개 이상 또는 관리자) → 확인창(`.evo-confirm`) → `evolveFighter(id)`(`src/ui/account/accountApi.ts` → `src/net/account.ts` `POST /api/evolve`). 진화했으면 `진화 완료` 표시. 게스트는 안내 문구 + 누르면 토스트, 코인 부족은 토스트(`not_enough_fighter_coins` → "파이터 코인이 부족해요", `already_owned` → "이미 진화했어요"). 아이콘 `fighterCoin`·`evolve`는 `src/ui/icons.ts`.
+- **결과 화면**: 이긴 랭크전이면 왼쪽 아래 `+N VOLLEY COIN`(`.rs-coin`, `PlayerStats.fighterCoins`).
+- **렌더**: `src/render/battle/evolveFx.ts`(`EvolveFx`) 한 곳에 모았고 `battleView.ts`가 `snapshot`·`applyEvents`·`frame`에서 부른다.
+  - 진화한 파이터 발밑 옅은 연보라 원(`evolve-disc`, `Fighter.evolved` 기준, 모든 플레이어에게 보임, 불투명 0.26).
+  - GRIZZLE 이동속도 증가(`grizzleBoosted`): 약간 주황색의 아주 작은 위쪽 화살표가 발밑에서 올라옴.
+  - FISTER 착지(`fisterLand`): 바닥이 살짝 갈라지는 금 + 옅은 흙먼지 고리.
+  - PRISM 강화 탄(`Projectile.bouncedBoost`): 팀 색을 밝게 섞은 빛이 탄을 감쌈(탄환 색 규칙 유지), `bounceBoost` 명중 시 작은 빛 고리.
+  - BOULDER 격노(`boulderEnraged`): 몸 재질을 복제해 약간 붉게. FUSE `levitate`: 연보라 반짝임. SHARD `shardScatter`: 소용돌이 조각. ORBIT: 장전(`heavyRocketReady`)되면 머리 옆 작은 빛, `Projectile.heavyRocket`은 1.5배 크기 + 빛, `heavyRocketBlast`는 큰 충격 고리. BASTION `bastionInBush`: 작은 녹색 +. RIVET 둔화(`slow`): 작은 아래쪽 화살표. HINAKO `evolveReload`: 작은 + 반짝임.
+- **조준·입력**: `src/ui/battle/input.ts`가 조준 사거리(`effectiveRange`, VOLLEY +1칸, 마우스 조준 포함)와 E 스킬 쿨다운 링(`effectiveSkillCooldown`, CHAINER는 5초 기준 링 `has-ring`, KARIA 링도 같은 함수)을 쓴다.
+- **예측**: `src/net/predict.ts` `Predictor`가 `effectiveMoveSpeed(f, base, tick)`을 쓴다(진화 여부는 생성자 5번째 인자, GRIZZLE 증가 끝 틱·서버 틱은 `reconcile(ack, server, tick)`로 받음). 둔화·지대 감속은 예전부터 예측하지 않는다(서버가 보정).
+- **가짜 계정·세션**(`?fakeonline`): 가짜 계정이 `evolveFighter`(코인 100개, 관리자 무료)와 `fighterCoins`/`evolved`를 저장하고, 가짜 경기는 내 진화 여부를 명단에 싣고 이기면 `coinsForDamage`만큼 코인을 줘 결과에 표시한다.
+- 테스트: `tests/evolution.spec.ts`(E2E), `tests/unit/net/predictEvolved.test.ts`.

@@ -136,7 +136,7 @@ export class OnlineSession implements BattleLike {
       sim.crystals.map((c) => ({ ...c })),
     );
     const meUnit = me ? sim.getUnit(me.entityId) : undefined;
-    this.predictor = meUnit?.type === 'fighter' ? new Predictor(this.grid, meUnit.fighterId, meUnit.radius, opts.predictDash ?? true) : null;
+    this.predictor = meUnit?.type === 'fighter' ? new Predictor(this.grid, meUnit.fighterId, meUnit.radius, opts.predictDash ?? true, !!meUnit.evolved) : null;
 
     this.view = (opts.createView ?? ((g, id) => new BattleView(g, id, me?.team ?? 0)))(this.grid, this.playerId);
     const skins = new Map(info.roster.filter((r) => r.skin).map((r) => [r.entityId, r.skin!]));
@@ -251,7 +251,7 @@ export class OnlineSession implements BattleLike {
     if (this.predictor) {
       const wasActive = this.predictor.active;
       const server = snap.units.find((u) => u.id === this.playerId);
-      const corr = this.predictor.reconcile(snap.ack, server?.type === 'fighter' ? server : undefined);
+      const corr = this.predictor.reconcile(snap.ack, server?.type === 'fighter' ? server : undefined, snap.tick);
       if (corr && wasActive && this.meMode === 'pred') {
         const d = Math.hypot(corr.x, corr.y);
         if (d > 1e-4) {

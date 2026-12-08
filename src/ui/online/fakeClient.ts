@@ -4,6 +4,9 @@ import type { MatchMode, Team } from '../../game/types';
 import type { OnlineClient, OnlineEvents, OnlineStatus } from '../../net/api';
 import type { MatchResult, MatchStartInfo, PlayerStats, RoomPlayer, RoomState } from '../../net/protocol';
 import { FakeOnlineSession } from './fakeSession';
+import { coinsForDamage } from '../../data/evolution';
+import { getProfile, isEvolved } from '../../state/profile';
+import { getAccount, patchFakeProfile } from '../account/accountApi';
 
 /**
  * 메모리 안의 가짜 온라인 서버(주소에 ?fakeonline일 때만, ui/online/clientFactory.ts).
@@ -115,7 +118,7 @@ export function createFakeOnlineClient(): FakeOnlineClient {
     const r = room;
     room = { ...r, phase: 'playing' };
     emit('room', room);
-    const roster = r.players.map((p, i) => ({ playerId: p.id, entityId: i + 1, name: p.name, team: p.team, fighterId: p.fighterId, bot: p.bot }));
+    const roster = r.players.map((p, i) => ({ playerId: p.id, entityId: i + 1, name: p.name, team: p.team, fighterId: p.fighterId, bot: p.bot, ...(p.id === ME && isEvolved(getProfile(), p.fighterId) ? { evolved: true } : {}) }));
     const info: MatchStartInfo = { seed: Math.floor(Math.random() * 1e6), mapId: r.mapId, mode: r.mode, roster, tickRate: 30, snapshotEvery: 2 };
     later(350, () => {
       const mine = roster.find((x) => x.playerId === ME)!;
@@ -135,6 +138,15 @@ export function createFakeOnlineClient(): FakeOnlineClient {
             damage: Math.round(stats.get(x.entityId)?.damage ?? 0),
           })),
         };
+        // 가짜 서버도 실제처럼: 이긴 로그인 플레이어(나)에게 파이터 코인을 주고 결과에 싣는다(화면 확인·E2E용)
+        const me = result.stats.find((x) => x.playerId === ME);
+        if (me && getAccount() && result.winner === me.team) {
+          const got = coinsForDamage(me.damage);
+          me.fighterCoins = got;
+          patchFakeProfile((pr) => {
+            pr.fighterCoins = { ...(pr.fighterCoins ?? {}), [me.fighterId]: (pr.fighterCoins?.[me.fighterId] ?? 0) + got };
+          });
+        }
         later(1500, () => {
           session = null;
           emit('matchEnd', result);

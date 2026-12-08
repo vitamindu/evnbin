@@ -4,6 +4,7 @@ import { getServerUrl } from '../../net/config';
 import type { Profile } from '../../state/profile';
 import { SKINS, SKIN_SHOP_OPEN, getSkin, isSkinReleased } from '../../data/skins';
 import { upgradeCost } from '../../data/power';
+import { EVOLVE_COST } from '../../data/evolution';
 import { boxTotals, rollFighterBox, type BoxItem } from '../../data/boxes';
 import { getShopItem, shopDay } from '../../data/shop';
 import { ADMIN_GRANT_MAX } from '../../net/accountApi';
@@ -42,6 +43,8 @@ export type AccountErrorCode =
   | 'shop_closed'
   | 'not_enough_coins'
   | 'not_enough_gems'
+  | 'not_enough_fighter_coins'
+  | 'bad_request'
   | 'max_level'
   | 'no_boxes'
   | 'already_in_guild'
@@ -74,6 +77,8 @@ interface AccountModule {
   buySkin(skinId: string): Promise<unknown>;
   setAvatar(avatar: string | null): Promise<unknown>;
   upgradeFighter(fighterId: FighterId): Promise<unknown>;
+  /** 진화(파이터 코인 EVOLVE_COST개, 관리자는 무료). 오류: already_owned / not_enough_fighter_coins */
+  evolveFighter(fighterId: FighterId): Promise<unknown>;
   openBox(): Promise<{ items: BoxItem[] }>;
   buyShopItem(itemId: string): Promise<{ got: ShopGot }>;
   claimPass(tier: number, track: PassTrack): Promise<{ got: ShopGot }>;
@@ -102,6 +107,7 @@ type RealModule = {
   buySkin(s: string): Promise<unknown>;
   setAvatar(a: string | null): Promise<unknown>;
   upgradeFighter(f: FighterId): Promise<unknown>;
+  evolveFighter(f: FighterId): Promise<unknown>;
   openBox(): Promise<{ items: BoxItem[] }>;
   buyShopItem(itemId: string): Promise<{ got: ShopGot }>;
   claimPass(tier: number, track: PassTrack): Promise<{ got: ShopGot }>;
@@ -124,6 +130,7 @@ function realAdapter(m: RealModule): AccountModule {
     buySkin: (id) => m.buySkin(id),
     setAvatar: (a) => m.setAvatar(a),
     upgradeFighter: (f) => m.upgradeFighter(f),
+    evolveFighter: (f) => m.evolveFighter(f),
     openBox: () => m.openBox(),
     buyShopItem: (id) => m.buyShopItem(id),
     claimPass: (t, k) => m.claimPass(t, k),
@@ -337,6 +344,18 @@ function fakeModule(): AccountModule {
         if (!admin) row.profile.coins -= cost!;
       });
     },
+    async evolveFighter(fighterId) {
+      if (!account) fail('unauthorized');
+      await fakeNet();
+      const p = account!.profile;
+      if (p.evolved?.includes(fighterId)) fail('already_owned');
+      const admin = !!p.admin;
+      if (!admin && (p.fighterCoins?.[fighterId] ?? 0) < EVOLVE_COST) fail('not_enough_fighter_coins');
+      save((row) => {
+        if (!admin) row.profile.fighterCoins = { ...(row.profile.fighterCoins ?? {}), [fighterId]: (row.profile.fighterCoins?.[fighterId] ?? 0) - EVOLVE_COST };
+        row.profile.evolved = [...(row.profile.evolved ?? []), fighterId];
+      });
+    },
     async openBox() {
       if (!account) fail('unauthorized');
       await fakeNet();
@@ -467,6 +486,7 @@ export const equipSkin = (fighterId: FighterId, skinId: string | null) => api.eq
 export const buySkin = (skinId: string) => api.buySkin(skinId);
 export const setAvatar = (avatar: string | null) => api.setAvatar(avatar);
 export const upgradeFighter = (fighterId: FighterId) => api.upgradeFighter(fighterId);
+export const evolveFighter = (fighterId: FighterId) => api.evolveFighter(fighterId);
 export const openBox = () => api.openBox();
 export const buyShopItem = (itemId: string) => api.buyShopItem(itemId);
 export const claimPass = (tier: number, track: PassTrack) => api.claimPass(tier, track);
@@ -518,6 +538,10 @@ export function accountErrorText(code: AccountErrorCode): string {
       return '코인이 부족해요';
     case 'not_enough_gems':
       return '다이아가 부족해요';
+    case 'not_enough_fighter_coins':
+      return '파이터 코인이 부족해요';
+    case 'bad_request':
+      return '요청이 올바르지 않아요';
     case 'max_level':
       return '이미 최대 레벨이에요';
     case 'no_boxes':

@@ -15,6 +15,7 @@ import { ChainLine, ChainSprite, burstTexture, type ChainPath } from './chainFx'
 import { ELEMENT_COLOR, KariaFx } from './kariaFx';
 import { NewFighterFx, type FirePool, type LobFx } from './newFighterFx';
 import { NewFighterFx3 } from './newFighterFx3';
+import { EvolveFx } from './evolveFx';
 import { nextPrev } from './tickInterp';
 import { Sim, absorbElement } from '../../game/sim';
 import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, LOB_MIN_DIST, ZONE_MIN_DIST } from '../../game/rules';
@@ -176,6 +177,8 @@ export class BattleView {
   private readonly nfx: NewFighterFx;
   /** TUNER·BASTION·SPARK 이펙트 */
   private readonly nfx3: NewFighterFx3;
+  /** 진화 표시(연보라 원·GRIZZLE 화살표·FISTER 금·PRISM 빛 등, docs/14) */
+  private readonly evo: EvolveFx;
   /** SPARK 전기 구슬 탄: 탄 id → 팀 색·포탑 탄 여부(projectileEnd에서 터지는 모양을 정한다) */
   private readonly orbShots = new Map<EntityId, { color: string; small: boolean }>();
   /** BASTION 방패 3연타: 유닛별 지금 몇 번째 타인지 */
@@ -286,6 +289,7 @@ export class BattleView {
     this.nfx = new NewFighterFx(this.scene);
     this.nfx3 = new NewFighterFx3(this.scene);
     this.nfx3.flipped = this.flipped;
+    this.evo = new EvolveFx(this.scene, (id) => { const r = this.units.get(id)?.model.root.position; return r ? { x: r.x, y: r.z } : undefined; }, (a, d) => this.shakeCamera(a, d));
     this.thunder = new ThunderFx(this.scene);
     this.ember = new EmberFx(this.scene);
   }
@@ -335,6 +339,7 @@ export class BattleView {
       v.model.setMoving(u.type === 'fighter' ? u.moving : u.behavior === 'golem' ? Math.hypot(u.pos.x - v.prev.x, u.pos.y - v.prev.y) > 0.01 : false);
       v.hidden = !u.alive || this.hiddenFromViewer(sim, u);
       if (u.type === 'fighter') {
+        this.evo.syncUnit(u, v.model.root, sim.tick);
         // BASTION 방패 상태(받는 피해 감소 중): 몸 주위 육각 오라. 오라가 이미 있으면 꺼질 때까지 계속 맞춘다
         const guarded = u.alive && (u.damageReduceUntilTick ?? 0) > sim.tick;
         if (guarded || this.nfx3.hasAura(u.id)) {
@@ -351,6 +356,7 @@ export class BattleView {
     for (const [id, v] of this.units) {
       if (!seen.has(id)) {
         this.nfx3.dropUnit(id);
+        this.evo.dropUnit(id);
         v.model.dispose();
         this.units.delete(id);
       }
@@ -430,6 +436,7 @@ export class BattleView {
         s.prev = s.curr;
         s.curr = { ...p.pos };
       }
+      if (p.bouncedBoost || p.heavyRocket) this.evo.syncShot(s.obj, p, this.shotColor(sim.getUnit(p.ownerId)));
     }
     for (const [id, s] of this.shots) {
       if (!shotSeen.has(id)) {
@@ -734,6 +741,7 @@ export class BattleView {
 
   applyEvents(events: readonly SimEvent[]) {
     for (const e of events) {
+      this.evo.onEvent(e, (id) => this.shotColor(this.units.get(id)?.unit));
       switch (e.type) {
         case 'attack': {
           const v = this.units.get(e.unitId);
@@ -1118,6 +1126,7 @@ export class BattleView {
     }
     this.nfx.frame(dt);
     this.nfx3.frame(dt, t);
+    this.evo.frame(dt, t);
     this.thunder.frame(dt);
     this.ember.frame(dt);
     this.karia.frame(t, alpha);
@@ -1909,6 +1918,7 @@ export class BattleView {
     this.karia.dispose();
     this.nfx.dispose();
     this.nfx3.dispose();
+    this.evo.dispose();
     this.thunder.dispose();
     this.ember.dispose();
     for (const pool of this.firePools.values()) pool.dispose();

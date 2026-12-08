@@ -69,6 +69,7 @@ export class FakeOnlineSession implements BattleLike {
         controller: r.entityId === myEntityId ? ('player' as const) : ('bot' as const),
         spawnIndex: perTeam[r.team]++,
         power: r.power,
+        ...(r.evolved ? { evolved: true } : {}),
       })),
     });
     this.playerId = myEntityId;

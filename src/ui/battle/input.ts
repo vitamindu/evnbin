@@ -1,5 +1,6 @@
 import type { BattleLike } from '../../battle/types';
 import { getFighter, hasSkillButton } from '../../data/fighters';
+import { effectiveRange, effectiveSkillCooldown } from '../../game/evolution';
 import type { Vec2 } from '../../game/types';
 import type { UiMetrics } from './metrics';
 import { AimStickView, MoveStickView, STICK_R } from './sticks';
@@ -143,10 +144,11 @@ export class BattleInput {
     this.skillStick.el.hidden = !skillBtn;
     const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
     this.skillStick.setElementKit(skillBtn && !chainer);
+    this.skillStick.setRing(chainer);
     if (skillBtn && !chainer) {
       // KARIA: 가운데 원소 아이콘 + 쿨타임 링(남은 초는 숫자 태그). W를 쓰면 5초 동안 "E n"(E만 가능), 못 쓰고 지나면 2초 쿨타임
       const kit = getFighter(p.fighterId).elementKit;
-      const total = Math.max(1, (kit?.skillCooldown ?? 7) * 30);
+      const total = Math.max(1, effectiveSkillCooldown(p, kit?.skillCooldown ?? 7) * 30);
       const remaining = Math.max(0, (p.skillReadyTick ?? 0) - s.state.tick);
       this.skillStick.setElement(p.element);
       this.skillStick.setCooldownProgress(1 - Math.min(1, remaining / total));
@@ -158,6 +160,9 @@ export class BattleInput {
     if (chainer) {
       const phase = p.chainSkillPhase;
       const remaining = Math.max(0, (p.chainSkillReadyTick ?? 0) - s.state.tick);
+      // E 재사용 대기시간 링: 진화한 CHAINER는 7초가 아니라 5초(effectiveSkillCooldown)를 한 바퀴로 본다
+      const cd = Math.max(1, effectiveSkillCooldown(p, getFighter(p.fighterId).chainKit?.skillCooldown ?? 7) * 30);
+      this.skillStick.setCooldownProgress(phase || remaining <= 0 ? 1 : 1 - Math.min(1, remaining / cd));
       // 단계 표시: E1(준비) → E2·W(남은 초) → 대기시간(남은 초)
       const left = Math.max(0, Math.ceil(((p.chainSkillUntilTick ?? 0) - s.state.tick) / 30));
       this.skillStick.setTag(phase === 'w' ? `W ${left}` : phase === 'chain' ? `E2 ${left}` : phase === 'chainFlight' ? '…' : remaining > 0 ? `${(remaining / 30).toFixed(1)}` : 'E1');
@@ -360,7 +365,10 @@ export class BattleInput {
       const skillKit = getFighter(s.player.fighterId).chainKit;
       // Chainer 패시브 중첩이 있으면 평타 조준은 내 주변 원(Q 내리치기가 아니라 회오리)
       const passiveAim = t.which === 'attack' && s.player.fighterId === 'chainer' && (s.player.passiveStacks ?? 0) > 0;
-      const range = passiveAim ? skillKit?.passiveRadius : t.which === 'skill' ? (skillPhase === 'w' ? skillKit?.wRange : skillPhase === 'chain' ? skillKit?.chainRange : skillKit?.dashRange) : undefined;
+      // 진화 VOLLEY는 평타·궁극기 사거리 +1칸(effectiveRange). 바뀌지 않으면 undefined로 두어 기존 조준 모양을 그대로 쓴다
+      const baseRange = t.which === 'attack' ? getFighter(s.player.fighterId).attack.range : !sourceId && t.which === 'super' ? getFighter(s.player.fighterId).super.range : undefined;
+      const evoRange = baseRange !== undefined && effectiveRange(s.player, baseRange) !== baseRange && !passiveAim ? effectiveRange(s.player, baseRange) : undefined;
+      const range = passiveAim ? skillKit?.passiveRadius : t.which === 'skill' ? (skillPhase === 'w' ? skillKit?.wRange : skillPhase === 'chain' ? skillKit?.chainRange : skillKit?.dashRange) : evoRange;
       const kindOverride = passiveAim ? 'melee' : t.which === 'skill' ? (skillPhase === 'w' ? 'melee' : skillPhase === 'chain' ? 'chain' : 'dash') : undefined;
       // KARIA 스킬(W·E 한 버튼)은 전용 조준 표시(7타일 원 + ±10° 선 / E 대상 강조)를 쓴다
       const queenSkill = t.which === 'skill' && !!getFighter(s.player.fighterId).elementKit;
@@ -401,7 +409,7 @@ export class BattleInput {
     if (!g) return;
     const p = s.player;
     const def = getFighter(p.fighterId);
-    const range = which === 'attack' ? def.attack.range : which === 'skill' ? (p.chainSkillPhase === 'w' ? def.chainKit?.wRange ?? 1 : p.chainSkillPhase === 'chain' ? def.chainKit?.chainRange ?? 1 : def.chainKit?.dashRange ?? 1) : (p.copiedSuperId ? getFighter(p.copiedSuperId).super.range : def.super.range);
+    const range = which === 'attack' ? effectiveRange(p, def.attack.range) : which === 'skill' ? (p.chainSkillPhase === 'w' ? def.chainKit?.wRange ?? 1 : p.chainSkillPhase === 'chain' ? def.chainKit?.chainRange ?? 1 : def.chainKit?.dashRange ?? 1) : (p.copiedSuperId ? getFighter(p.copiedSuperId).super.range : effectiveRange(p, def.super.range));
     const dx = (g.x - p.pos.x) / range;
     const dy = (g.y - p.pos.y) / range;
     const l = Math.hypot(dx, dy);

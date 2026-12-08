@@ -481,7 +481,8 @@
   height: 112px;
   margin: -56px 0 0 -56px;
 }
-.stick-skill.is-element .skill-ring {
+.stick-skill.is-element .skill-ring,
+.stick-skill.has-ring .skill-ring {
   display: block;
 }
 .skill-ring svg {

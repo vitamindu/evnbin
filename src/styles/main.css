@@ -1579,6 +1579,128 @@ img {
   font-size: 20px;
 }
 
+/* 캐릭터 상세: 진화 카드(파이터 코인 + 진화 버튼). 오른쪽 위, 모델 머리 위쪽. 연보라 = 진화 색 */
+.evo-card {
+  --evo: #c9a8ff;
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  width: 600px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'head foot' 'bar foot' 'desc desc' 'note note';
+  column-gap: 14px;
+  row-gap: 6px;
+  align-items: center;
+  padding: 10px 14px 12px 18px;
+  border-left: 10px solid var(--evo);
+  z-index: 2;
+}
+.evo-head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.evo-ico {
+  width: 30px;
+  height: 30px;
+}
+.evo-name {
+  font-size: 22px;
+  color: var(--evo);
+}
+.evo-count {
+  margin-left: auto;
+  font-size: 22px;
+}
+.evo-bar {
+  grid-area: bar;
+  height: 14px;
+  border-radius: 7px;
+  background: #0a1036;
+  border: 2px solid var(--ink);
+  overflow: hidden;
+}
+.evo-bar > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#e6d6ff, #a77be8);
+  border-radius: 5px;
+}
+.evo-desc {
+  grid-area: desc;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.22;
+  color: #cfd8ff;
+}
+.evo-foot {
+  grid-area: foot;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.evo-note {
+  grid-area: note;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.btn-evolve {
+  width: 150px;
+  height: 56px;
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: 14px;
+  background: linear-gradient(#c9a8ff, #8a5fd0 60%, #6d3fb8);
+}
+.btn-evolve .ico {
+  width: 26px;
+  height: 26px;
+}
+.btn-evolve.is-poor {
+  filter: saturate(0.3) brightness(0.8);
+}
+.evo-btn-label {
+  font-size: 20px;
+  white-space: nowrap;
+}
+.evo-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: linear-gradient(#c9a8ff, #8a5fd0);
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  font-size: 20px;
+  white-space: nowrap;
+}
+.evo-done .ico {
+  width: 24px;
+  height: 24px;
+}
+.evo-card.is-done {
+  border-left-color: #e6d6ff;
+  box-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(201, 168, 255, 0.35);
+}
+.evo-done[hidden],
+.evo-note[hidden],
+.evo-bar[hidden],
+.btn-evolve[hidden] {
+  display: none;
+}
+.evo-confirm-go {
+  background: linear-gradient(#c9a8ff, #8a5fd0 60%, #6d3fb8);
+}
+.evo-confirm-go .ico {
+  width: 28px;
+  height: 28px;
+}
+
 /* 파이터 상자 창 */
 .bx-panel {
   width: 760px;

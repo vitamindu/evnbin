@@ -12,6 +12,7 @@
  *   move = clampLen(input.move, 1); len > 0.05 이면 moveCircle(grid, pos, r, move × moveSpeed × TICK_DT)
  */
 import { getFighter, type FighterId } from '../data/fighters';
+import { effectiveMoveSpeed } from '../game/evolution';
 import { shotSpec } from '../game/sim';
 import { TICK_DT, type Fighter, type FighterAction, type Vec2 } from '../game/types';
 import { angleOf, clampLen, len } from '../game/vec';
@@ -120,6 +121,12 @@ export class Predictor {
   readonly pending: PendingInput[] = [];
   private readonly radius: number;
   private readonly moveSpeed: number;
+  private readonly fighterId: FighterId;
+  /** 진화한 파이터인가(VOLLEY 이동속도 +13%, GRIZZLE 궁극기 뒤 +20%: src/game/evolution.ts effectiveMoveSpeed) */
+  private readonly evolved: boolean;
+  /** 마지막 서버 상태의 GRIZZLE 이동속도 증가 끝 틱과, 그 snap의 틱(없으면 시간제 증가는 예측하지 않는다) */
+  private boostUntil: number | undefined;
+  private serverTick: number | undefined;
   /** 마지막 서버 상태가 연사(burst)·돌진 중이면 방향은 서버 값을 따른다 */
   private lockFacing = false;
   /** 돌진 예측 중이면 그 상태(이동 입력은 무시하고 틱마다 돌진이 진행) */
@@ -131,9 +138,23 @@ export class Predictor {
     radius: number,
     /** false면 돌진을 예측하지 않고 서버 상태를 그린다(수정 전 동작, 측정 비교용) */
     private readonly predictDash = true,
+    evolved = false,
   ) {
     this.radius = radius;
     this.moveSpeed = getFighter(fighterId).moveSpeed;
+    this.fighterId = fighterId;
+    this.evolved = evolved;
+  }
+
+  /** 서버가 그 틱에 쓰는 이동속도(진화 반영, 둔화 제외). tick = 그 입력이 서버에서 처리될 틱 */
+  private speedAt(tick: number | undefined): number {
+    if (!this.evolved) return this.moveSpeed;
+    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: true, ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
+  }
+
+  /** 아직 서버가 처리하지 않은 i번째 입력(0부터)이 처리될 틱 추정 */
+  private tickOf(i: number): number | undefined {
+    return this.serverTick === undefined ? undefined : this.serverTick + 1 + i;
   }
 
   reset() {
@@ -141,6 +162,8 @@ export class Predictor {
     this.active = false;
     this.moving = false;
     this.dash = null;
+    this.boostUntil = undefined;
+    this.serverTick = undefined;
   }
 
   /** 지금 돌진을 예측하고 있는가 */
@@ -161,7 +184,7 @@ export class Predictor {
       if (r.done) this.dash = null;
       return;
     }
-    const r = stepMove(this.grid, this.pos, this.radius, this.moveSpeed, move);
+    const r = stepMove(this.grid, this.pos, this.radius, this.speedAt(this.tickOf(this.pending.length - 1)), move);
     this.pos = r.pos;
     this.moving = r.moved;
     if (r.dir !== null && !this.lockFacing) this.facing = r.dir;
@@ -171,7 +194,9 @@ export class Predictor {
    * 서버 snap 도착. ack까지 처리됐다. server = snap 속 내 파이터.
    * 돌려주는 값: 보정 전후 예측 위치 차이(보정량). 예측을 새로 시작하거나 멈췄으면 null.
    */
-  reconcile(ack: number, server: Fighter | undefined): Vec2 | null {
+  reconcile(ack: number, server: Fighter | undefined, tick?: number): Vec2 | null {
+    this.serverTick = tick;
+    this.boostUntil = server?.speedBoostUntilTick;
     while (this.pending.length && this.pending[0]!.seq <= ack) this.pending.shift();
     const wasActive = this.active;
     const before = { ...this.pos };
@@ -186,7 +211,7 @@ export class Predictor {
     let p = { ...server.pos };
     let facing = server.facing;
     let moving = server.moving;
-    for (const inp of this.pending) {
+    for (const [i, inp] of this.pending.entries()) {
       if (dash) {
         // 돌진 중에는 서버가 이동 입력을 무시하고 틱마다 돌진만 진행한다
         const r = stepDashTick(this.grid, p, this.radius, dash);
@@ -195,7 +220,7 @@ export class Predictor {
         if (r.done) dash = null;
         continue;
       }
-      const r = stepMove(this.grid, p, this.radius, this.moveSpeed, inp.move);
+      const r = stepMove(this.grid, p, this.radius, this.speedAt(this.tickOf(i)), inp.move);
       p = r.pos;
       moving = r.moved;
       if (r.dir !== null && !this.lockFacing) facing = r.dir;

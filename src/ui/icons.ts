@@ -86,6 +86,17 @@ export const ICONS = {
     `<circle cx="24" cy="24" r="19" fill="#ffc93c" ${S}/><circle cx="24" cy="24" r="12" fill="#ffe08a" stroke="#c98a10" stroke-width="3"/>` +
       `<path d="M24 17v14" stroke="#c98a10" stroke-width="4" stroke-linecap="round"/>`,
   ),
+  /** 파이터 코인(진화 재료): 연보라 육각 코인 + 위로 겹친 화살표 */
+  fighterCoin: svg(
+    `<path d="M24 3l17 9.5v23L24 45 7 35.5v-23z" fill="#c9a8ff" ${S}/>` +
+      `<path d="M24 9l11.5 6.5v17L24 39 12.5 32.5v-17z" fill="#e6d6ff" stroke="#8a5fd0" stroke-width="3" stroke-linejoin="round"/>` +
+      `<path d="M16.5 26l7.5-7 7.5 7M16.5 32l7.5-7 7.5 7" fill="none" stroke="#7a49c4" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+  ),
+  /** 진화: 위로 솟는 이중 화살표 */
+  evolve: svg(
+    `<path d="M24 5l15 15h-9v9H18v-9H9z" fill="#e6d6ff" ${S}/>` +
+      `<path d="M18 33h12v5H18zM20 42h8" fill="#a77be8" ${S}/>`,
+  ),
   crystal: svg(
     `<path d="M24 4l16 14-16 26L8 18z" fill="#5fd6ff" ${S}/><path d="M8 18h32M24 4l-7 14 7 26 7-26z" fill="none" stroke="#1d7fb8" stroke-width="2" stroke-linejoin="round"/>`,
   ),
