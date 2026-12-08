@@ -580,21 +580,21 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.35,
     attack: {
       name: 'Bounce Beam',
-      description: '빛 구슬 7발을 연사해요. 벽에 닿으면 튕겨 나가고, 튕길 때마다 2칸 더 멀리 날아가요(늘어나는 사거리는 최대 3칸, 튕김은 최대 5번).',
+      description: '빛 구슬 7발을 간격을 두고 쏘아요. 벽에 닿으면 튕겨 나가고, 튕길 때마다 2칸 더 멀리 날아가요(늘어나는 사거리는 최대 2칸, 튕김은 최대 4번).',
       kind: 'burst',
       damage: 250, // 패치 1.1.0: 11레벨 500 × 7발 (240 × 5에서)
       count: 7,
       spreadDeg: 0,
-      burstInterval: 0.08,
+      burstInterval: 0.15, // 패치 2.0.2: 탄 사이 간격을 크게(0.08 → 0.15초, 탄 사이 거리 약 1.4칸)
       range: 6.3,
-      projectileSpeed: 7, // 패치 2.0.0: 탄속 -30%(10 → 7). 탄 사이 거리도 비례해 줄어든다(burstInterval 그대로)
+      projectileSpeed: 9.1, // 패치 2.0.2: 탄속 +30%(7 → 9.1)
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.035,
-      bounces: 5,
+      bounces: 4, // 패치 2.0.2: 5 → 4
       bounceRange: 2, // 튕길 때마다 남은 비행 거리 +2칸
-      bounceRangeMax: 3, // 패치 2.0.0: 튕김으로 늘어나는 사거리는 누적 최대 3칸
-      projectileRadius: 0.135, // 패치 2.0.0: 탄 크기 -25%
+      bounceRangeMax: 2, // 패치 2.0.2: 튕김으로 늘어나는 사거리는 누적 최대 2칸(3 → 2)
+      projectileRadius: 0.135, // 탄 크기 -25%(패치 2.0.0). 패치 2.0.2의 크기 50%·원 모양은 롤백(패치 2.0.4)
     },
     super: {
       name: 'Mirror Storm',
