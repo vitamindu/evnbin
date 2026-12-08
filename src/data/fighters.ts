@@ -78,7 +78,7 @@ export interface AttackDef {
   /** true면 탄이 모든 대상을 관통한다 */
   pierce?: boolean;
   /** 탄이 맞거나 사거리 끝에 닿으면 사방으로 파편이 갈라져 나간다 */
-  split?: { count: number; damage: number; range: number; speed: number };
+  split?: { count: number; damage: number; range: number; speed: number; radius?: number };
   /** burst: 탄이 좌우로 번갈아 나가는 옆 간격(타일). 0이면 한 줄 */
   lateralOffset?: number;
   /** 벽에 닿으면 튕겨 나가는 횟수(튕겨도 남은 사거리만큼만 날아간다). 0이면 벽에서 사라짐 */
@@ -507,7 +507,8 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.09, // 패치 1.0.1: 0.06 → 0.09(+50%)
-      split: { count: 6, damage: 468, range: 2.2, speed: 8 } // 패치 2.0.0: +20%(390 → 468),
+      split: { count: 6, damage: 468, range: 2.2, speed: 8, radius: 0.27 }, // 패치 2.0.0: +20%(390 → 468). 패치 2.1.0: 파편 크기 ×1.5(0.18 → 0.27)
+      projectileRadius: 0.27, // 패치 2.1.0: 평타 탄 크기 ×1.5(0.18 → 0.27)
     },
     super: {
       name: 'Frost Field',

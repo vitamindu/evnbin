@@ -166,7 +166,7 @@ export interface ShotSpec {
   /** 데이터에 탄속이 있었는가(lob은 0이면 고정 비행 시간) */
   speedGiven: boolean;
   /** 기본 공격 파편 */
-  split?: { count: number; damage: number; range: number; speed: number };
+  split?: { count: number; damage: number; range: number; speed: number; radius?: number };
   /** zone 궁극기 */
   zone?: { radius: number; duration: number; slow: number; dps: number };
   /** leap: 공중에 떠 있는 시간(초) */
@@ -341,7 +341,7 @@ export class Sim implements SimView {
   /** 공격 묶음 번호(넉백 한 번 규칙) */
   private nextGroup = 1;
   /** 파편으로 갈라지는 본탄 → 파편 값 */
-  private readonly splitters = new Map<EntityId, { count: number; damage: number; range: number; speed: number }>();
+  private readonly splitters = new Map<EntityId, { count: number; damage: number; range: number; speed: number; radius?: number }>();
   /** stepProjectile 동안 마지막으로 맞힌 유닛 */
   private lastHitId: EntityId | null = null;
   /** 지대별·유닛별 아직 주지 않은 소수 피해 */
@@ -2408,7 +2408,7 @@ export class Sim implements SimView {
    * 파편: 본탄이 맞거나 벽·사거리 끝에서 멈춘 자리에서 split.count개를 360도로 고르게(첫 파편은 본탄 진행 방향).
    * 다시 갈라지지 않고, 본탄이 맞힌 대상은 맞히지 않는다. 다음 틱부터 날아간다.
    */
-  private makeShards(p: Projectile, split: { count: number; damage: number; range: number; speed: number }, hitId: EntityId | null): Projectile[] {
+  private makeShards(p: Projectile, split: { count: number; damage: number; range: number; speed: number; radius?: number }, hitId: EntityId | null): Projectile[] {
     const base = angleOf(p.vel);
     const out: Projectile[] = [];
     // 진화 SHARD: 원래 6개를 대체해, 끝난 지점을 중심으로 소용돌이처럼 돌며 바깥으로 퍼지는 파편으로 만든다
@@ -2425,7 +2425,7 @@ export class Sim implements SimView {
         team: p.team,
         pos: swirlCfg ? { x: p.pos.x + Math.cos(a) * swirlCfg.startRadius, y: p.pos.y + Math.sin(a) * swirlCfg.startRadius } : { ...p.pos },
         vel: fromAngle(a + swirlAngle, split.speed),
-        radius: PROJECTILE_RADIUS,
+        radius: split.radius ?? PROJECTILE_RADIUS,
         damage: split.damage,
         remaining: split.range,
         isSuper: false,
