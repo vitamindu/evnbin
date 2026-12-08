@@ -353,7 +353,7 @@ export class BattleInput {
     const manual = t.aimed && !t.cancel && !t.dead;
     view.setState(t.dead ? 'idle' : t.cancel ? 'cancel' : t.aimed ? 'aiming' : 'held');
     view.setKnob(t.aim.x * STICK_R, t.aim.y * STICK_R);
-    // 화면 오른쪽 = +x, 아래 = +y. 전투 카메라는 회전(yaw) 없이 북쪽을 보므로 그대로 바닥 방향이 된다.
+    // 스틱 벡터는 화면 기준(오른쪽 +x, 아래 +y). 3D 조준 표시는 세계 방향이라 screenToWorld로 바꿔 넘긴다.
     if (s) {
       const sourceId = t.which === 'super' ? s.player.copiedSuperId : undefined;
       const skillPhase = s.player.chainSkillPhase;
@@ -364,17 +364,19 @@ export class BattleInput {
       const kindOverride = passiveAim ? 'melee' : t.which === 'skill' ? (skillPhase === 'w' ? 'melee' : skillPhase === 'chain' ? 'chain' : 'dash') : undefined;
       // KARIA 스킬(W·E 한 버튼)은 전용 조준 표시(7타일 원 + ±10° 선 / E 대상 강조)를 쓴다
       const queenSkill = t.which === 'skill' && !!getFighter(s.player.fighterId).elementKit;
-      s.view.setAim((manual || ballCarrier) && !t.cancel && !t.dead ? { unitId: s.playerId, which: queenSkill ? 'skill' : t.which === 'super' ? 'super' : 'attack', aim: t.aim, ...(sourceId ? { superSourceId: sourceId } : {}), ...(range ? { range } : {}), ...(kindOverride ? { kindOverride } : {}) } : null);
+      s.view.setAim((manual || ballCarrier) && !t.cancel && !t.dead ? { unitId: s.playerId, which: queenSkill ? 'skill' : t.which === 'super' ? 'super' : 'attack', aim: s.view.screenToWorld(t.aim), ...(sourceId ? { superSourceId: sourceId } : {}), ...(range ? { range } : {}), ...(kindOverride ? { kindOverride } : {}) } : null);
     }
   }
 
   // ───────────── 발사 ─────────────
 
-  private fire(which: Which, aim: Vec2 | null, touch: boolean) {
+  /** aim: 화면 기준 조준 벡터(world=true면 이미 세계 방향) */
+  private fire(which: Which, aim: Vec2 | null, touch: boolean, world = false) {
     const s = this.session;
     if (!s) return;
     const p = s.player;
     if (!p.alive) return;
+    if (aim && !world) aim = s.view.screenToWorld(aim); // 화면 기준 조준 → 세계 방향
     if (which === 'attack') {
       if (p.ammo < 1) this.feedback.empty();
       s.queueAttack(aim);
@@ -403,7 +405,7 @@ export class BattleInput {
     const dx = (g.x - p.pos.x) / range;
     const dy = (g.y - p.pos.y) / range;
     const l = Math.hypot(dx, dy);
-    this.fire(which, l > 1 ? { x: dx / l, y: dy / l } : { x: dx, y: dy }, false);
+    this.fire(which, l > 1 ? { x: dx / l, y: dy / l } : { x: dx, y: dy }, false, true);
   }
 
   // ───────────── 키보드 ─────────────
@@ -443,7 +445,7 @@ export class BattleInput {
   private syncMove() {
     const s = this.session;
     if (!s) return;
-    const v = this.move ? this.move.vec : this.keyMove;
-    s.controls.move = { x: v.x, y: v.y };
+    // 화면 기준 입력(위 = 화면 위)을 세계 방향으로(시점이 뒤집혀 있으면 반전)
+    s.controls.move = s.view.screenToWorld(this.move ? this.move.vec : this.keyMove);
   }
 }

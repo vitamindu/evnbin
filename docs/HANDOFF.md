@@ -68,6 +68,8 @@ npx playwright test tests/shop.spec.ts --trace off      E2E 일부만 (먼저 np
   - 이펙트 이미지: REAPER 돌진 잔상·궁극기 탄·적중은 연결됨.
   - REAPER·FISTER 수치는 첫 안이라 플레이 테스트로 조정.
 
+- **시점 고정(2.0.0):** 내 팀은 항상 화면 아래. 위쪽 팀(팀 1)은 `BattleView.flipped`로 카메라를 180° 돌리고, 입력은 `screenToWorld` 한 곳에서 변환(docs/08 §5, `tests/viewpoint.spec.ts`).
+
 ## 6. 모델 한계에 대비한 습관
 - 한 번에 크게 바꾸지 말고 작게 고치고 바로 `npm run check`.
 - 파일을 고치기 전에 **먼저 읽는다.** 비슷한 기존 코드(예: `tests/unit/game/hinako.test.ts`, `src/data/fighters.ts`의 다른 캐릭터)를 찾아 같은 형태로 쓴다.

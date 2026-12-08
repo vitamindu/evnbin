@@ -68,6 +68,9 @@ export class NewFighterFx3 {
   private readonly sectors = new Map<number, { arc: THREE.RingGeometry; thin: THREE.RingGeometry; fill: THREE.CircleGeometry }>();
   private crossGeo: THREE.BufferGeometry | null = null;
 
+  /** 카메라가 반대편에서 보면(BattleView.flipped) 카메라를 마주 보는 판을 같이 돌린다 */
+  flipped = false;
+
   constructor(private readonly scene: THREE.Scene) {}
 
   // ───────────── 공통 ─────────────
@@ -326,6 +329,7 @@ export class NewFighterFx3 {
     }
     const group = new THREE.Group();
     group.position.set(at.x, 0.2, at.y);
+    if (this.flipped) group.rotation.y = Math.PI;
     const mat = this.basic(HEAL, 1, true);
     const coreMat = this.basic('#ffffff', 0.9, true);
     const crosses: { c: THREE.Group; ox: number; oz: number; delay: number; s: number }[] = [];

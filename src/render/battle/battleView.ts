@@ -241,6 +241,12 @@ export class BattleView {
   readonly followId: EntityId;
   /** 보는 사람의 팀(발밑 원·탄환 색 기준) */
   private myTeam: Team = 0;
+  /**
+   * 시점 고정(docs/08 §5): 내 팀이 항상 화면 아래쪽에 보이게 한다.
+   * 내 팀 출발 지점이 맵 위쪽(z가 작은 쪽)이면 카메라를 맵 중심 기준 yaw π 돌려 세계를 180° 뒤집어 본다.
+   * true면 화면 오른쪽 = 세계 -x, 화면 아래 = 세계 -z. 입력(스틱·키보드·조준)은 `screenToWorld`로 바꿔서 sim에 넣는다.
+   */
+  readonly flipped: boolean;
 
   /** 유닛이 입은 스킨(세션이 첫 snapshot 전에 정한다) */
   skinOf: (id: EntityId) => string | undefined = () => undefined;
@@ -250,8 +256,12 @@ export class BattleView {
     this.myTeam = viewerTeam;
     this.grid = grid;
     this.followId = followId;
+    const mySpawns = grid.teamSpawns[viewerTeam] ?? [];
+    this.flipped = mySpawns.length > 0 && mySpawns.reduce((a, p) => a + p.y, 0) / mySpawns.length < grid.height / 2;
     this.scene.background = new THREE.Color('#1c2a52');
     addStandardLights(this.scene);
+    // 조명도 같이 돌려서 그림자·음영 방향이 화면 기준으로 같게 보이게 한다
+    if (this.flipped) this.scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight) { o.position.x *= -1; o.position.z *= -1; } });
     this.map = new MapRenderer(grid, viewerTeam);
     const line = new THREE.Mesh(this.ballAimLineGeo, this.ballAimLineMat);
     line.position.y = 0.09;
@@ -275,6 +285,7 @@ export class BattleView {
     this.aimRoot.add(this.karia.aimGroup);
     this.nfx = new NewFighterFx(this.scene);
     this.nfx3 = new NewFighterFx3(this.scene);
+    this.nfx3.flipped = this.flipped;
     this.thunder = new ThunderFx(this.scene);
     this.ember = new EmberFx(this.scene);
   }
@@ -1184,11 +1195,8 @@ export class BattleView {
     } else {
       this.camTarget.lerp(goal, 1 - Math.exp(-dt * 8));
     }
-    this.camera.position.set(
-      this.camTarget.x,
-      CAM_DIST * Math.sin(CAM_PITCH),
-      this.camTarget.z + CAM_DIST * Math.cos(CAM_PITCH),
-    );
+    const back = CAM_DIST * Math.cos(CAM_PITCH) * (this.flipped ? -1 : 1);
+    this.camera.position.set(this.camTarget.x, CAM_DIST * Math.sin(CAM_PITCH), this.camTarget.z + back);
     if (this.shakeLeft > 0) {
       this.shakeLeft = Math.max(0, this.shakeLeft - dt);
       const off = this.shakeAmp * (this.shakeLeft / this.shakeDur);
@@ -1481,6 +1489,14 @@ export class BattleView {
   }
 
   // ───────────── 좌표 변환(UI용) ─────────────
+
+  /**
+   * 화면 방향 벡터(오른쪽 +x, 아래 +y: 스틱·키보드·조준 스틱) → 세계 방향 벡터.
+   * 시점이 뒤집혀 있으면(내 팀이 맵 위쪽) 부호를 반전한다. 입력 변환은 이 한 곳만 쓴다.
+   */
+  screenToWorld(v: Vec2): Vec2 {
+    return this.flipped ? { x: -v.x, y: -v.y } : { x: v.x, y: v.y };
+  }
 
   /** 평면 위치(높이 h)를 UI 설계 좌표(1280×800 기준 px)로 */
   toDesign(pos: Vec2, height = 0): { x: number; y: number; onScreen: boolean } {

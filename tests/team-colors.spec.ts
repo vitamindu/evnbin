@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 /**
- * 보는 사람 기준 팀 색: 위쪽 팀(팀 1)으로 들어가도 우리 팀 발밑 원은 파랑, 상대는 빨강.
+ * 보는 사람 기준 팀 색: 팀 1로 들어가도(시점은 항상 내 팀이 아래, tests/viewpoint.spec.ts) 우리 팀 발밑 원은 파랑, 상대는 빨강.
  * ?fakeonline 가짜 온라인(봇으로 채운 방).
  */
 test.describe.configure({ timeout: 120_000 });
