@@ -81,12 +81,11 @@ export const EVOLUTION_ABILITY = {
    */
   fuse: { sec: 1, distance: 2.5, distanceSuper: 4.5 },
   /**
-   * SHARD: 평타 탄이 적을 못 맞히고 사거리 끝에 닿아 끝나면(벽 제외) 파편 count개가 방사형으로 갈라져
-   * 그 끝 지점(소용돌이 중심)을 중심으로 빙글빙글 돌며 바깥으로 퍼져(나선) range칸 날아간다.
-   * startRadius = 중심에서 출발하는 거리, swirlDeg = 진행 방향이 중심 바깥 방향에서 시계 방향으로 벌어진 각(클수록 더 많이 돈다).
-   * 한 파편 피해 = 평타 피해 × damageRatio
+   * SHARD: 평타 탄이 끝난 자리(맞거나 벽·사거리 끝)에서 원래 갈라지던 파편 6개를 **대체**해, 같은 개수·피해·속도·사거리의 파편이
+   * 그 지점을 중심으로 소용돌이처럼 돌며 바깥으로 퍼진다(제자리 회전이 아니라 중심 둘레 나선).
+   * startRadius = 중심에서 출발하는 거리, swirlDeg = 진행 방향이 중심 바깥 방향에서 시계 방향으로 벌어진 각(클수록 더 많이 돈다)
    */
-  shard: { count: 6, range: 2.4, speed: 8, startRadius: 0.3, swirlDeg: 60, damageRatio: 0.3 },
+  shard: { startRadius: 0.3, swirlDeg: 60 },
   /** GRIZZLE: 궁극기를 쓰는 순간부터 sec초 동안 이동속도 moveSpeedMult배(1.2 = +20%) */
   grizzle: { sec: 3, moveSpeedMult: 1.2 },
   /** PRISM: 벽에 한 번이라도 튕긴 탄이 처음 명중할 때 그 탄의 피해 ×bounceDamageMult(투사체당 한 번) */

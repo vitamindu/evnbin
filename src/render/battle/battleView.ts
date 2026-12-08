@@ -388,7 +388,9 @@ export class BattleView {
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
         const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
-        const obj = isFan
+        const obj = p.fragment
+          ? this.buildFragment(this.shotColor(owner))
+          : isFan
           ? this.nfx3.buildFan(p.fan!.spreadDeg)
           : isEmber
           ? this.ember.buildBullet(this.shotColor(owner), !!p.isSuper)
@@ -402,12 +404,12 @@ export class BattleView {
           ? this.buildDiscShot(this.shotColor(owner), p.radius)
           : ringShot
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
-          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper) || this.isPrismShot(owner));
+          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper) || this.isPrismShot(owner, p.isSuper));
         obj.rotation.y = isFan ? -p.fan!.dir : -Math.atan2(p.vel.y, p.vel.x);
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner) && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         this.scene.add(obj);
         s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
         if (isOrb) {
@@ -695,12 +697,36 @@ export class BattleView {
   }
 
   /** PRISM 탄(기본·궁극기 모두): 캡슐이 아니라 동그란 구슬 */
-  private isPrismShot(owner: Unit | undefined): boolean {
-    return owner?.type === 'fighter' && owner.fighterId === 'prism';
+  private isPrismShot(owner: Unit | undefined, isSuper = false): boolean {
+    // SHARD 평타 탄도 동그란 구슬(궁극기·파편은 제외)
+    return owner?.type === 'fighter' && (owner.fighterId === 'prism' || (owner.fighterId === 'shard' && !isSuper));
+  }
+
+  /** SHARD 평타 파편: 작은 삼각형(팀 색, 납작하게 눕혀 빙글빙글 돈다) */
+  private buildFragment(color: string): THREE.Group {
+    const g = new THREE.Group();
+    const shape = new THREE.Shape();
+    shape.moveTo(0.16, 0);
+    shape.lineTo(-0.1, 0.11);
+    shape.lineTo(-0.1, -0.11);
+    shape.closePath();
+    const geo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
+    const tri = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    const edge = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).scale(1.35, 1, 1.35), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+    edge.position.y = -0.005;
+    g.add(edge, tri);
+    g.userData.spin = 9;
+    g.userData.dispose = () => {
+      geo.dispose();
+      (tri.material as THREE.Material).dispose();
+      edge.geometry.dispose();
+      (edge.material as THREE.Material).dispose();
+    };
+    return g;
   }
 
   private buildShot(owner: Unit | undefined, isSuper: boolean, pea = false): THREE.Group {
-    const prism = this.isPrismShot(owner);
+    const prism = this.isPrismShot(owner, isSuper);
     const key = `${isSuper ? 's' : 'n'}${pea ? 'p' : ''}${prism ? 'r' : ''}`;
     let kit = this.shotKits.get(key);
     if (!kit) {
@@ -1011,6 +1037,7 @@ export class BattleView {
     }
     for (const s of this.shots.values()) {
       s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), s.lift ?? 0.6, lerp(s.prev.y, s.curr.y, alpha));
+      if (s.obj.userData.spin) s.obj.rotation.y += dt * (s.obj.userData.spin as number);
       if (s.fan) {
         // 치유파: 원점은 시전 지점에 두고 반지름만 (보간된) 파면 거리로 키운다
         const r = Math.hypot(s.obj.position.x - s.fan.origin.x, s.obj.position.z - s.fan.origin.y);

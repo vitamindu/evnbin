@@ -305,20 +305,19 @@ describe('진화 SHARD: 사거리 끝에서 회전 파편', () => {
     return { sim, a, events };
   };
 
-  it('진화함·허공: 사거리 끝에서 shardScatter와 회전 파편 6개(기본 파편 6개 별도)', () => {
+  it('진화함: 평타가 끝난 자리에서 원래 파편 6개를 대체해 같은 개수의 소용돌이 파편이 나온다(별도 추가 없음)', () => {
     const { sim, events } = shoot(true);
     const ev = [...events, ...runUntil(sim, () => sim.projectiles.some((p) => p.swirl), 80)];
     const sc = ofType(ev, 'shardScatter');
     expect(sc).toHaveLength(1);
-    expect(sc[0]!.count).toBe(cfg.count);
+    expect(sc[0]!.count).toBe(def.attack.split!.count);
     expect(sc[0]!.pos.x).toBeCloseTo(3.5 + def.attack.range, 1);
-    const curved = sim.projectiles.filter((p) => p.swirl);
-    const plain = sim.projectiles.filter((p) => !p.swirl);
-    expect(curved).toHaveLength(cfg.count);
-    expect(plain).toHaveLength(def.attack.split!.count);
-    for (const p of curved) {
-      expect(p.damage).toBe(Math.round(def.attack.damage * cfg.damageRatio));
-      expect(p.remaining).toBe(cfg.range);
+    const frags = sim.projectiles.filter((p) => p.fragment);
+    expect(frags).toHaveLength(def.attack.split!.count);
+    for (const p of frags) {
+      expect(p.swirl).toBeDefined();
+      expect(p.damage).toBe(def.attack.split!.damage);
+      expect(p.remaining).toBeCloseTo(def.attack.split!.range, 5);
     }
   });
 
@@ -349,37 +348,30 @@ describe('진화 SHARD: 사거리 끝에서 회전 파편', () => {
     expect(turned).toBeGreaterThan(0.2);
   });
 
-  it('진화 안 함: 회전 파편 없음', () => {
+  it('진화 안 함: 파편은 있지만 직선이다(소용돌이·shardScatter 없음)', () => {
     const { sim, events } = shoot(false);
-    const ev = [...events, ...run(sim, 80)];
+    const ev = [...events, ...runUntil(sim, () => sim.projectiles.some((p) => p.fragment), 80)];
     expect(ofType(ev, 'shardScatter')).toHaveLength(0);
+    expect(sim.projectiles.filter((p) => p.fragment)).toHaveLength(def.attack.split!.count);
     expect(sim.projectiles.some((p) => p.swirl)).toBe(false);
   });
 
-  it('벽에 막힌 평타는 회전 파편이 없다', () => {
+  it('벽에 막힌 평타도 끝난 자리에서 파편이 소용돌이로 나온다', () => {
     const { sim, events } = shoot(true, wideMap([[6, 5, 'X']]));
     const ev = [...events, ...run(sim, 40)];
     expect(ofType(ev, 'projectileEnd').some((e) => e.reason === 'wall')).toBe(true);
-    expect(ofType(ev, 'shardScatter')).toHaveLength(0);
-    expect(sim.projectiles.some((p) => p.swirl)).toBe(false);
+    expect(ofType(ev, 'shardScatter')).toHaveLength(1);
   });
 
-  it('적중한 평타는 회전 파편이 없다', () => {
-    const { sim, events } = shoot(true, wideMap(), { x: 7.5, y: 5.5 });
-    const ev = [...events, ...run(sim, 40)];
-    expect(ofType(ev, 'hit').length).toBeGreaterThan(0);
-    expect(ofType(ev, 'shardScatter')).toHaveLength(0);
-  });
-
-  it('파편 적중 피해 = 평타의 30%에 공통 ×1.1(파편마다 같은 적에게도)', () => {
+  it('파편 적중 피해 = 기존 파편 피해에 공통 ×1.1', () => {
     // 사거리 끝(x = 3.5 + 5.2) 바로 옆 아래쪽에 적: 평타 본탄은 못 맞히고 파편이 닿는다
     const base = 3.5 + def.attack.range;
     const { sim, events } = shoot(true, wideMap(), { x: base, y: 5.5 + 1.0 });
     const ev = [...events, ...run(sim, 80)];
-    const want = Math.round(Math.round(def.attack.damage * cfg.damageRatio) * EVOLUTION_DAMAGE_MULT);
-    const curvedHits = ofType(ev, 'hit').filter((h) => h.damage === want);
+    const want = Math.round(def.attack.split!.damage * EVOLUTION_DAMAGE_MULT);
+    const hits = ofType(ev, 'hit').filter((h) => h.damage === want);
     expect(ofType(ev, 'shardScatter')).toHaveLength(1);
-    expect(curvedHits.length).toBeGreaterThan(0);
+    expect(hits.length).toBeGreaterThan(0);
   });
 });
 

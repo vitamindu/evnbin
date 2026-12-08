@@ -207,6 +207,8 @@ export interface Projectile {
   bounces?: number;
   /** 진화 SHARD 파편: 중심(cx,cy)에서 바깥으로 향하는 방향보다 항상 angle(라디안)만큼 시계 방향으로 벌어져 날아가 중심 둘레를 도는 나선이 된다. 없으면 직선 */
   swirl?: { cx: number; cy: number; angle: number };
+  /** SHARD 평타 파편(갈라져 나온 조각). 렌더가 작은 삼각형으로 그린다 */
+  fragment?: true;
   /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
   bouncedBoost?: boolean;
   /** 진화 ORBIT: 강력 로켓(피격 반지름 ×1.5, 끝난 자리 반경 1칸의 벽을 부순다). 렌더는 이 값으로 더 크게·밝게 그릴 수 있다 */

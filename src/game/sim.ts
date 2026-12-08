@@ -2391,8 +2391,6 @@ export class Sim implements SimView {
         this.splitters.delete(p.id);
         if (!this.over) {
           shards.push(...this.makeShards(p, split, this.lastHitId));
-          // 진화 SHARD: 적을 못 맞히고 사거리 끝에서 끝난 평타(벽에 막힌 것은 제외)는 회전 파편도 흩뿌린다
-          if (this.lastHitId === null && this.endReason(p) === 'range') shards.push(...this.makeEvolvedShards(p));
         }
       }
     }
@@ -2406,52 +2404,6 @@ export class Sim implements SimView {
     this.events.push({ type: 'heavyRocketBlast', unitId: p.ownerId, projectileId: p.id, pos: { ...p.pos }, radius });
   }
 
-  /** 방금 끝난 투사체의 projectileEnd 이유(없으면 null) */
-  private endReason(p: Projectile): 'wall' | 'range' | 'hit' | null {
-    for (let i = this.events.length - 1; i >= 0; i--) {
-      const e = this.events[i]!;
-      if (e.type === 'projectileEnd' && e.id === p.id) return e.reason;
-    }
-    return null;
-  }
-
-  /**
-   * 진화 SHARD 회전 파편: 평타가 사거리 끝에서 끝난 자리에서 count개를 방사형으로(기본 파편 사이사이에 끼도록 반 칸 어긋나게)
-   * 내보내고, 각 파편은 그 점(중심)을 둘러 나선으로 돌며 range칸 날아간다(제자리 회전이 아니라 중심 둘레 소용돌이). 피해 = 평타 피해 × damageRatio(파편마다, 같은 적도 파편마다).
-   */
-  private makeEvolvedShards(p: Projectile): Projectile[] {
-    const owner = this.getUnit(p.ownerId);
-    if (owner?.type !== 'fighter' || !owner.evolved || owner.fighterId !== 'shard') return [];
-    const cfg = EVOLUTION_ABILITY.shard;
-    const dmg = Math.round(getFighter(owner.fighterId).attack.damage * cfg.damageRatio);
-    const base = angleOf(p.vel) + Math.PI / cfg.count;
-    const out: Projectile[] = [];
-    const swirlAngle = (cfg.swirlDeg * Math.PI) / 180;
-    for (let i = 0; i < cfg.count; i++) {
-      const a = base + (i * Math.PI * 2) / cfg.count;
-      const pos = { x: p.pos.x + Math.cos(a) * cfg.startRadius, y: p.pos.y + Math.sin(a) * cfg.startRadius };
-      out.push({
-        id: this.nextId++,
-        type: 'projectile',
-        ownerId: p.ownerId,
-        team: p.team,
-        pos,
-        vel: fromAngle(a + swirlAngle, cfg.speed),
-        radius: PROJECTILE_RADIUS,
-        damage: dmg,
-        remaining: cfg.range,
-        isSuper: false,
-        breaksWalls: false,
-        knockback: 0,
-        pierce: false,
-        swirl: { cx: p.pos.x, cy: p.pos.y, angle: swirlAngle },
-        hitIds: [],
-      });
-    }
-    this.events.push({ type: 'shardScatter', unitId: owner.id, pos: { ...p.pos }, count: cfg.count });
-    return out;
-  }
-
   /**
    * 파편: 본탄이 맞거나 벽·사거리 끝에서 멈춘 자리에서 split.count개를 360도로 고르게(첫 파편은 본탄 진행 방향).
    * 다시 갈라지지 않고, 본탄이 맞힌 대상은 맞히지 않는다. 다음 틱부터 날아간다.
@@ -2459,14 +2411,20 @@ export class Sim implements SimView {
   private makeShards(p: Projectile, split: { count: number; damage: number; range: number; speed: number }, hitId: EntityId | null): Projectile[] {
     const base = angleOf(p.vel);
     const out: Projectile[] = [];
+    // 진화 SHARD: 원래 6개를 대체해, 끝난 지점을 중심으로 소용돌이처럼 돌며 바깥으로 퍼지는 파편으로 만든다
+    const owner = this.getUnit(p.ownerId);
+    const swirlCfg = owner?.type === 'fighter' && owner.evolved && owner.fighterId === 'shard' ? EVOLUTION_ABILITY.shard : null;
+    const swirlAngle = swirlCfg ? (swirlCfg.swirlDeg * Math.PI) / 180 : 0;
+    if (swirlCfg) this.events.push({ type: 'shardScatter', unitId: p.ownerId, pos: { ...p.pos }, count: split.count });
     for (let i = 0; i < split.count; i++) {
+      const a = base + (i * Math.PI * 2) / split.count;
       out.push({
         id: this.nextId++,
         type: 'projectile',
         ownerId: p.ownerId,
         team: p.team,
-        pos: { ...p.pos },
-        vel: fromAngle(base + (i * Math.PI * 2) / split.count, split.speed),
+        pos: swirlCfg ? { x: p.pos.x + Math.cos(a) * swirlCfg.startRadius, y: p.pos.y + Math.sin(a) * swirlCfg.startRadius } : { ...p.pos },
+        vel: fromAngle(a + swirlAngle, split.speed),
         radius: PROJECTILE_RADIUS,
         damage: split.damage,
         remaining: split.range,
@@ -2474,6 +2432,8 @@ export class Sim implements SimView {
         breaksWalls: false,
         knockback: 0,
         pierce: false,
+        fragment: true,
+        ...(swirlCfg ? { swirl: { cx: p.pos.x, cy: p.pos.y, angle: swirlAngle } } : {}),
         hitIds: hitId !== null ? [hitId] : [],
       });
     }
