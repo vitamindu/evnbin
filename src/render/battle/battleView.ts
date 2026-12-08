@@ -382,8 +382,6 @@ export class BattleView {
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
         const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
-        // PRISM 기본 공격: 작은 원(구슬)로 그린다. 맞히는 반지름과 보이는 반지름이 같다
-        const isRound = !p.isSuper && owner?.type === 'fighter' && owner.fighterId === 'prism';
         const obj = isFan
           ? this.nfx3.buildFan(p.fan!.spreadDeg)
           : isEmber
@@ -398,13 +396,12 @@ export class BattleView {
           ? this.buildDiscShot(this.shotColor(owner), p.radius)
           : ringShot
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
-          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, isRound || this.isPeaShot(owner, p.isSuper));
+          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper));
         obj.rotation.y = isFan ? -p.fan!.dir : -Math.atan2(p.vel.y, p.vel.x);
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
-        if (isRound) obj.scale.setScalar(p.radius / 0.1); // 콩알 모양의 기준 반지름 0.1
-        // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM 궁극기처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        else if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !this.isPeaShot(owner, p.isSuper) && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
+        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !this.isPeaShot(owner, p.isSuper) && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         this.scene.add(obj);
         s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
         if (isOrb) {

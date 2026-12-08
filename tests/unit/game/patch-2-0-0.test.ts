@@ -17,8 +17,7 @@ describe('1) VOLLEY·PRISM 탄 크기 -25%', () => {
   it('데이터: 평타 0.135, 궁극기 0.18 (기본 0.18 / 0.24의 0.75배)', () => {
     for (const id of ['volley', 'prism'] as const) {
       const f = getFighter(id);
-      // VOLLEY는 -25%, PRISM 평타는 패치 2.0.2에서 -50%(원모양)로 더 줄였다
-      expect(f.attack.projectileRadius).toBeCloseTo(PROJECTILE_RADIUS * (id === 'prism' ? 0.5 : 0.75), 9);
+      expect(f.attack.projectileRadius).toBeCloseTo(PROJECTILE_RADIUS * 0.75, 9);
       expect(f.super.projectileRadius).toBeCloseTo(SUPER_PROJECTILE_RADIUS * 0.75, 9);
     }
   });
@@ -29,7 +28,7 @@ describe('1) VOLLEY·PRISM 탄 크기 -25%', () => {
       const p = fighters(sim)[0]!;
       tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
       const s = sim.projectiles[0]!;
-      expect(s.radius).toBeCloseTo(id === 'prism' ? 0.09 : 0.135, 9);
+      expect(s.radius).toBeCloseTo(0.135, 9);
       expect(s.wallRadius).toBeUndefined();
       const sim2 = makeSim(testMap(20, 9, [[2, 4, 'A']]), [{ id }], { dummies: false });
       const q = fighters(sim2)[0]!;
@@ -160,23 +159,23 @@ describe('6) FISTER Rooftop Leap 이동 속도 -25%', () => {
   });
 });
 
-describe('7) PRISM 튕김 사거리 누적 +2 상한, 튕김 4번, 탄속 9.1, 탄 사이 간격', () => {
+describe('7) PRISM 튕김 사거리 누적 +3 상한, 탄속 -30%', () => {
   const P = getFighter('prism').attack;
-  it('데이터: 탄속 9.1(7×1.3), 튕김 4, bounceRange 2, 누적 상한 2, 500×7(11레벨)', () => {
-    expect(P.projectileSpeed).toBeCloseTo(7 * 1.3, 9);
-    expect(P.bounces).toBe(4);
+  it('데이터: 탄속 7(10×0.7), 튕김 5, bounceRange 2, 누적 상한 3, 500×7(11레벨)', () => {
+    expect(P.projectileSpeed).toBeCloseTo(10 * 0.7, 9);
+    expect(P.bounces).toBe(5);
     expect(P.bounceRange).toBe(2);
-    expect(P.bounceRangeMax).toBe(2);
+    expect(P.bounceRangeMax).toBe(3);
     expect(P.count).toBe(7);
     expect(P.damage * powerMult(11)).toBe(500);
-    expect(P.burstInterval).toBe(0.15); // 탄간 거리 = 탄속 × 간격 ≈ 1.37칸(패치 2.0.2: 0.08초에서 크게)
+    expect(P.burstInterval).toBe(0.08); // 탄간 거리 = 탄속 × 간격: 0.8 → 0.56
   });
-  it('좁은 통로에서 여러 번 튕겨도 늘어난 사거리는 누적 2칸 이하(첫 튕김 +2, 이후 0)', () => {
+  it('좁은 통로에서 여러 번 튕겨도 늘어난 사거리는 누적 3칸 이하(첫 튕김 +2, 둘째 +1, 이후 0)', () => {
     const sim = makeSim(testMap(4, 9, [[1, 4, 'A']]), [{ id: 'prism' }], { dummies: false });
     const p = fighters(sim)[0]!;
     tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
     const shot = sim.projectiles[0]!;
-    expect(Math.hypot(shot.vel.x, shot.vel.y)).toBeCloseTo(9.1, 9);
+    expect(Math.hypot(shot.vel.x, shot.vel.y)).toBeCloseTo(7, 9);
     const start = shot.remaining;
     let total = 0;
     let last = { ...shot.pos };
@@ -185,20 +184,20 @@ describe('7) PRISM 튕김 사거리 누적 +2 상한, 튕김 4번, 탄속 9.1, �
       total += Math.hypot(shot.pos.x - last.x, shot.pos.y - last.y);
       last = { ...shot.pos };
     }
-    expect(shot.bounceBonus).toBeCloseTo(2, 9);
-    // 총 비행 거리 <= 사거리 + 2 (+ 첫 틱 이동분 오차)
-    expect(total).toBeLessThanOrEqual(P.range + 2 + 0.5);
+    expect(shot.bounceBonus).toBeCloseTo(3, 9);
+    // 총 비행 거리 <= 사거리 + 3 (+ 첫 틱 이동분 오차)
+    expect(total).toBeLessThanOrEqual(P.range + 3 + 0.5);
     expect(start).toBeLessThanOrEqual(P.range);
   });
-  it('탄 사이 거리가 유의미하게 크다(탄속 9.1 × 0.15초 ≈ 1.4칸)', () => {
+  it('탄 사이 거리가 탄속에 비례해 줄었다(0.08초 간격)', () => {
     const sim = makeSim(testMap(24, 11, [[2, 5, 'A']]), [{ id: 'prism' }], { dummies: false });
     const p = fighters(sim)[0]!;
-    run(sim, 14, () => ({ [p.id]: attack({ x: 1, y: 0 }) }));
+    run(sim, 8, () => ({ [p.id]: attack({ x: 1, y: 0 }) }));
     const xs = sim.projectiles.map((s) => s.pos.x).sort((a, b) => b - a);
     expect(xs.length).toBeGreaterThanOrEqual(3);
     const gap = xs[0]! - xs[1]!;
-    expect(gap).toBeGreaterThan(0.9); // 패치 2.0.2 전(탄속 7, 0.08초)이면 약 0.56
-    expect(gap).toBeLessThan(1.8);
+    expect(gap).toBeLessThan(0.95); // 이전(탄속 10)이면 약 1.0(3틱 간격)
+    expect(gap).toBeGreaterThan(0.3);
   });
 });
 

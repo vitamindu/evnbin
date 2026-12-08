@@ -95,15 +95,15 @@ describe('PRISM: 튕기는 탄(bounces)', () => {
     }
   });
 
-  it('1.1.0: 11레벨 500 x 7발, 튕김 4번(패치 2.0.2), 튕길 때마다 사거리 +2', () => {
+  it('1.1.0: 11레벨 500 x 7발, 튕김 5번, 튕길 때마다 사거리 +2', () => {
     expect(PA.damage * powerMult(11)).toBe(500);
     expect(PA.count).toBe(7);
-    expect(PA.bounces).toBe(4);
+    expect(PA.bounces).toBe(5);
     expect(PA.bounceRange).toBe(2);
     expect(PS.bounces).toBe(3);
     expect(PS.damage).toBe(260);
     expect(PS.count).toBe(12);
-    // 좁은 통로(안쪽 폭 2칸): 튕길 때마다 +2 덕에 4번 튕기고 5번째 벽에서 끝난다. 보너스가 없으면 사거리 때문에 그 전에 끝난다
+    // 좁은 통로(안쪽 폭 2칸): 튕길 때마다 +2 덕에 5번 튕기고 6번째 벽에서 끝난다. 보너스가 없으면 사거리 때문에 그 전에 끝난다
     const flips = (bonus: number, max: number | undefined) => {
       const def = getFighter('prism').attack as AttackDef;
       const saved = def.bounceRange;
@@ -129,13 +129,13 @@ describe('PRISM: 튕기는 탄(bounces)', () => {
         def.bounceRangeMax = savedMax;
       }
     };
-    // 상한을 풀면 튕길 때마다 +2 덕에 4번 튕기고, 보너스가 없으면 그 전에 사거리로 끝난다
+    // 상한을 풀면(패치 2.0.0 전 규칙) 튕길 때마다 +2 덕에 5번 튕기고, 보너스가 없으면 그 전에 사거리로 끝난다
     const withBonus = flips(2, undefined);
-    expect(withBonus.n).toBe(4);
-    expect(flips(0, undefined).n).toBeLessThan(4);
-    // 패치 2.0.2: 누적 +2칸 상한이면 +2를 여러 번 줘도 2칸만 늘어나서 덜 튕긴다
-    expect(flips(2, 2).n).toBeLessThanOrEqual(withBonus.n);
-    expect(flips(2, 2).n).toBeGreaterThanOrEqual(flips(0, undefined).n);
+    expect(withBonus.n).toBe(5);
+    expect(flips(0, undefined).n).toBeLessThan(5);
+    // 패치 2.0.0: 누적 +3칸 상한이면 +2를 두 번 줘도 3칸만 늘어나서 덜 튕긴다
+    expect(flips(2, 3).n).toBeLessThanOrEqual(withBonus.n);
+    expect(flips(2, 3).n).toBeGreaterThanOrEqual(flips(0, undefined).n);
   });
 
   it('튕김마다 남은 비행 거리가 정확히 2칸 늘어난다', () => {
