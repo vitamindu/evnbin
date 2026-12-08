@@ -199,6 +199,8 @@ export interface Projectile {
   element?: Element;
   /** 남은 튕김 횟수. 있고 0보다 크면 벽(부서지지 않은 벽·단단한 벽·맵 끝)에서 반사되어 남은 사거리만큼 더 간다 */
   bounces?: number;
+  /** 진화 SHARD 파편: 틱마다 진행 방향을 이 각도(라디안, +는 화면 기준 시계 방향)만큼 꺾는다. 없으면 직선 */
+  turnPerTick?: number;
   hitIds: EntityId[];
 }
 
@@ -310,6 +312,14 @@ export type SimEvent =
   /** ORBIT 궁극기: 포격 시작(center 주변 scatter 안에 shots발이 delay 뒤부터 떨어진다) */
   | { type: 'barrage'; unitId: EntityId; center: Vec2; shots: number; delayTicks: number }
   | { type: 'noAmmo'; unitId: EntityId }
+  /** 진화 RIVET: 궁극기에 맞은 파이터에게 둔화가 걸렸다(amount 0~1, untilTick까지) */
+  | { type: 'slow'; unitId: EntityId; untilTick: number; amount: number }
+  /** 진화 FUSE: 자기 폭탄에 맞아 공중부양 이동 시작(action은 leap과 같다). center=폭발 중심, isSuper=궁극기 폭탄 */
+  | { type: 'levitate'; unitId: EntityId; from: Vec2; to: Vec2; startTick: number; endTick: number; center: Vec2; isSuper: boolean }
+  /** 진화 SHARD: 평타가 사거리 끝에서 회전 파편으로 흩어졌다(pos=그 자리, count개, 파편은 Projectile.turnPerTick로 휜다) */
+  | { type: 'shardScatter'; unitId: EntityId; pos: Vec2; count: number }
+  /** 진화 HINAKO: 평타 적중으로 amount칸 즉시 재장전(실제로 찬 양, 0보다 클 때만) */
+  | { type: 'evolveReload'; unitId: EntityId; amount: number }
   | { type: 'score'; team: Team; score: [number, number]; killerId: EntityId; victimId: EntityId }
   | { type: 'matchEnd'; winner: Team | -1; score: [number, number] }
   | { type: 'crystalSpawn'; id: EntityId; pos: Vec2 }

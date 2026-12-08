@@ -62,6 +62,31 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   spark: '포탑이 0.2초마다 500 피해를 주고, 궁극기 충전 속도 +20%.',
 };
 
+/**
+ * 진화 고유 능력 수치(2단계: 6명). 피해·시간·거리는 1레벨 기본값 기준이고 비율·시간·거리는 그대로다.
+ * 구현 해석은 docs/14-evolution-spec.md §3. 진화한 파이터(Fighter.evolved)에게만 적용한다.
+ */
+export const EVOLUTION_ABILITY = {
+  /** RIVET: 궁극기에 맞은 대상(파이터)을 slowSec초 동안 slow(0~1) 비율로 둔화 */
+  rivet: { slowSec: 3, slow: 0.3 },
+  /** VOLLEY: 이동속도 배율(1.13 = +13%), 기본 공격·궁극기 사거리 +rangeBonus칸 */
+  volley: { moveSpeedMult: 1.13, rangeBonus: 1 },
+  /** BOULDER: hp/maxHp가 hpRatio 이하(같으면 포함)일 때 재장전 속도 reloadMult배. 렌더는 boulderEnraged()로 붉게 */
+  boulder: { hpRatio: 0.5, reloadMult: 2 },
+  /** HINAKO: 평타 적중 한 번마다 탄창 reloadOnHit칸 즉시 재장전(최대치 이내) */
+  hinako: { reloadOnHit: 0.7 },
+  /**
+   * FUSE: 자기 폭탄 폭발 범위에 자신이 들어 있으면 sec초 공중부양 이동(폭발 중심 반대 방향).
+   * distance = 평타 폭탄, distanceSuper = 궁극기 폭탄(더 멀리)
+   */
+  fuse: { sec: 1, distance: 2.5, distanceSuper: 4.5 },
+  /**
+   * SHARD: 평타 탄이 적을 못 맞히고 사거리 끝에 닿아 끝나면(벽 제외) 파편 count개가 방사형으로 갈라져
+   * 틱마다 turnDegPerTick도씩 시계 방향으로 꺾이며 range칸 날아간다. 한 파편 피해 = 평타 피해 × damageRatio
+   */
+  shard: { count: 6, range: 1.8, speed: 8, turnDegPerTick: 8, damageRatio: 0.3 },
+} as const;
+
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */
 export function isEvolvable(id: unknown): id is FighterId {
   return typeof id === 'string' && FIGHTERS.some((f) => f.id === id);

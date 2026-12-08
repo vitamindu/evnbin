@@ -1,4 +1,5 @@
-import { EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../data/evolution';
+import { EVOLUTION_ABILITY, EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../data/evolution';
+import { effectiveMoveSpeed, effectiveRange, reloadSpeedMult } from './evolution';
 import { MAX_POWER, powerMult } from '../data/power';
 import { getFighter, hasSkillButton, type AttackDef, type Element, type FighterDef, type FighterId, type SuperDef, type SuperKind } from '../data/fighters';
 import { MIN_AIM_LEN, resolveAim, resolveLeapAim } from './aim';
@@ -815,7 +816,7 @@ export class Sim implements SimView {
   private stepFighter(f: Fighter, input: FighterInput | undefined) {
     const def = getFighter(f.fighterId);
     if (f.ammo < f.maxAmmo) {
-      f.ammo = Math.min(f.maxAmmo, f.ammo + TICK_DT / def.attack.reload);
+      f.ammo = Math.min(f.maxAmmo, f.ammo + (TICK_DT * reloadSpeedMult(f)) / def.attack.reload);
       if (f.ammo > f.maxAmmo - EPS) f.ammo = f.maxAmmo;
     }
     f.moving = false;
@@ -888,7 +889,7 @@ export class Sim implements SimView {
     const move = input ? clampLen(input.move, 1) : { x: 0, y: 0 };
     // 속박: 이동 입력을 무시한다(제자리 공격·스킬은 가능)
     if (len(move) > 0.05 && !this.isRooted(f)) {
-      const speed = def.moveSpeed * TICK_DT * (1 - this.slowAt(f));
+      const speed = effectiveMoveSpeed(f, def.moveSpeed) * TICK_DT * (1 - this.slowAt(f));
       const next = moveCircle(this.grid, f.pos, f.radius, move.x * speed, move.y * speed);
       f.moving = dist(next, f.pos) > 1e-4;
       f.pos = next;
@@ -928,9 +929,17 @@ export class Sim implements SimView {
     if (f.action?.kind === 'burst') this.continueBurst(f, f.action);
   }
 
+  /** 이 파이터가 실제로 쓰는 공격 사양: shotSpec에 진화 사거리(VOLLEY +1칸)를 반영한다 */
+  private specOf(f: Fighter, def: FighterDef, isSuper: boolean, superSourceId?: FighterId): ShotSpec {
+    const spec = shotSpec(def, isSuper, superSourceId);
+    if (!f.evolved) return spec;
+    const range = effectiveRange(f, spec);
+    return range === spec.range ? spec : { ...spec, range };
+  }
+
   private startAttack(f: Fighter, def: FighterDef, isSuper: boolean, aim: Aim) {
     const superSourceId = isSuper && def.chainKit ? f.copiedSuperId : undefined;
-    const spec = shotSpec(def, isSuper, superSourceId);
+    const spec = this.specOf(f, def, isSuper, superSourceId);
     // 속박 중에는 이동기(돌진·점프)를 쓸 수 없다. 탄·게이지도 쓰지 않는다
     if (this.isRooted(f) && (spec.kind === 'dash' || spec.kind === 'leap')) return;
     const { dir, ratio } = spec.kind === 'leap' ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined) : spec.kind === 'guard' ? { dir: f.facing, ratio: 1 } : resolveAim(this, f, aim, spec.range);
@@ -1884,7 +1893,7 @@ export class Sim implements SimView {
 
   /** 연사: 이번 틱까지 나가야 할 탄을 쏜다. 다 쏘면 행동 끝 */
   private continueBurst(f: Fighter, act: BurstAction) {
-    const spec = shotSpec(getFighter(f.fighterId), act.isSuper, act.superSourceId);
+    const spec = this.specOf(f, getFighter(f.fighterId), act.isSuper, act.superSourceId);
     const interval = Math.max(0, spec.burstInterval) * TICK_RATE;
     f.facing = act.dir;
     while (act.remaining > 0 && this.tick + 1e-6 >= act.nextTick) {
@@ -2315,10 +2324,57 @@ export class Sim implements SimView {
       const split = this.splitters.get(p.id);
       if (split) {
         this.splitters.delete(p.id);
-        if (!this.over) shards.push(...this.makeShards(p, split, this.lastHitId));
+        if (!this.over) {
+          shards.push(...this.makeShards(p, split, this.lastHitId));
+          // 진화 SHARD: 적을 못 맞히고 사거리 끝에서 끝난 평타(벽에 막힌 것은 제외)는 회전 파편도 흩뿌린다
+          if (this.lastHitId === null && this.endReason(p) === 'range') shards.push(...this.makeEvolvedShards(p));
+        }
       }
     }
     this.projectiles = keep.concat(shards);
+  }
+
+  /** 방금 끝난 투사체의 projectileEnd 이유(없으면 null) */
+  private endReason(p: Projectile): 'wall' | 'range' | 'hit' | null {
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      const e = this.events[i]!;
+      if (e.type === 'projectileEnd' && e.id === p.id) return e.reason;
+    }
+    return null;
+  }
+
+  /**
+   * 진화 SHARD 회전 파편: 평타가 사거리 끝에서 끝난 자리에서 count개를 방사형으로(기본 파편 사이사이에 끼도록 반 칸 어긋나게)
+   * 내보내고, 각 파편은 틱마다 시계 방향으로 turnDegPerTick도씩 꺾이며 range칸 날아간다. 피해 = 평타 피해 × damageRatio(파편마다, 같은 적도 파편마다).
+   */
+  private makeEvolvedShards(p: Projectile): Projectile[] {
+    const owner = this.getUnit(p.ownerId);
+    if (owner?.type !== 'fighter' || !owner.evolved || owner.fighterId !== 'shard') return [];
+    const cfg = EVOLUTION_ABILITY.shard;
+    const dmg = Math.round(getFighter(owner.fighterId).attack.damage * cfg.damageRatio);
+    const base = angleOf(p.vel) + Math.PI / cfg.count;
+    const out: Projectile[] = [];
+    for (let i = 0; i < cfg.count; i++) {
+      out.push({
+        id: this.nextId++,
+        type: 'projectile',
+        ownerId: p.ownerId,
+        team: p.team,
+        pos: { ...p.pos },
+        vel: fromAngle(base + (i * Math.PI * 2) / cfg.count, cfg.speed),
+        radius: PROJECTILE_RADIUS,
+        damage: dmg,
+        remaining: cfg.range,
+        isSuper: false,
+        breaksWalls: false,
+        knockback: 0,
+        pierce: false,
+        turnPerTick: (cfg.turnDegPerTick * Math.PI) / 180,
+        hitIds: [],
+      });
+    }
+    this.events.push({ type: 'shardScatter', unitId: owner.id, pos: { ...p.pos }, count: cfg.count });
+    return out;
   }
 
   /**
@@ -2408,6 +2464,7 @@ export class Sim implements SimView {
    */
   private stepProjectile(p: Projectile): boolean {
     if (p.fan) return this.stepFan(p);
+    if (p.turnPerTick) p.vel = fromAngle(angleOf(p.vel) + p.turnPerTick, len(p.vel));
     let budget = Math.min(len(p.vel) * TICK_DT, p.remaining);
     // 튕길 때마다 이번 틱의 남은 이동 거리로 다시 스윕한다(튕김 횟수가 유한하므로 끝난다)
     for (;;) {
@@ -2526,6 +2583,7 @@ export class Sim implements SimView {
     this.suppressCharge = false;
     this.nextHitCrit = false;
     if (p.chain) this.chainFrom(p, u, sourceId);
+    if (owner?.type === 'fighter' && owner.evolved) this.evolveOnProjectileHit(owner, p, u);
     if (p.element) this.applyQueenElement(owner, p.element, u);
     if (p.chainSkill) {
       if (u.type === 'fighter') {
@@ -2561,6 +2619,23 @@ export class Sim implements SimView {
         if (groupedOwner) this.applyKnockback(u, u.pos.x - groupedOwner.pos.x, u.pos.y - groupedOwner.pos.y, p.knockback, angleOf(p.vel));
         else this.applyKnockback(u, p.vel.x, p.vel.y, p.knockback, angleOf(p.vel));
       }
+    }
+  }
+
+  /** 진화 능력 중 투사체 적중에 붙는 것: RIVET 궁극기 둔화, HINAKO 평타 즉시 재장전 */
+  private evolveOnProjectileHit(owner: Fighter, p: Projectile, u: Unit) {
+    if (owner.fighterId === 'rivet' && p.isSuper && !p.superSourceId && u.type === 'fighter' && u.alive) {
+      const cfg = EVOLUTION_ABILITY.rivet;
+      const untilTick = this.tick + secToTicks(cfg.slowSec);
+      const prev = (u.slowedUntilTick ?? 0) > this.tick ? (u.slowAmount ?? 0) : 0;
+      u.slowedUntilTick = Math.max(u.slowedUntilTick ?? 0, untilTick);
+      u.slowAmount = Math.max(prev, cfg.slow);
+      this.events.push({ type: 'slow', unitId: u.id, untilTick: u.slowedUntilTick, amount: u.slowAmount });
+    } else if (owner.fighterId === 'hinako' && !p.isSuper && owner.alive) {
+      const before = owner.ammo;
+      owner.ammo = Math.min(owner.maxAmmo, owner.ammo + EVOLUTION_ABILITY.hinako.reloadOnHit);
+      if (owner.ammo > owner.maxAmmo - EPS) owner.ammo = owner.maxAmmo;
+      if (owner.ammo > before + 1e-9) this.events.push({ type: 'evolveReload', unitId: owner.id, amount: owner.ammo - before });
     }
   }
 
@@ -2659,6 +2734,7 @@ export class Sim implements SimView {
       }
       this.events.push({ type: 'explode', pos: { ...l.to }, radius: l.aoeRadius, isSuper: l.isSuper });
       if (l.breaksWalls) this.broken.push(...breakWallsInCircle(this.grid, l.to, l.aoeRadius));
+      this.fuseLevitate(l);
       for (const u of this.units) {
         if (!isHittable(u) || u.team === l.team) continue;
         if (dist(u.pos, l.to) > l.aoeRadius + u.radius) continue;
@@ -2671,6 +2747,28 @@ export class Sim implements SimView {
       if (l.puddle && !this.over) this.spawnFireZone(l.ownerId, l.team, l.to, l.puddle, l.isSuper, l.superSourceId);
     }
     this.lobs = keep;
+  }
+
+  /**
+   * 진화 FUSE: 자기 폭탄(평타·궁극기 lob)의 폭발 범위에 자신이 들어 있으면(피해는 원래 아군이라 없다) 폭발 중심 반대 방향
+   * (겹치면 바라보는 방향)으로 sec초 공중부양 이동. 'leap' 행동이라 떠 있는 동안 맞힐 수 없다. 이미 공중이면 무시.
+   * 평타 폭탄 distance칸, 궁극기 폭탄 distanceSuper칸. 착지는 점프와 같은 보정(findLanding).
+   */
+  private fuseLevitate(l: Lob) {
+    const f = this.getUnit(l.ownerId);
+    if (f?.type !== 'fighter' || !f.evolved || f.fighterId !== 'fuse' || l.superSourceId || l.slam) return;
+    if (!isHittable(f) || f.action?.kind === 'leap') return;
+    if (dist(f.pos, l.to) > l.aoeRadius + f.radius) return;
+    const cfg = EVOLUTION_ABILITY.fuse;
+    const away = dist(f.pos, l.to) > 0.05 ? angleOf({ x: f.pos.x - l.to.x, y: f.pos.y - l.to.y }) : f.facing;
+    const d = l.isSuper ? cfg.distanceSuper : cfg.distance;
+    const from = { ...f.pos };
+    const to = this.findLanding(from, { x: from.x + Math.cos(away) * d, y: from.y + Math.sin(away) * d }, f.radius);
+    const ticks = Math.max(1, secToTicks(cfg.sec));
+    f.action = { kind: 'leap', from, to, startTick: this.tick, endTick: this.tick + ticks };
+    f.moving = false;
+    f.inBush = false;
+    this.events.push({ type: 'levitate', unitId: f.id, from, to, startTick: this.tick, endTick: this.tick + ticks, center: { ...l.to }, isSuper: l.isSuper });
   }
 
   // ───────────── 피해·넉백·충전·회복·부활 ─────────────

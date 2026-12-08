@@ -26,16 +26,16 @@
 `COIN_TIERS`, `coinsForDamage(d)`, `coinName(id)`는 `src/data/evolution.ts`.
 
 ## 3. 파이터별 능력(공통 체력 +10%·피해 +10% 외)
-구현 해석 칸은 능력을 구현하는 다음 단계 에이전트가 채운다.
+구현 해석 칸은 능력을 구현하는 단계에서 채운다(정정이 필요하면 이 칸과 `EVOLUTION_ABILITY`를 같이 고친다). 수치는 `src/data/evolution.ts`의 `EVOLUTION_ABILITY`, 순수 계산 함수는 `src/game/evolution.ts`.
 
 | 파이터 | 능력 | 구현 해석 |
 |---|---|---|
-| RIVET | 궁극기 적중 시 대상 3초간 30% 둔화 | |
-| VOLLEY | 이동속도 +13%, 사거리 +1칸 | |
-| BOULDER | 체력 50% 이하일 때 재장전 속도 2배(약간 붉게) | |
-| HINAKO | 평타 적중 시 평타 0.7칸 즉시 재장전 | |
-| FUSE | 자신의 폭탄에 자기가 맞으면 1초간 공중부양해 이동(궁극기에 맞으면 더 멀리) | |
-| SHARD | 평타가 최대 사거리에 닿으면 파편이 바깥쪽으로 회전하며 흩어짐 | |
+| RIVET | 궁극기 적중 시 대상 3초간 30% 둔화 | 궁극기 탄(Scrap Cannon)이 파이터에게 적중할 때마다 `slowedUntilTick`/`slowAmount`(3초, 0.3). 이미 둔화 중이면 더 긴 시간·더 큰 값을 유지(합산 없음). 평타·복사 궁극기(CHAINER)는 해당 없음. 사건 `slow`. 수치 `EVOLUTION_ABILITY.rivet` |
+| VOLLEY | 이동속도 +13%, 사거리 +1칸 | 이동속도 ×1.13, 평타·궁극기 사거리 +1칸(탄 사거리와 자동 조준 반경 모두). 공용 함수 `src/game/evolution.ts`의 `effectiveRange(f, 기본 사거리 또는 spec)`·`effectiveMoveSpeed(f, 기본 속도)`를 sim·UI 조준 표시·클라이언트 예측이 같이 쓴다 |
+| BOULDER | 체력 50% 이하일 때 재장전 속도 2배(약간 붉게) | 매 틱 `hp/maxHp ≤ 0.5`(정확히 50% 포함)이면 재장전 ×2, 회복해 넘으면 다시 ×1. 렌더는 `boulderEnraged(f)`로 붉게 칠한다 |
+| HINAKO | 평타 적중 시 평타 0.7칸 즉시 재장전 | 평타 투사체가 적에게 맞을 때 한 번 `ammo += 0.7`(최대 탄창 이내로 자름). 실제로 찬 양이 0보다 크면 사건 `evolveReload`. 궁극기(점프 폭탄)는 해당 없음 |
+| FUSE | 자신의 폭탄에 자기가 맞으면 1초간 공중부양해 이동(궁극기에 맞으면 더 멀리) | **해석(정정 가능)**: 자기 폭탄(평타·궁극기)의 폭발 범위에 자신이 들어 있으면 피해는 없고(원래 아군 피해 없음), 폭발 중심 반대 방향(폭탄이 2개면 먼저 터지는 쪽 기준)으로 1초 동안 `leap`처럼 공중 이동(맞힐 수 없음, 벽·물 통과). 평타 폭탄 2.5칸, **궁극기 폭탄 4.5칸**. 착지가 벽·맵 밖이면 점프와 같은 보정(`LEAP_LAND_SEARCH`). 공중부양 중에는 재발동 없음. 사건 `levitate` |
+| SHARD | 평타가 최대 사거리에 닿으면 파편이 바깥쪽으로 회전하며 흩어짐 | **해석(정정 가능)**: 평타가 적을 맞히지 못하고 사거리 끝에서 끝나면(벽에 막힌 것·적중은 제외) 기본 6갈래 파편에 **더해** 그 자리에서 회전 파편 6개가 사이사이로 퍼지고, 틱마다 시계 방향 8도씩 꺾이며(`Projectile.turnPerTick`) 1.8칸 날아간다. 한 파편 피해 = 평타 피해 × 30%(데이터 374, 11레벨 748)에 공통 ×1.1, 같은 적도 파편마다 맞는다. 사건 `shardScatter` |
 | GRIZZLE | 궁극기 사용 시 3초간 이동속도 +20% | |
 | PRISM | 탄환이 벽에 튕기면 피해 1.5배(궁극기 포함, 한 번만 적용) | |
 | REAPER | 적을 처치하면 체력 2000 회복 | |
@@ -63,8 +63,8 @@
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 1 | 틀: 데이터·서버·코인·진화 API·경기 전달·엔진 공통(체력·피해) | 완료 |
-| 2 | 파이터별 능력 18개 | 예정 |
+| 2 | 파이터별 능력 18개: **2-1단계(RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD) 완료**, 나머지 12개 예정 | 진행 중 |
 | 3 | UI(진화 화면, 보라 원, 결과 코인 표시) | 예정 |
 | 4 | 패치노트·버전 2.1.0 | 예정 |
 
-테스트: `tests/unit/net/evolution.test.ts`, `tests/unit/game/evolution-common.test.ts`.
+테스트: `tests/unit/net/evolution.test.ts`, `tests/unit/game/evolution-common.test.ts`, `tests/unit/game/evolution-batch1.test.ts`(6개 능력).
