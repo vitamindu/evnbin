@@ -78,6 +78,8 @@ export class Scoreboard {
 
 /** 이름표: 엔티티 id → 이름(온라인은 MatchStartInfo.roster, 없으면 캐릭터 이름) */
 export type NameOf = (id: EntityId) => string;
+/** 킬 알림용 캐릭터 프로필 사진(없으면 undefined) */
+export type PortraitOf = (id: EntityId) => string | undefined;
 
 const FEED_MAX = 4;
 const FEED_LIFE = 4000;
@@ -95,19 +97,37 @@ export class KoFeed {
     this.el.replaceChildren();
   }
 
-  onEvents(events: readonly SimEvent[], state: SimView, myId: EntityId, nameOf: NameOf) {
+  onEvents(events: readonly SimEvent[], state: SimView, myId: EntityId, nameOf: NameOf, portraitOf?: PortraitOf) {
     const me = state.getUnit(myId);
     if (!me) return;
-    // 모든 모드: 누군가를 쓰러뜨린 피해(hit.killed)마다 한 줄(연습장 허수아비 포함)
+    // 모든 모드: 누군가를 쓰러뜨린 피해(hit.killed)마다 한 줄. 소환수·포탑(골렘·SPARK 포탑)이 부서진 것은 알리지 않는다(연습장 허수아비는 알림)
     for (const e of events) {
       if (e.type !== 'hit' || !e.killed) continue;
-      const killer = state.getUnit(e.sourceId);
       const victim = state.getUnit(e.targetId);
+      if (victim?.type === 'dummy' && victim.ownerId !== undefined) continue;
+      // 소환수가 쓰러뜨렸으면 그 주인이 쓰러뜨린 것으로 보여 준다
+      const src = state.getUnit(e.sourceId);
+      const killerId = src?.type === 'dummy' && src.ownerId !== undefined ? src.ownerId : e.sourceId;
+      const killer = state.getUnit(killerId);
       const side = (team: Team | undefined) => (team === me.team ? 'is-blue' : 'is-red');
-      const row = el('div', `kf-row${e.sourceId === myId || e.targetId === myId ? ' is-me' : ''}`, [
-        txt(nameOf(e.sourceId), `kf-name ${side(killer?.team)}`),
+      const face = (id: EntityId, team: Team | undefined) => {
+        const src = portraitOf?.(id);
+        const box = el('span', `kf-face ${side(team)}`);
+        if (src) {
+          const img = document.createElement('img');
+          img.src = src;
+          img.alt = '';
+          img.draggable = false;
+          box.append(img);
+        } else box.append(iconEl('attack', 'ico'));
+        return box;
+      };
+      const row = el('div', `kf-row${killerId === myId || e.targetId === myId ? ' is-me' : ''}`, [
+        face(killerId, killer?.team),
+        txt(nameOf(killerId), `kf-name ${side(killer?.team)}`),
         iconEl('attack', 'ico kf-ico'),
         txt(nameOf(e.targetId), `kf-name ${side(victim?.team)}`),
+        face(e.targetId, victim?.team),
       ]);
       this.el.prepend(row);
       this.rows.unshift({ el: row, at: performance.now() });

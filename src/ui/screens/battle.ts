@@ -17,7 +17,8 @@ import { UiMetrics } from '../battle/metrics';
 import { CrystalBoard } from '../battle/crystalBoard';
 import { toast } from '../overlays/toast';
 import { sfx } from '../../audio/sfx';
-import { KoFeed, MatchBanner, Scoreboard, fighterNameOf, type NameOf } from '../battle/scoreboard';
+import { myPortraitSrc, portraitSrc } from '../portraits';
+import { KoFeed, MatchBanner, Scoreboard, fighterNameOf, type NameOf, type PortraitOf } from '../battle/scoreboard';
 import { pingMeter } from '../online/widgets';
 import { button, iconEl, txt } from '../widgets';
 
@@ -40,6 +41,7 @@ export function createBattleScreen(ctx: AppContext) {
   let online: OnlineMatch | null = null;
   let pending: OnlineMatch | null = null;
   let nameOf: NameOf = () => '';
+  let portraitOf: PortraitOf = () => undefined;
   let ended = false;
   let endAt = 0;
   let resultTimer = 0;
@@ -186,8 +188,18 @@ export function createBattleScreen(ctx: AppContext) {
       const names = new Map(m.info.roster.map((r) => [r.entityId, r.name]));
       const fallback = fighterNameOf(s.state);
       nameOf = (id) => names.get(id) ?? fallback(id);
+      const skins = new Map(m.info.roster.map((r) => [r.entityId, r.skin]));
+      portraitOf = (id) => {
+        const u = s.state.getUnit(id);
+        return u?.type === 'fighter' ? portraitSrc(ctx, u.fighterId, skins.get(id)) : undefined;
+      };
     } else {
       nameOf = fighterNameOf(s.state);
+      portraitOf = (id) => {
+        const u = s.state.getUnit(id);
+        if (u?.type !== 'fighter') return undefined;
+        return id === s.playerId ? myPortraitSrc(ctx, u.fighterId) : portraitSrc(ctx, u.fighterId);
+      };
     }
 
     metrics.attach();
@@ -205,7 +217,7 @@ export function createBattleScreen(ctx: AppContext) {
         void lowHp.offsetWidth; // 애니메이션 다시 시작
         lowHp.classList.add('is-on');
       }
-      feed.onEvents(events, s.state, s.playerId, nameOf);
+      feed.onEvents(events, s.state, s.playerId, nameOf, portraitOf);
       // 파이터 볼: 골 알림
       for (const e of events) {
         if (e.type !== 'goal') continue;
