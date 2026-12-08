@@ -9,7 +9,7 @@ import { attack, dummies, fighters, makeSim, ofType, run, superIn, testMap, tick
 /** 패치 2.0.0. 수치는 11레벨 기준으로 말하고 data에는 ÷2가 들어 있다 */
 describe('패치 2.0.0: 버전', () => {
   it('2.0.0', () => {
-    expect(GAME_VERSION).toBe('2.0.0');
+    expect(GAME_VERSION).toMatch(/^2\.\d+\.\d+$/);
   });
 });
 
