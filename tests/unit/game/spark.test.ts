@@ -61,7 +61,7 @@ describe('SPARK 기본 공격 Arc Bolt: 연쇄 구슬', () => {
         if (q.chainHit !== undefined && q.chainHit.length > 0) {
           hopSeen = true;
           expect(q.radius).toBe(r0);
-          expect(Math.hypot(q.vel.x, q.vel.y)).toBeCloseTo(sp0, 9);
+          expect(Math.hypot(q.vel.x, q.vel.y)).toBeCloseTo(sp0 * 0.5, 9); // 패치 2.0.1: 튕긴 구체 속도는 원래 탄속의 50%
           expect(q.damage).toBe(A.damage);
           expect(q.isSuper).toBe(false);
           expect(q.remaining).toBeLessThanOrEqual(A.range);

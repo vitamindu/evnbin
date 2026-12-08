@@ -103,7 +103,8 @@ export interface AttackDef {
    * 연쇄(SPARK): 탄이 적을 맞히면 맞은 적에서 맵 전체의 가장 가까운 다른 적(시야·벽 무관)을 향해 같은 구슬이 새로 날아간다.
    * 최대 jumps번, 피해 감쇠 없음, 같은 적은 한 번만. 새 구슬은 벽을 통과한다.
    */
-  chain?: { jumps: number };
+  /** speedMul: 튕긴 구체의 속도 = 원래 탄속 × speedMul(없으면 1). 튕긴 구체끼리는 같은 속도를 이어간다 */
+  chain?: { jumps: number; speedMul?: number };
   /** 기본 공격 사이 최소 간격(초). 탄창이 남아 있어도 이 안에는 다시 못 쏜다(입력 무시, 탄 소모 없음). 저격수(role 'sniper') 연발 금지 */
   minShotInterval?: number;
   /** bounceRange로 늘어나는 사거리의 누적 상한(타일). 없으면 상한 없음 */
@@ -1052,7 +1053,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.5,
       superChargePerHit: 0.09,
-      chain: { jumps: 2 },
+      chain: { jumps: 2, speedMul: 0.5 }, // 패치 2.0.1: 튕긴 구체 속도 50%
     },
     super: {
       name: 'Auto Sentry',

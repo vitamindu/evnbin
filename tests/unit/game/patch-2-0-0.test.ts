@@ -227,7 +227,7 @@ describe('9) SPARK', () => {
     expect(A.damage * powerMult(11)).toBe(2000);
   });
 
-  it('연쇄 구체는 항상 평타 탄속(맞은 구체의 vel을 잇지 않는다)', () => {
+  it('연쇄 구체는 항상 평타 탄속의 50%(맞은 구체의 vel을 잇지 않는다)', () => {
     const sim = makeSim(testMap(30, 15, [[3, 7, 'A'], [7, 7, 'd'], [9, 7, 'd']]), [{ id: 'spark' }]);
     const p = fighters(sim)[0]!;
     const [d1, d2] = dummies(sim);
@@ -242,7 +242,7 @@ describe('9) SPARK', () => {
     }
     expect(hop).toBe(true);
     const chained = sim.projectiles.find((q) => q.id !== orig.id)!;
-    expect(Math.hypot(chained.vel.x, chained.vel.y)).toBeCloseTo(A.projectileSpeed, 9);
+    expect(Math.hypot(chained.vel.x, chained.vel.y)).toBeCloseTo(A.projectileSpeed * 0.5, 9);
   });
 
   function scene(power?: number) {

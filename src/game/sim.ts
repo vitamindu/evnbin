@@ -1924,7 +1924,7 @@ export class Sim implements SimView {
       ...(spec.damageFar !== undefined ? { damageFar: spec.damageFar, range: spec.range } : {}),
       pierce: spec.pierce,
       ...(spec.puddle ? { puddle: spec.puddle } : {}),
-      ...(spec.chain ? { chain: { jumps: spec.chain.jumps, range: spec.range, speed: spec.projectileSpeed }, chainHit: [] } : {}),
+      ...(spec.chain ? { chain: { jumps: spec.chain.jumps, range: spec.range, speed: spec.projectileSpeed * (spec.chain.speedMul ?? 1) }, chainHit: [] } : {}),
       ...(spec.bounces > 0 ? { bounces: spec.bounces } : {}),
       ...(spec.bounceRange ? { bounceRange: spec.bounceRange } : {}),
       ...(spec.bounceRangeMax !== undefined ? { bounceRangeMax: spec.bounceRangeMax, bounceBonus: 0 } : {}),
