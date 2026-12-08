@@ -8,7 +8,7 @@ import { attack, fighters, makeSim, ofType, run, superIn, testMap, tick } from '
 /** 패치 1.0.1 */
 describe('패치 1.0.1', () => {
   it('버전 번호', () => {
-    expect(GAME_VERSION).toMatch(/^1\.\d+\.\d+$/);
+    expect(GAME_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it('잠수함: 11레벨 기준 체력 10000 이상(BOULDER·GRIZZLE)만 탱커 게이지 규칙을 받는다', () => {

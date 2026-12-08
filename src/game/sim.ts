@@ -47,6 +47,7 @@ import {
   ZONE_HIT_TICKS,
   TANK_SUPER_HP,
   TANK_SUPER_RATIO,
+  SENTRY_SELF_HEAL_RATIO,
   ZONE_MIN_DIST,
   BALL_BOUNCE_DAMP,
   BALL_CARRY_OFFSET,
@@ -196,6 +197,9 @@ export interface ShotSpec {
   chain?: NonNullable<AttackDef['chain']>;
   /** 튕길 때마다 남은 비행 거리에 더하는 타일(PRISM 기본 공격) */
   bounceRange?: number;
+  bounceRangeMax?: number;
+  /** 기본 공격 최소 간격(초) */
+  minShotInterval?: number;
   /** dash: 물 타일을 통과(BOULDER 궁극기) */
   waterWalk?: boolean;
   /** 복사 궁극기 효과 출처 */
@@ -264,6 +268,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.puddle ? { puddle: a.puddle } : {}),
     ...(a.chain ? { chain: a.chain } : {}),
     ...(a.bounceRange ? { bounceRange: a.bounceRange } : {}),
+    ...(a.bounceRangeMax !== undefined ? { bounceRangeMax: a.bounceRangeMax } : {}),
+    ...(a.minShotInterval ? { minShotInterval: a.minShotInterval } : {}),
     ...(a.projectileRadius ? { projectileRadius: a.projectileRadius } : {}),
     leapTime: DEFAULT_LEAP_TIME,
     fuse: DEFAULT_FUSE,
@@ -907,7 +913,10 @@ export class Sim implements SimView {
       } else if (input.skill && hasSkillButton(def)) {
         this.useSkill(f, def, input.skill.aim);
       } else if (input.attack) {
-        if (f.ammo >= 1 - EPS) this.startAttack(f, def, false, input.attack.aim);
+        // 저격수 연발 금지: 최소 간격 안의 입력은 무시한다(탄·게이지 소모·noAmmo 없음)
+        if ((f.nextAttackTick ?? 0) > this.tick) {
+          // 무시
+        } else if (f.ammo >= 1 - EPS) this.startAttack(f, def, false, input.attack.aim);
         else this.events.push({ type: 'noAmmo', unitId: f.id });
       }
     }
@@ -928,7 +937,10 @@ export class Sim implements SimView {
         f.copiedSuperExpiresTick = undefined;
       }
     }
-    else f.ammo = Math.max(0, f.ammo - 1);
+    else {
+      f.ammo = Math.max(0, f.ammo - 1);
+      if (spec.minShotInterval) f.nextAttackTick = this.tick + Math.max(1, secToTicks(spec.minShotInterval));
+    }
     f.facing = dir;
     const wasStealth = (f.stealthUntilTick ?? 0) > this.tick;
     this.markCombat(f);
@@ -1912,9 +1924,10 @@ export class Sim implements SimView {
       ...(spec.damageFar !== undefined ? { damageFar: spec.damageFar, range: spec.range } : {}),
       pierce: spec.pierce,
       ...(spec.puddle ? { puddle: spec.puddle } : {}),
-      ...(spec.chain ? { chain: { jumps: spec.chain.jumps, range: spec.range }, chainHit: [] } : {}),
+      ...(spec.chain ? { chain: { jumps: spec.chain.jumps, range: spec.range, speed: spec.projectileSpeed }, chainHit: [] } : {}),
       ...(spec.bounces > 0 ? { bounces: spec.bounces } : {}),
       ...(spec.bounceRange ? { bounceRange: spec.bounceRange } : {}),
+      ...(spec.bounceRangeMax !== undefined ? { bounceRangeMax: spec.bounceRangeMax, bounceBonus: 0 } : {}),
       ...(groupId !== undefined ? { groupId } : {}),
       hitIds: [],
     });
@@ -2407,7 +2420,8 @@ export class Sim implements SimView {
       const hits: { u: Unit; t: number }[] = [];
       for (const u of this.units) {
         // 점프 중인 유닛은 투사체가 그대로 지나간다
-        if (!isHittable(u) || u.team === p.team || p.hitIds.includes(u.id)) continue;
+        if (!isHittable(u) || p.hitIds.includes(u.id)) continue;
+        if (u.team === p.team && !this.isOwnSentryTarget(p, u)) continue;
         if (p.stealsSuper && u.type !== 'fighter') continue;
         const t = segmentCircleT(p.pos, to, u.pos, u.radius + p.radius);
         if (t >= 0) hits.push({ u, t });
@@ -2442,7 +2456,12 @@ export class Sim implements SimView {
         if ((p.bounces ?? 0) > 0 && p.remaining > 1e-3) {
           p.vel = reflectOffWalls(this.grid, p.pos, p.vel, p.wallRadius ?? p.radius);
           p.bounces = p.bounces! - 1;
-          if (p.bounceRange) p.remaining += p.bounceRange;
+          if (p.bounceRange) {
+            // 누적 보너스 상한(PRISM +3칸): 남은 한도만큼만 늘린다
+            const room = p.bounceRangeMax === undefined ? p.bounceRange : Math.max(0, Math.min(p.bounceRange, p.bounceRangeMax - (p.bounceBonus ?? 0)));
+            p.remaining += room;
+            p.bounceBonus = (p.bounceBonus ?? 0) + room;
+          }
           if (budget <= 1e-9) return true;
           continue;
         }
@@ -2479,6 +2498,15 @@ export class Sim implements SimView {
           this.events.push({ type: 'superReady', unitId: owner.id });
         }
       }
+      return;
+    }
+    if (this.isOwnSentryTarget(p, u)) {
+      // SPARK이 자기 포탑을 때리면 포탑에 피해 없이 구체 피해의 절반만큼 치유하고, 구체는 포탑 위치에서 적에게 연쇄한다
+      if (owner?.type === 'fighter') {
+        const dmg = Math.round(distanceDamage(p, traveled) * powerMult(owner.power));
+        this.healDummy(u as SimDummy, Math.round(dmg * SENTRY_SELF_HEAL_RATIO), sourceId);
+      }
+      if (p.chain) this.chainFrom(p, u, sourceId);
       return;
     }
     let amount = distanceDamage(p, traveled);
@@ -2553,7 +2581,7 @@ export class Sim implements SimView {
       bestD = d;
     }
     if (!best) return;
-    const speed = len(p.vel);
+    const speed = c.speed; // 연쇄 구슬은 항상 본래 탄속(맞은 구슬의 현재 속도를 잇지 않는다)
     const dir = angleOf({ x: best.pos.x - first.pos.x, y: best.pos.y - first.pos.y });
     this.projectiles.push({
       id: this.nextId++,
@@ -2571,7 +2599,7 @@ export class Sim implements SimView {
       breaksWalls: false,
       knockback: 0,
       pierce: false,
-      chain: { jumps: c.jumps - 1, range: c.range },
+      chain: { jumps: c.jumps - 1, range: c.range, speed: c.speed },
       chainHit: done,
       hitIds: [...done],
     });
@@ -2708,6 +2736,20 @@ export class Sim implements SimView {
     u.bufferedAttack = undefined;
     u.execUntilTick = undefined;
     u.dashPath = undefined;
+  }
+
+  /** 연쇄 구슬(원래 평타 구슬만, 연쇄 중인 구슬 제외)이 내 포탑에 닿는가: SPARK 자기 포탑 치유 */
+  private isOwnSentryTarget(p: Projectile, u: Unit): boolean {
+    return !!p.chain && (p.chainHit?.length ?? 0) === 0 && u.team === p.team && this.isSentry(u) && (u as SimDummy).ownerId === (p.creditId ?? p.ownerId);
+  }
+
+  /** 소환물(포탑) 치유: 최대 체력을 넘지 않는다. 사건은 기존 heal */
+  private healDummy(u: SimDummy, amount: number, sourceId: EntityId) {
+    if (!u.alive || amount <= 0 || this.over) return;
+    const healed = Math.min(amount, u.maxHp - u.hp);
+    if (healed <= 0) return;
+    u.hp += healed;
+    this.events.push({ type: 'heal', targetId: u.id, amount: healed, pos: { ...u.pos }, sourceId });
   }
 
   private heal(u: Fighter, amount: number, sourceId: EntityId = u.id) {

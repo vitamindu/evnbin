@@ -132,6 +132,8 @@ export const ZONE_HIT_TICKS = 15;
 export const TANK_SUPER_HP = 10000;
 /** 위 탱커가 피해를 입을 때 차는 게이지: 자기 기본 공격이 적중할 때 차는 양(superChargePerHit)의 이 비율 */
 export const TANK_SUPER_RATIO = 0.3;
+/** SPARK이 자기 포탑을 평타 구슬로 때리면 구슬 피해의 이 비율만큼 포탑을 치유한다(패치 2.0.0) */
+export const SENTRY_SELF_HEAL_RATIO = 0.5;
 
 // ── FIGHTER BALL ──
 /** 이 골 수에 먼저 닿는 팀이 이긴다 */

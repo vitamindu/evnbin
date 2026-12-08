@@ -104,6 +104,10 @@ export interface AttackDef {
    * 최대 jumps번, 피해 감쇠 없음, 같은 적은 한 번만. 새 구슬은 벽을 통과한다.
    */
   chain?: { jumps: number };
+  /** 기본 공격 사이 최소 간격(초). 탄창이 남아 있어도 이 안에는 다시 못 쏜다(입력 무시, 탄 소모 없음). 저격수(role 'sniper') 연발 금지 */
+  minShotInterval?: number;
+  /** bounceRange로 늘어나는 사거리의 누적 상한(타일). 없으면 상한 없음 */
+  bounceRangeMax?: number;
 }
 
 export interface SuperDef {
@@ -265,6 +269,9 @@ export interface FighterDef {
   superChargePerSec?: number;
 }
 
+/** ORBIT 평타 한 발 피해(1레벨 기본값, 11레벨 2350). 궁극기 포격 1발당 피해도 이 값으로 같다(패치 2.0.0) */
+const ORBIT_ROCKET_DAMAGE = 1175;
+
 export const FIGHTERS: readonly FighterDef[] = [
   {
     id: 'rivet',
@@ -330,6 +337,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       reload: 1.55,
       superChargePerHit: 0.03,
       lateralOffset: 0.15,
+      projectileRadius: 0.135, // 패치 2.0.0: 탄 크기 -25%(0.18 → 0.135)
     },
     super: {
       name: 'Overdrive',
@@ -344,6 +352,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: true,
       knockback: 0,
       pierce: true,
+      projectileRadius: 0.18, // 패치 2.0.0: 탄 크기 -25%(0.24 → 0.18)
     },
   },
   {
@@ -411,6 +420,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 2.57, // 패치: 재장전 속도 +50%(3.85초 → 2.57초)
       superChargePerHit: 0.25,
+      minShotInterval: 0.3, // 패치 2.0.0: 저격수 연발 금지(0.3초 = 9틱)
     },
     super: {
       name: 'Petal Leap',
@@ -487,7 +497,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Shatter Shot',
       description: '얼음 탄이 맞거나 끝까지 날아가면 6갈래 파편으로 갈라져요.',
       kind: 'burst',
-      damage: 1040,
+      damage: 1248, // 패치 2.0.0: +20%(1040 → 1248, 11레벨 2496)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -496,7 +506,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.09, // 패치 1.0.1: 0.06 → 0.09(+50%)
-      split: { count: 6, damage: 390, range: 2.2, speed: 8 },
+      split: { count: 6, damage: 468, range: 2.2, speed: 8 } // 패치 2.0.0: +20%(390 → 468),
     },
     super: {
       name: 'Frost Field',
@@ -510,7 +520,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 5.6,
       breaksWalls: false,
       knockback: 0,
-      zone: { radius: 2.2, duration: 4, slow: 0.3, dps: 420 },
+      zone: { radius: 2.2, duration: 4, slow: 0.3, dps: 504 } // 패치 2.0.0: +20%(420 → 504),
     },
   },
   {
@@ -536,7 +546,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 9,
       ammo: 3,
       reload: 1.3,
-      superChargePerHit: 0.05,
+      superChargePerHit: 0.0675, // 패치 2.0.0: 궁극기 충전 +35%(0.05 → 0.0675, 맞아서 차는 충전도 이 값에서 파생)
       lateralOffset: 0.25,
     },
     super: {
@@ -569,19 +579,21 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.35,
     attack: {
       name: 'Bounce Beam',
-      description: '빛 구슬 7발을 연사해요. 벽에 닿으면 튕겨 나가고, 튕길 때마다 2칸 더 멀리 날아가요(최대 5번).',
+      description: '빛 구슬 7발을 연사해요. 벽에 닿으면 튕겨 나가고, 튕길 때마다 2칸 더 멀리 날아가요(늘어나는 사거리는 최대 3칸, 튕김은 최대 5번).',
       kind: 'burst',
       damage: 250, // 패치 1.1.0: 11레벨 500 × 7발 (240 × 5에서)
       count: 7,
       spreadDeg: 0,
       burstInterval: 0.08,
       range: 6.3,
-      projectileSpeed: 10,
+      projectileSpeed: 7, // 패치 2.0.0: 탄속 -30%(10 → 7). 탄 사이 거리도 비례해 줄어든다(burstInterval 그대로)
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.035,
       bounces: 5,
       bounceRange: 2, // 튕길 때마다 남은 비행 거리 +2칸
+      bounceRangeMax: 3, // 패치 2.0.0: 튕김으로 늘어나는 사거리는 누적 최대 3칸
+      projectileRadius: 0.135, // 패치 2.0.0: 탄 크기 -25%
     },
     super: {
       name: 'Mirror Storm',
@@ -596,6 +608,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 0,
       bounces: 3,
+      projectileRadius: 0.18, // 패치 2.0.0: 탄 크기 -25%
     },
   },
   {
@@ -680,7 +693,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 0,
       moveOnly: true,
-      leapTime: 0.6,
+      leapTime: 0.8, // 패치 2.0.0: 이동 속도 -25%(0.6 → 0.8초)
     },
   },
   {
@@ -768,7 +781,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       pierce: true,
       ammo: 3,
       reload: 1.6,
-      superChargePerHit: 0.15,
+      superChargePerHit: 0.12, // 패치 2.0.0: 궁극기 충전 -20%(0.15 → 0.12)
     },
     super: {
       name: 'End of the Realm',
@@ -862,7 +875,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Rail Rocket',
       description: '느리게 날아가는 로켓 한 발. 터진 자리에 3초 동안 타는 불길이 남아요. 느리게 다시 채워져요.',
       kind: 'burst',
-      damage: 1175, // 11레벨 2350(패치 1.0.11: 2000 → 2350)
+      damage: ORBIT_ROCKET_DAMAGE, // 11레벨 2350(패치 1.0.11: 2000 → 2350)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -871,13 +884,14 @@ export const FIGHTERS: readonly FighterDef[] = [
       puddle: { radius: 1, duration: 3, slow: 0, dps: 300 }, // 11레벨 초당 600, 터진 자리(적중·벽·사거리 끝)에 남는 불길 구역
       ammo: 3,
       reload: 3,
-      superChargePerHit: 0.125, // 패치 1.0.10: 0.25 → 0.125(절반)
+      superChargePerHit: 0.04375, // 패치 2.0.0: 0.125 → 0.04375(-65%). 패치 1.0.10: 0.25 → 0.125
+      minShotInterval: 0.3, // 패치 2.0.0: 저격수 연발 금지(0.3초 = 9틱)
     },
     super: {
       name: 'Orbital Barrage',
-      description: '조준한 곳 주변에 잠시 뒤 포격 6발이 연달아 떨어져요. 아군은 다치지 않아요.',
+      description: '조준한 곳 주변에 잠시 뒤 포격 6발이 연달아 떨어져요. 한 발의 피해는 기본 공격과 같아요. 아군은 다치지 않아요.',
       kind: 'barrage',
-      damage: 600, // 11레벨 1200(발당)
+      damage: ORBIT_ROCKET_DAMAGE, // 패치 2.0.0: 포격 1발당 피해 = 평타 한 발(11레벨 2350)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -904,7 +918,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Ember Flask',
       description: '병을 벽 너머로 던져요. 터진 자리에 4초 동안 타는 불길 웅덩이가 남아요.',
       kind: 'lob',
-      damage: 200, // 11레벨 400(폭발)
+      damage: 400, // 패치 2.0.0: 2배(200 → 400), 11레벨 800(폭발)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -915,13 +929,13 @@ export const FIGHTERS: readonly FighterDef[] = [
       superChargePerHit: 0.05,
       aoeRadius: 0.9,
       fuse: 0.1,
-      puddle: { radius: 1.1, duration: 4, slow: 0, dps: 450 }, // 11레벨 초당 900
+      puddle: { radius: 1.1, duration: 4, slow: 0, dps: 900 }, // 패치 2.0.0: 2배, 11레벨 초당 1800
     },
     super: {
       name: 'Grand Alembic',
       description: '큰 플라스크를 던져 크게 터뜨리고, 넓은 불길 웅덩이를 6초 동안 남겨요.',
       kind: 'lob',
-      damage: 600, // 11레벨 1200
+      damage: 1200, // 패치 2.0.0: 2배(600 → 1200), 11레벨 2400
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -931,7 +945,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 0,
       aoeRadius: 1.8,
       fuse: 0.25,
-      puddle: { radius: 1.8, duration: 6, slow: 0, dps: 500 }, // 11레벨 초당 1000
+      puddle: { radius: 1.8, duration: 6, slow: 0, dps: 1000 }, // 패치 2.0.0: 2배, 11레벨 초당 2000
     },
   },
   {
@@ -949,7 +963,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Echo Wave',
       description: '앞쪽으로 넓게 퍼지는 음파를 쏴요. 부채꼴(120도) 안의 적이 한꺼번에 맞고, 아군은 다치지 않아요.',
       kind: 'melee',
-      damage: 900, // 11레벨 1800 (패치 1.1.0: 1300에서 상향)
+      damage: 1025, // 11레벨 2050 (패치 2.0.0: 1800 → 2050)
       count: 1,
       spreadDeg: 120,
       burstInterval: 0,
@@ -957,7 +971,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.3,
-      superChargePerHit: 0.14,
+      superChargePerHit: 0.189, // 패치 2.0.0: 궁극기 충전 +35%(0.14 → 0.189)
     },
     super: {
       name: 'Grand Resonance',
@@ -1027,14 +1041,14 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Arc Bolt',
-      description: '전기 구슬을 쏴요. 맞은 적에게서 가장 가까운 다른 적에게 똑같은 구슬이 다시 날아가요(벽·시야 무관, 최대 2번, 피해 그대로).',
+      description: '전기 구슬을 쏴요. 맞은 적에게서 가장 가까운 다른 적에게 똑같은 구슬이 다시 날아가요(벽·시야 무관, 최대 2번, 피해 그대로). 구슬은 항상 같은 속도로 날아가요.',
       kind: 'burst',
       damage: 1000, // 11레벨 2000(연쇄 구슬도 같은 피해, 패치 1.1.0)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
       range: 5.4,
-      projectileSpeed: 11,
+      projectileSpeed: 7.7, // 패치 2.0.0: 탄속 -30%(11 → 7.7). 연쇄 구체도 항상 이 속도
       ammo: 3,
       reload: 1.5,
       superChargePerHit: 0.09,
@@ -1042,7 +1056,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Auto Sentry',
-      description: '자동 포탑을 설치해요. 부서질 때까지 가장 가까운 적을 알아서 쏘고, 적이 부술 수 있어요. 1개만 세울 수 있고 다시 설치하면 이전 포탑이 사라져요.',
+      description: '자동 포탑을 설치해요. 부서질 때까지 가장 가까운 적을 알아서 쏘고, 적이 부술 수 있어요. 내 구슬로 포탑을 때리면 피해의 절반만큼 포탑이 회복되고 구슬은 적에게 튕겨요. 1개만 세울 수 있고 다시 설치하면 이전 포탑이 사라져요.',
       kind: 'turret',
       damage: 0,
       count: 1,
@@ -1052,8 +1066,8 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 5.2,
       breaksWalls: false,
       knockback: 0,
-      // 11레벨: 포탑 체력 3600, 한 발 260
-      turret: { hp: 1800, damage: 130, interval: 0.6, range: 5.2, shotSpeed: 11, shotRadius: 0.2, radius: 0.4, spawnDist: 1.4, spawnDelay: 0.5 },
+      // 패치 2.0.0 11레벨: 포탑 체력 5000, 0.5초마다 500
+      turret: { hp: 2500, damage: 250, interval: 0.5, range: 5.2, shotSpeed: 11, shotRadius: 0.2, radius: 0.4, spawnDist: 1.4, spawnDelay: 0.5 },
     },
   },
 ];

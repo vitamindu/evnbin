@@ -65,6 +65,8 @@ export interface Fighter extends UnitBase {
   /** Chainer 궁극기로 복사한 파이터. 만료 때 지운다 */
   copiedSuperId?: FighterId;
   copiedSuperExpiresTick?: number;
+  /** 기본 공격 최소 간격(AttackDef.minShotInterval): 이 틱 전에는 기본 공격 입력이 무시된다(탄 소모 없음). 표시용 쿨다운으로 읽는다 */
+  nextAttackTick?: number;
   /** 기절 종료 틱 */
   stunnedUntilTick?: number;
   /** KARIA: 지금 흡수한 원소(없으면 없음). Q 한 발에 소모, 죽으면 초기화 */
@@ -153,11 +155,15 @@ export interface Projectile {
   /** 터진 자리(적중·벽·사거리 끝)에 남기는 불길 구역(ORBIT Rail Rocket). 모양은 ALEMBIC 웅덩이와 같다 */
   puddle?: { radius: number; duration: number; slow: number; dps: number };
   /** 맞히면 가까운 다른 적으로 튕겨 가는 연쇄(SPARK Arc Bolt). 적중 틱에 즉시 처리된다 */
-  chain?: { jumps: number; range: number };
+  chain?: { jumps: number; range: number; speed: number };
   /** 연쇄 구슬이 이미 맞힌(맞히는 중인) 적들. 같은 적은 한 번만 */
   chainHit?: EntityId[];
   /** 튕길 때마다 남은 비행 거리에 더하는 타일(PRISM 기본 공격) */
   bounceRange?: number;
+  /** 튕김으로 늘어나는 사거리의 누적 상한(타일). 없으면 상한 없음 */
+  bounceRangeMax?: number;
+  /** 지금까지 튕겨서 늘린 사거리(타일, bounceRangeMax 검사용) */
+  bounceBonus?: number;
   /**
    * 치유 공명파(TUNER 궁극기): 있으면 이 투사체는 맞히는 탄이 아니라 부채꼴 치유파다. 벽을 무시하고 관통하며 아군 파이터만 한 번씩 치유한다
    * (적에겐 효과 없음). origin = 시전 지점, dir = 진행 방향(라디안), spreadDeg = 부채꼴 전체 각도, range = 최대 사거리.

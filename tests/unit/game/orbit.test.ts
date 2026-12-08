@@ -71,7 +71,11 @@ describe('ORBIT 기본 공격 Rail Rocket: 긴 직선 한 발', () => {
   it('탄을 다 쓰면 못 쏘고, 한 칸 재장전은 reload초', () => {
     const sim = makeSim(testMap(24, 11, [[2, 5, 'A']]), [{ id: 'orbit' }], { dummies: false });
     const p = fighters(sim)[0]!;
-    for (let i = 0; i < A.ammo; i++) tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
+    // 패치 2.0.0: 저격수는 최소 간격(0.6초) 안에 연발할 수 없어서 간격을 두고 쏜다
+    for (let i = 0; i < A.ammo; i++) {
+      tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
+      run(sim, secToTicks(A.minShotInterval!));
+    }
     expect(p.ammo).toBeLessThan(1);
     expect(ofType(tick(sim, { [p.id]: attack({ x: 1, y: 0 }) }), 'noAmmo')).toHaveLength(1);
     run(sim, secToTicks(A.reload) + 2);

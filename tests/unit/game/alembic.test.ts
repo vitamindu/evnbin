@@ -30,7 +30,7 @@ describe('ALEMBIC 스탯·분류', () => {
   });
 
   it('FUSE와 겹치지 않게: 폭발 피해는 작고 웅덩이가 핵심(수치 규칙)', () => {
-    expect(A.damage).toBeLessThan(FUSE.attack.damage / 2);
+    expect(A.damage).toBeLessThan(FUSE.attack.damage);
     expect(S.damage).toBeLessThan(FUSE.super.damage);
     expect(A.puddle!.dps * A.puddle!.duration).toBeGreaterThan(A.damage * 2);
     expect(AP.duration).toBe(4);

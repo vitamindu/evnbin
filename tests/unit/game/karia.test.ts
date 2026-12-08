@@ -38,11 +38,11 @@ const dashes = (events: SimEvent[]) => ofType(events, 'queenDash');
 const finishDash = (sim: Sim, me: Fighter) => runUntil(sim, () => !me.action, 200);
 
 describe('KARIA 스탯·분류', () => {
-  it('체력 3700(11레벨 7400), 이동 2.6, 평타 충전 0.15, 암살자, 이동기·스킬 버튼 있음', () => {
+  it('체력 3700(11레벨 7400), 이동 2.6, 평타 충전 0.12(패치 2.0.0), 암살자, 이동기·스킬 버튼 있음', () => {
     expect(KARIA.hp).toBe(3700);
     expect(Math.round(KARIA.hp * powerMult(11))).toBe(7400);
     expect(KARIA.moveSpeed).toBe(2.6);
-    expect(Q.superChargePerHit).toBe(0.15);
+    expect(Q.superChargePerHit).toBe(0.12);
     expect(KARIA.group).toBe('assassin');
     expect(KARIA.role).toBe('assassin');
     expect(hasMobilitySkill(KARIA)).toBe(true);

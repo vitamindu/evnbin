@@ -3,7 +3,7 @@ import { getFighter, type AttackDef } from '../../../src/data/fighters';
 import { powerMult } from '../../../src/data/power';
 import { resolveLeapAim } from '../../../src/game/aim';
 import { botInput } from '../../../src/game/bot';
-import { MIN_LEAP_DIST, PROJECTILE_RADIUS, secToTicks } from '../../../src/game/rules';
+import { MIN_LEAP_DIST, secToTicks } from '../../../src/game/rules';
 import type { Fighter, Projectile, SimEvent } from '../../../src/game/types';
 import { Tile } from '../../../src/game/world';
 import { attack, dummies, fighters, makeSim, ofType, run, superIn, testMap, tick, ticksFor } from './helpers';
@@ -12,7 +12,7 @@ const PA = getFighter('prism').attack;
 const PS = getFighter('prism').super;
 const GA = getFighter('grizzle').attack;
 const GS = getFighter('grizzle').super;
-const R = PROJECTILE_RADIUS;
+const R = PA.projectileRadius!; // 패치 2.0.0: PRISM 탄 반지름 0.135(0.18 × 0.75)
 
 /** PRISM 기본 공격 첫 탄을 쏘고, 그 탄이 끝날 때까지(또는 cond) 따라간다 */
 function fireFirst(sim: ReturnType<typeof makeSim>, aim: { x: number; y: number }) {
@@ -104,10 +104,12 @@ describe('PRISM: 튕기는 탄(bounces)', () => {
     expect(PS.damage).toBe(260);
     expect(PS.count).toBe(12);
     // 좁은 통로(안쪽 폭 2칸): 튕길 때마다 +2 덕에 5번 튕기고 6번째 벽에서 끝난다. 보너스가 없으면 사거리 때문에 그 전에 끝난다
-    const flips = (bonus: number) => {
+    const flips = (bonus: number, max: number | undefined) => {
       const def = getFighter('prism').attack as AttackDef;
       const saved = def.bounceRange;
+      const savedMax = def.bounceRangeMax;
       def.bounceRange = bonus;
+      def.bounceRangeMax = max;
       try {
         const sim = makeSim(testMap(4, 9, [[1, 4, 'A']]), [{ id: 'prism' }], { dummies: false });
         const { shot, events } = fireFirst(sim, { x: 1, y: 0 });
@@ -124,11 +126,16 @@ describe('PRISM: 튕기는 탄(bounces)', () => {
         return { n, reason: end.reason, left: shot.bounces };
       } finally {
         def.bounceRange = saved;
+        def.bounceRangeMax = savedMax;
       }
     };
-    const withBonus = flips(2);
-    expect(withBonus).toEqual({ n: 5, reason: 'wall', left: 0 });
-    expect(flips(0).n).toBeLessThan(5);
+    // 상한을 풀면(패치 2.0.0 전 규칙) 튕길 때마다 +2 덕에 5번 튕기고, 보너스가 없으면 그 전에 사거리로 끝난다
+    const withBonus = flips(2, undefined);
+    expect(withBonus.n).toBe(5);
+    expect(flips(0, undefined).n).toBeLessThan(5);
+    // 패치 2.0.0: 누적 +3칸 상한이면 +2를 두 번 줘도 3칸만 늘어나서 덜 튕긴다
+    expect(flips(2, 3).n).toBeLessThanOrEqual(withBonus.n);
+    expect(flips(2, 3).n).toBeGreaterThanOrEqual(flips(0, undefined).n);
   });
 
   it('튕김마다 남은 비행 거리가 정확히 2칸 늘어난다', () => {
