@@ -396,12 +396,12 @@ export class BattleView {
           ? this.buildDiscShot(this.shotColor(owner), p.radius)
           : ringShot
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
-          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper));
+          : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper) || this.isPrismShot(owner));
         obj.rotation.y = isFan ? -p.fan!.dir : -Math.atan2(p.vel.y, p.vel.x);
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !this.isPeaShot(owner, p.isSuper) && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner) && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         this.scene.add(obj);
         s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
         if (isOrb) {
@@ -687,14 +687,20 @@ export class BattleView {
     return (isSuper ? d.super : d.attack).kind === 'spread';
   }
 
+  /** PRISM 탄(기본·궁극기 모두): 캡슐이 아니라 동그란 구슬 */
+  private isPrismShot(owner: Unit | undefined): boolean {
+    return owner?.type === 'fighter' && owner.fighterId === 'prism';
+  }
+
   private buildShot(owner: Unit | undefined, isSuper: boolean, pea = false): THREE.Group {
-    const key = `${isSuper ? 's' : 'n'}${pea ? 'p' : ''}`;
+    const prism = this.isPrismShot(owner);
+    const key = `${isSuper ? 's' : 'n'}${pea ? 'p' : ''}${prism ? 'r' : ''}`;
     let kit = this.shotKits.get(key);
     if (!kit) {
       if (pea) {
         // 산탄 알갱이(RIVET·BOULDER): 타원형이 아니라 조그만 콩알(동그란 구슬). 판정 크기는 그대로, 보이는 크기만 작다
-        const r = isSuper ? 0.12 : 0.1;
-        const core = new THREE.SphereGeometry(r, 10, 8);
+        const r = prism ? (isSuper ? 0.22 : 0.17) : isSuper ? 0.12 : 0.1;
+        const core = new THREE.SphereGeometry(r, 14, 10);
         const halo = new THREE.SphereGeometry(r * 1.5, 10, 8);
         const trail = trailGeometry(isSuper ? 0.9 : 0.7, r * 1.6, r * 0.4);
         const shadow = new THREE.PlaneGeometry(r * 3, r * 3).rotateX(-Math.PI / 2);
