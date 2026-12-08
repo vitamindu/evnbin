@@ -11,6 +11,8 @@ export interface EvolvedLike {
   evolved?: boolean;
   /** GRIZZLE 진화: 이 틱 전까지 이동속도 증가(sim이 궁극기 사용 때 채운다) */
   speedBoostUntilTick?: number;
+  /** BASTION 진화: 수풀에 있는가(능력 조건) */
+  inBush?: boolean;
 }
 
 const isEv = (f: EvolvedLike, id: FighterId): boolean => f.evolved === true && f.fighterId === id;
@@ -67,4 +69,29 @@ export function boulderEnraged(f: EvolvedLike & { hp: number; maxHp: number }): 
 /** 재장전 속도 배율(기본 1) */
 export function reloadSpeedMult(f: EvolvedLike & { hp: number; maxHp: number }): number {
   return boulderEnraged(f) ? EVOLUTION_ABILITY.boulder.reloadMult : 1;
+}
+
+/** BASTION(진화)이 수풀 안에서 능력(충전·회복·피해)을 받는 상태인가. 렌더 표시용 */
+export function bastionInBush(f: EvolvedLike): boolean {
+  return isEv(f, 'bastion') && f.inBush === true;
+}
+
+/**
+ * 궁극기 충전량 배율(적중·피격 충전 모두): SPARK(진화) ×1.2, BASTION(진화)이 수풀에 있으면 ×1.3. 그 외 1.
+ * 충전량이 0.2칸 같은 작은 값이라 배율은 곱셈이다(최대 1까지)
+ */
+export function superChargeMult(f: EvolvedLike): number {
+  if (isEv(f, 'spark')) return EVOLUTION_ABILITY.spark.chargeMult;
+  if (bastionInBush(f)) return EVOLUTION_ABILITY.bastion.chargeMult;
+  return 1;
+}
+
+/** 이 파이터가 입히는 피해에 곱할 진화 추가 배율(공통 ×1.1과 별개로 한 번 더): BASTION(진화)이 수풀에 있으면 ×1.1. 그 외 1 */
+export function evolveExtraDamageMult(f: EvolvedLike): number {
+  return bastionInBush(f) ? EVOLUTION_ABILITY.bastion.damageMult : 1;
+}
+
+/** TOTEM(진화) 골렘 배율: 체력 보너스(1레벨 기준, 레벨 배율 전)·속도·피해 */
+export function totemGolem(f: EvolvedLike): { hpBonus: number; speedMult: number; damageMult: number } {
+  return isEv(f, 'totem') ? EVOLUTION_ABILITY.totem : { hpBonus: 0, speedMult: 1, damageMult: 1 };
 }

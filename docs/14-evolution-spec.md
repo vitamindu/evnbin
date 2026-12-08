@@ -42,12 +42,12 @@
 | FISTER | 궁극기 착지 지점 반경 1칸에 피해 1800 | 점프(Rooftop Leap)가 착지하는 순간 착지 지점 반경 1칸(+대상 반지름) 안의 적 전부에게 한 번 피해(11레벨 1800 = data 900×2, 이어서 공통 ×1.1). 넉백·벽 파괴 없음, 날아가는 중에는 피해 없음. 사건 `fisterLand`(착지 지점·반경, 피해는 `hit`). 수치 `EVOLUTION_ABILITY.fister` |
 | CHAINER | E 스킬 쿨타임 5초 | 콤보(E1→E2→W)가 끝나는 순간부터 세는 E1 재사용 대기시간 7초 → 5초. 콤보 제한시간(5초)·다른 값은 불변. 공용 `effectiveSkillCooldown(f, 기본초)`(UI 쿨다운 링은 `src/ui/battle/input.ts`에서 이 함수를 써야 함). 수치 `EVOLUTION_ABILITY.chainer` |
 | KARIA | 대지 평타 피해 2배(원래 1.6배), 수풀 평타 은신 +0.5초, 물 평타 속박 +0.5초 | 대지: 체력 50% 이하 대상에게 원소 Q·처형 피해 ×2(data의 bonus 0.6 대신 1.0, 조건 불변). 수풀: 원소 Q를 쓰는 순간의 은신 2초 → 2.5초. 물: 속박 1초 → 1.5초(뒤의 1초 20% 둔화는 그대로 이어짐). 공용 `effectiveEarth/effectiveStealthSec/effectiveRootSec`. 수치 `EVOLUTION_ABILITY.karia` |
-| TOTEM | 소환수 체력 +2000, 이동속도 +20%, 피해량 +20% | |
-| ORBIT | 15초마다 강력 로켓 장전, 다음 평타가 강력 로켓(피격 범위 1.5배, 반경 1칸 이내 벽 파괴) | |
-| ALEMBIC | 평타가 아군에게는 50%의 회복을 제공 | |
-| TUNER | 궁극기가 적에게 1000 피해, 평타가 팀원에게 적중하면 체력 700 회복(자신 제외) | |
-| BASTION | 수풀에 있으면 궁극기 충전·체력 회복·피해 +10% | |
-| SPARK | 포탑이 0.2초마다 500 피해, 궁극기 충전 속도 +20% | |
+| TOTEM | 소환수 체력 +2000, 이동속도 +20%, 피해량 +20% | **해석**: 소환수 = 이끼 골렘. 체력 +2000은 "11레벨 기준"이라 data는 1000(1레벨)이고 레벨 배율을 곱한다(11레벨 +2000). 걷는 속도 ×1.2, 내리치기 피해 ×1.2(공통 ×1.1이 그 뒤에 곱해짐). 골렘 체력은 소환하는 순간 정해진다. 복사 궁극기(CHAINER)·미진화는 해당 없음. 공용 `totemGolem(f)`. 수치 `EVOLUTION_ABILITY.totem` |
+| ORBIT | 15초마다 강력 로켓 장전, 다음 평타가 강력 로켓(피격 범위 1.5배, 반경 1칸 이내 벽 파괴) | **해석**: 경기 시작·부활 15초 뒤 장전(`Fighter.heavyRocketReady`, 사건 `heavyRocketReady`). 장전돼 있는 동안은 시간이 흐르지 않고, **평타를 쏘는 순간** 15초를 다시 센다(`heavyRocketAtTick`). 장전 후 다음 평타 한 발이 강력 로켓: 탄 반지름 ×1.5(벽 판정 반지름은 그대로 — 좁은 틈은 같이 지나감), `Projectile.heavyRocket`, 사건 `heavyRocket`. 피해·불길·탄속·탄창 소모는 일반 평타와 같다(탄창이 없으면 못 쏘므로 장전은 유지). 탄이 끝나는 자리(적중·벽·사거리 끝) 반경 1칸의 부서지는 벽을 부순다(단단한 벽 제외, 사건 `heavyRocketBlast` + 기존 `wallsBroken`). 궁극기 포격은 해당 없음. 수치 `EVOLUTION_ABILITY.orbit` |
+| ALEMBIC | 평타가 아군에게는 50%의 회복을 제공 | **해석**: 평타 병이 터질 때 폭발 범위 안 **아군 파이터(자신 제외)**를 평타 폭발 피해(레벨 배율 → 진화 ×1.1을 곱한 값)의 50%만큼 회복(`heal` 사건, 최대 체력 이내). 불길 웅덩이·궁극기·복사 궁극기는 해당 없음. 아군은 원래도 피해를 안 받는다. 벽과 상관없이 폭발 범위만 본다. 수치 `EVOLUTION_ABILITY.alembic.healRatio` |
+| TUNER | 궁극기가 적에게 1000 피해, 평타가 팀원에게 적중하면 체력 700 회복(자신 제외) | **해석**: 궁극기 치유파가 부채꼴 안 **적**(파이터·더미·소환물)에게도 한 번씩 피해 data 500(11레벨 1000, 레벨 ×·진화 ×1.1 적용). 치유파는 벽을 뚫고 아군을 치유하지만 **피해는 시야가 트인 적에게만**(벽 너머는 못 맞힘). 평타 부채꼴에 닿은 팀원 파이터(자신 제외, 시야가 트인)는 **고정 700** 회복(레벨·진화 배율 없음, `heal` 사건 sourceId = TUNER). 복사 궁극기는 해당 없음. 수치 `EVOLUTION_ABILITY.tuner` |
+| BASTION | 수풀에 있으면 궁극기 충전·체력 회복·피해 +10% | **해석(비율은 임의로 정함, 정정 가능)**: 수풀(`inBush`)에 있는 동안 ① 궁극기 충전량(적중·피격) ×1.3 ② 전투 중에도 최대 체력의 3%/초 추가 회복(기본 회복과 별개, 사건 없음) ③ 입히는 피해 ×1.1(공통 ×1.1에 한 번 더). 공용 `bastionInBush(f)`·`superChargeMult(f)`·`evolveExtraDamageMult(f)`(렌더·표시용). 수치 `EVOLUTION_ABILITY.bastion` |
+| SPARK | 포탑이 0.2초마다 500 피해, 궁극기 충전 속도 +20% | **해석**: 포탑의 발사 간격 0.5초 → 0.2초(6틱), 한 발 피해 data 250(11레벨 500, 기존과 같음 — 간격만 빨라짐), 공통 ×1.1. 궁극기 충전은 SPARK의 모든 충전량(적중·피격) ×1.2. 설치 직후 지연·사거리·체력은 불변. 수치 `EVOLUTION_ABILITY.spark`, 공용 `superChargeMult(f)` |
 
 설명 텍스트는 `EVOLUTION_TEXT`(`src/data/evolution.ts`)와 같게 유지한다.
 
@@ -63,10 +63,11 @@
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 1 | 틀: 데이터·서버·코인·진화 API·경기 전달·엔진 공통(체력·피해) | 완료 |
-| 2 | 파이터별 능력 18개: **2-1단계(RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD)·2-2단계(GRIZZLE·PRISM·REAPER·FISTER·CHAINER·KARIA) 완료**, 나머지 6개(TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK) 예정 | 진행 중 |
+| 2 | 파이터별 능력 18개: **2-1단계(RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD)·2-2단계(GRIZZLE·PRISM·REAPER·FISTER·CHAINER·KARIA) 완료**, **2-3단계(TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK) 완료** → 능력 18개 모두 구현 | 완료 |
 | 3 | UI(진화 화면, 보라 원, 결과 코인 표시) | 예정 |
 | 4 | 패치노트·버전 2.1.0 | 예정 |
 
-테스트: `tests/unit/net/evolution.test.ts`, `tests/unit/game/evolution-common.test.ts`, `tests/unit/game/evolution-batch1.test.ts`(6개 능력), `tests/unit/game/evolution-batch2.test.ts`(2-2단계 6개 능력).
+테스트: `tests/unit/net/evolution.test.ts`, `tests/unit/game/evolution-common.test.ts`, `tests/unit/game/evolution-batch1.test.ts`(6개 능력), `tests/unit/game/evolution-batch2.test.ts`(2-2단계 6개 능력), `tests/unit/game/evolution-batch3.test.ts`(2-3단계 6개 능력 + 미진화 회귀).
 
 렌더용 추가 필드·사건(`src/game/types.ts`): `Fighter.speedBoostUntilTick`(GRIZZLE 증가 중), `Projectile.bouncedBoost`(PRISM 튕긴 탄), 사건 `speedBoost`·`fisterLand`·`bounceBoost`.
+2-3단계 렌더용 추가: `Fighter.heavyRocketReady`·`heavyRocketAtTick`(ORBIT 진화, 충전 표시·장전 표시), `Projectile.heavyRocket`(강력 로켓 강조), 사건 `heavyRocketReady`·`heavyRocket`·`heavyRocketBlast`. BASTION은 새 필드 없이 `bastionInBush(f)`로 수풀 효과 표시. 모두 진화한 해당 파이터에게만 생긴다.

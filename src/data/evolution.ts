@@ -63,7 +63,7 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
 };
 
 /**
- * 진화 고유 능력 수치(2단계: 12명). 피해·시간·거리는 1레벨 기본값 기준이고 비율·시간·거리는 그대로다.
+ * 진화 고유 능력 수치(2~4단계: 18명). 피해·시간·거리는 1레벨 기본값 기준이고 비율·시간·거리는 그대로다.
  * 구현 해석은 docs/14-evolution-spec.md §3. 진화한 파이터(Fighter.evolved)에게만 적용한다.
  */
 export const EVOLUTION_ABILITY = {
@@ -97,6 +97,24 @@ export const EVOLUTION_ABILITY = {
   chainer: { skillCooldown: 5 },
   /** KARIA: 대지 원소 피해 배율(체력 기준 이하 대상, 기본 1.6 → earthMult), 수풀 은신 +grassStealthBonusSec초, 물 속박 +waterRootBonusSec초 */
   karia: { earthMult: 2, grassStealthBonusSec: 0.5, waterRootBonusSec: 0.5 },
+  /**
+   * TOTEM: 골렘 체력 +hpBonus(1레벨 기본값, 레벨 배율을 곱함: 11레벨 +2000 = 1000×2), 걷는 속도 ×speedMult, 내리치기 피해 ×damageMult
+   * (공통 피해 ×1.1은 그 뒤에 따로 곱해진다)
+   */
+  totem: { hpBonus: 1000, speedMult: 1.2, damageMult: 1.2 },
+  /**
+   * ORBIT: loadSec초마다 강력 로켓이 장전된다(장전된 동안은 시간이 흐르지 않고, 쏘면 그 순간부터 다시 센다).
+   * 다음 평타 로켓은 피격 반지름 ×hitRadiusMult, 끝나는 자리(적중·벽·사거리 끝) 반지름 wallBreakRadius칸의 부서지는 벽을 부순다
+   */
+  orbit: { loadSec: 15, hitRadiusMult: 1.5, wallBreakRadius: 1 },
+  /** ALEMBIC: 평타 폭발이 범위 안 아군(자신 제외) 파이터를 평타 피해(레벨·진화 배율 적용 뒤)의 healRatio만큼 회복 */
+  alembic: { healRatio: 0.5 },
+  /** TUNER: 궁극기 치유파가 부채꼴 안 적에게 superDamage(1레벨 기본값. 11레벨 1000 = 500×2), 평타가 팀원(자신 제외)에게 닿으면 고정 attackHeal 회복 */
+  tuner: { superDamage: 500, attackHeal: 700 },
+  /** BASTION: 수풀(inBush)에 있는 동안 궁극기 충전량 ×chargeMult, 최대 체력의 regenPerSec/초 추가 회복(전투 중에도), 피해 ×damageMult */
+  bastion: { chargeMult: 1.3, regenPerSec: 0.03, damageMult: 1.1 },
+  /** SPARK: 포탑 발사 간격 turretInterval초, 한 발 피해 turretDamage(1레벨 기본값. 11레벨 500 = 250×2), 궁극기 충전량 ×chargeMult */
+  spark: { turretInterval: 0.2, turretDamage: 250, chargeMult: 1.2 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

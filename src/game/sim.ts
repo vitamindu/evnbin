@@ -1,5 +1,5 @@
 import { EVOLUTION_ABILITY, EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../data/evolution';
-import { effectiveEarth, effectiveMoveSpeed, effectiveRange, effectiveRootSec, effectiveSkillCooldown, effectiveStealthSec, reloadSpeedMult } from './evolution';
+import { effectiveEarth, effectiveMoveSpeed, effectiveRange, effectiveRootSec, effectiveSkillCooldown, effectiveStealthSec, bastionInBush, evolveExtraDamageMult, reloadSpeedMult, superChargeMult, totemGolem } from './evolution';
 import { MAX_POWER, powerMult } from '../data/power';
 import { getFighter, hasSkillButton, type AttackDef, type Element, type FighterDef, type FighterId, type SuperDef, type SuperKind } from '../data/fighters';
 import { MIN_AIM_LEN, resolveAim, resolveLeapAim } from './aim';
@@ -404,6 +404,7 @@ export class Sim implements SimView {
         action: null,
       };
       if (this.match.mode === 'crystal') f.crystals = 0;
+      if (f.evolved && f.fighterId === 'orbit') f.heavyRocketAtTick = secToTicks(EVOLUTION_ABILITY.orbit.loadSec);
       this.addUnit(f);
     }
     // 공은 파이터 다음에 만든다: 파이터 id는 명단 순서대로 1, 2, 3…이어야 한다(src/net/roster.ts)
@@ -820,6 +821,11 @@ export class Sim implements SimView {
       if (f.ammo > f.maxAmmo - EPS) f.ammo = f.maxAmmo;
     }
     f.moving = false;
+    // 진화 ORBIT: 15초마다 강력 로켓 장전(장전돼 있는 동안은 기다린다)
+    if (f.heavyRocketAtTick !== undefined && !f.heavyRocketReady && this.tick >= f.heavyRocketAtTick) {
+      f.heavyRocketReady = true;
+      this.events.push({ type: 'heavyRocketReady', unitId: f.id });
+    }
     // BASTION 방패 시간이 다 되면 풀린다
     if (f.damageReduceUntilTick !== undefined && this.tick >= f.damageReduceUntilTick) {
       f.damageReduceUntilTick = undefined;
@@ -937,6 +943,9 @@ export class Sim implements SimView {
     return range === spec.range ? spec : { ...spec, range };
   }
 
+  /** 진화 ORBIT: 이번 평타의 탄이 강력 로켓이다(startAttack이 켜고 끝에서 끈다. spawnShot이 읽는다) */
+  private heavyNext = false;
+
   private startAttack(f: Fighter, def: FighterDef, isSuper: boolean, aim: Aim) {
     const superSourceId = isSuper && def.chainKit ? f.copiedSuperId : undefined;
     const spec = this.specOf(f, def, isSuper, superSourceId);
@@ -957,6 +966,12 @@ export class Sim implements SimView {
     }
     else {
       f.ammo = Math.max(0, f.ammo - 1);
+      if (f.heavyRocketReady && !superSourceId && spec.kind === 'burst') {
+        // 진화 ORBIT: 장전된 강력 로켓이 이번 평타로 나간다(spawnShot이 heavyNext를 읽는다). 다시 15초를 센다
+        f.heavyRocketReady = false;
+        f.heavyRocketAtTick = this.tick + secToTicks(EVOLUTION_ABILITY.orbit.loadSec);
+        this.heavyNext = true;
+      }
       if (spec.minShotInterval) f.nextAttackTick = this.tick + Math.max(1, secToTicks(spec.minShotInterval));
     }
     f.facing = dir;
@@ -1033,6 +1048,7 @@ export class Sim implements SimView {
         this.castTurret(f, spec, dir);
         break;
     }
+    this.heavyNext = false;
   }
 
   // ───────────── TUNER 궁극기: 치유 공명파(부채꼴 관통) ─────────────
@@ -1055,7 +1071,8 @@ export class Sim implements SimView {
       pos: { ...f.pos },
       vel: fromAngle(dir, spec.projectileSpeed),
       radius: SUPER_PROJECTILE_RADIUS,
-      damage: 0,
+      // 진화 TUNER: 치유파가 부채꼴 안 적에게도 피해(복사 궁극기 제외)
+      damage: f.evolved && f.fighterId === 'tuner' && !spec.superSourceId ? EVOLUTION_ABILITY.tuner.superDamage : 0,
       remaining: spec.range,
       isSuper: true,
       ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}),
@@ -1081,15 +1098,20 @@ export class Sim implements SimView {
     const reach = fan.range - p.remaining;
     const half = (fan.spreadDeg * Math.PI) / 360;
     for (const u of this.units) {
-      if (u.type !== 'fighter' || !u.alive || u.team !== p.team || p.hitIds.includes(u.id)) continue;
+      const ally = u.type === 'fighter' && u.alive && u.team === p.team;
+      // 진화 TUNER(p.damage > 0): 적(파이터·더미·소환물)도 한 번씩 맞는다. 피해는 시야가 트인 적만(벽 너머는 못 맞힘)
+      const foe = p.damage > 0 && isHittable(u) && u.team !== p.team;
+      if ((!ally && !foe) || p.hitIds.includes(u.id)) continue;
       const d = dist(fan.origin, u.pos);
       if (d - u.radius > reach) continue;
       if (d > u.radius) {
         const ang = Math.abs(angleDiff(angleOf({ x: u.pos.x - fan.origin.x, y: u.pos.y - fan.origin.y }), fan.dir));
         if (ang > half + Math.asin(Math.min(1, u.radius / d))) continue;
       }
+      if (foe && !hasLineOfSight(this.grid, fan.origin, u.pos)) continue;
       p.hitIds.push(u.id);
-      this.heal(u, Math.round(u.maxHp * fan.healRatio), p.ownerId);
+      if (foe) this.damage(u, p.damage, p.ownerId, true);
+      else this.heal(u as Fighter, Math.round(u.maxHp * fan.healRatio), p.ownerId);
     }
     if (p.remaining <= 1e-3) {
       this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'range' });
@@ -1178,7 +1200,10 @@ export class Sim implements SimView {
    */
   private stepSentry(d: SimDummy) {
     if ((d.stunnedUntilTick ?? 0) > this.tick) return;
-    const T = getFighter('spark').super.turret!;
+    const T0 = getFighter('spark').super.turret!;
+    const towner = d.ownerId !== undefined ? this.getUnit(d.ownerId) : undefined;
+    // 진화 SPARK: 포탑이 0.2초마다 발사, 한 발 피해 11레벨 500
+    const T = towner?.type === 'fighter' && towner.evolved && towner.fighterId === 'spark' ? { ...T0, interval: EVOLUTION_ABILITY.spark.turretInterval, damage: EVOLUTION_ABILITY.spark.turretDamage } : T0;
     let target: Unit | null = null;
     let best = Infinity;
     for (const u of this.units) {
@@ -1227,7 +1252,7 @@ export class Sim implements SimView {
     if (!s) return;
     const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * s.spawnDist, y: f.pos.y + Math.sin(dir) * s.spawnDist });
     const pos = this.findLanding(f.pos, want, s.radius);
-    const hp = Math.round(s.hp * powerMult(f.power));
+    const hp = Math.round((s.hp + totemGolem(f).hpBonus) * powerMult(f.power));
     let g = this.units.find((u): u is SimDummy => u.type === 'dummy' && u.behavior === 'golem' && u.ownerId === f.id);
     const replaced = !!g && g.alive;
     if (!g) {
@@ -1281,7 +1306,11 @@ export class Sim implements SimView {
       return;
     }
     if (d.knock || (d.stunnedUntilTick ?? 0) > this.tick) return;
-    const S = getFighter('totem').super.summon!;
+    const S0 = getFighter('totem').super.summon!;
+    const owner = d.ownerId !== undefined ? this.getUnit(d.ownerId) : undefined;
+    // 진화 TOTEM: 골렘 이동속도 ×1.2, 내리치기 피해 ×1.2
+    const tg = owner?.type === 'fighter' ? totemGolem(owner) : totemGolem({ fighterId: 'rivet' });
+    const S = tg.speedMult === 1 && tg.damageMult === 1 ? S0 : { ...S0, speed: S0.speed * tg.speedMult, damage: S0.damage * tg.damageMult };
     let target: Unit | null = null;
     let best = Infinity;
     for (const u of this.units) {
@@ -1920,7 +1949,9 @@ export class Sim implements SimView {
    * lateral: 진행 방향 기준 옆으로 띄우는 거리(+ = 진행 방향의 오른쪽, 화면 기준).
    */
   private spawnShot(owner: Unit, spec: ShotSpec, dir: number, lateral: number, speedMul = 1, groupId?: number) {
-    const radius = spec.projectileRadius ?? (spec.isSuper ? SUPER_PROJECTILE_RADIUS : PROJECTILE_RADIUS);
+    const baseRadius = spec.projectileRadius ?? (spec.isSuper ? SUPER_PROJECTILE_RADIUS : PROJECTILE_RADIUS);
+    const heavy = this.heavyNext && !spec.isSuper;
+    const radius = heavy ? baseRadius * EVOLUTION_ABILITY.orbit.hitRadiusMult : baseRadius;
     const maxLat = Math.max(0, owner.radius - radius);
     const lat = Math.sign(lateral) * Math.min(Math.abs(lateral), maxLat);
     const c = Math.cos(dir);
@@ -1933,7 +1964,8 @@ export class Sim implements SimView {
       pos: { x: owner.pos.x - s * lat, y: owner.pos.y + c * lat },
       vel: fromAngle(dir, spec.projectileSpeed * speedMul),
       radius,
-      ...(radius > PROJECTILE_RADIUS + 1e-6 && !spec.isSuper ? { wallRadius: PROJECTILE_RADIUS } : {}),
+      ...(radius > PROJECTILE_RADIUS + 1e-6 && !spec.isSuper ? { wallRadius: Math.min(PROJECTILE_RADIUS, baseRadius) } : {}),
+      ...(heavy ? { heavyRocket: true } : {}),
       damage: spec.damage,
       remaining: spec.range,
       isSuper: spec.isSuper,
@@ -1951,6 +1983,7 @@ export class Sim implements SimView {
       hitIds: [],
     });
     if (spec.split && spec.split.count > 0) this.splitters.set(this.projectiles[this.projectiles.length - 1]!.id, spec.split);
+    if (heavy) this.events.push({ type: 'heavyRocket', unitId: owner.id, projectileId: this.projectiles[this.projectiles.length - 1]!.id });
   }
 
   /** 근접: 전방 부채꼴 안, 시야가 트인 적에게 즉시 피해 */
@@ -1970,6 +2003,18 @@ export class Sim implements SimView {
       if (!hasLineOfSight(this.grid, f.pos, u.pos)) continue;
       this.damage(u, spec.damage, f.id, spec.isSuper, spec.superSourceId);
       if (u.alive && spec.knockback > 0) this.applyKnockback(u, u.pos.x - f.pos.x, u.pos.y - f.pos.y, spec.knockback, dir);
+    }
+    // 진화 TUNER: 평타 부채꼴이 팀원(자신 제외, 시야가 트인)에게 닿으면 고정 수치 회복(레벨·진화 배율 없음)
+    if (f.evolved && f.fighterId === 'tuner' && !spec.isSuper) {
+      for (const u of this.units) {
+        if (u.type !== 'fighter' || !u.alive || u.team !== f.team || u.id === f.id) continue;
+        const d = dist(f.pos, u.pos);
+        if (d - u.radius > spec.range) continue;
+        const tol = d > u.radius ? Math.asin(u.radius / d) : Math.PI;
+        if (Math.abs(angleDiff(angleOf({ x: u.pos.x - f.pos.x, y: u.pos.y - f.pos.y }), dir)) > half + tol) continue;
+        if (!hasLineOfSight(this.grid, f.pos, u.pos)) continue;
+        this.heal(u, EVOLUTION_ABILITY.tuner.attackHeal, f.id);
+      }
     }
   }
 
@@ -2334,6 +2379,7 @@ export class Sim implements SimView {
         keep.push(p);
         continue;
       }
+      if (p.heavyRocket && !this.over) this.heavyRocketBlast(p);
       if (p.puddle && !this.over) this.spawnFireZone(p.ownerId, p.team, p.pos, p.puddle, p.isSuper, p.superSourceId);
       if (p.chainSkill) {
         const owner = this.getUnit(p.ownerId);
@@ -2351,6 +2397,13 @@ export class Sim implements SimView {
       }
     }
     this.projectiles = keep.concat(shards);
+  }
+
+  /** 진화 ORBIT 강력 로켓이 끝난 자리(적중·벽·사거리 끝) 반경 wallBreakRadius칸의 부서지는 벽을 부순다 */
+  private heavyRocketBlast(p: Projectile) {
+    const radius = EVOLUTION_ABILITY.orbit.wallBreakRadius;
+    this.broken.push(...breakWallsInCircle(this.grid, p.pos, radius));
+    this.events.push({ type: 'heavyRocketBlast', unitId: p.ownerId, projectileId: p.id, pos: { ...p.pos }, radius });
   }
 
   /** 방금 끝난 투사체의 projectileEnd 이유(없으면 null) */
@@ -2779,9 +2832,26 @@ export class Sim implements SimView {
         if (kb && u.alive) this.applyKnockback(u, u.pos.x - l.to.x, u.pos.y - l.to.y, kb, angleOf({ x: l.to.x - l.from.x, y: l.to.y - l.from.y }));
       }
       this.lobKnock.delete(l.id);
+      this.alembicHeal(l);
       if (l.puddle && !this.over) this.spawnFireZone(l.ownerId, l.team, l.to, l.puddle, l.isSuper, l.superSourceId);
     }
     this.lobs = keep;
+  }
+
+  /**
+   * 진화 ALEMBIC: 평타 폭발(궁극기·복사 궁극기 제외)이 범위 안 아군 파이터(자신 제외)를 평타 피해의 healRatio만큼 회복한다.
+   * 피해 계산(레벨 배율 → 진화 ×1.1)을 그대로 따른 값의 절반. 벽 무관(폭발 피해와 같다). 불길 웅덩이는 해당 없음.
+   */
+  private alembicHeal(l: Lob) {
+    const f = this.getUnit(l.ownerId);
+    if (f?.type !== 'fighter' || !f.evolved || f.fighterId !== 'alembic' || l.isSuper || l.superSourceId || l.slam) return;
+    const full = Math.round(Math.round(l.damage * powerMult(f.power)) * this.evolveMult(f));
+    const amount = Math.round(full * EVOLUTION_ABILITY.alembic.healRatio);
+    for (const u of this.units) {
+      if (u.type !== 'fighter' || !u.alive || u.team !== l.team || u.id === f.id) continue;
+      if (dist(u.pos, l.to) > l.aoeRadius + u.radius) continue;
+      this.heal(u, amount, f.id);
+    }
   }
 
   /**
@@ -2815,7 +2885,7 @@ export class Sim implements SimView {
 
   private addSuperCharge(f: Fighter, amount: number) {
     if (f.superCharge >= 1 || this.over) return;
-    f.superCharge = Math.min(1, f.superCharge + amount);
+    f.superCharge = Math.min(1, f.superCharge + amount * superChargeMult(f));
     if (f.superCharge >= 1 - EPS) {
       f.superCharge = 1;
       this.events.push({ type: 'superReady', unitId: f.id });
@@ -2831,7 +2901,8 @@ export class Sim implements SimView {
   /** 피해를 입힌 쪽이 진화한 파이터(소환물이면 소유자)면 EVOLUTION_DAMAGE_MULT, 아니면 1 */
   private evolveMult(src: Unit | undefined): number {
     const owner = src?.type === 'dummy' && src.ownerId !== undefined ? this.getUnit(src.ownerId) : src;
-    return owner?.type === 'fighter' && owner.evolved ? EVOLUTION_DAMAGE_MULT : 1;
+    // 진화: 공통 ×1.1. BASTION(진화)이 수풀에 있으면 거기에 ×1.1을 한 번 더
+    return owner?.type === 'fighter' && owner.evolved ? EVOLUTION_DAMAGE_MULT * evolveExtraDamageMult(owner) : 1;
   }
 
   private damage(u: Unit, amount: number, sourceId: EntityId, isSuper: boolean, superSourceId?: FighterId, scaleByPower = true): number {
@@ -2996,6 +3067,8 @@ export class Sim implements SimView {
 
   private regen(u: Unit) {
     if (u.hp >= u.maxHp || this.isSummon(u)) return;
+    // 진화 BASTION: 수풀에 있으면 전투 중에도 최대 체력의 regenPerSec/초 추가 회복(기본 회복과 별개)
+    if (u.type === 'fighter' && bastionInBush(u)) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * EVOLUTION_ABILITY.bastion.regenPerSec * TICK_DT);
     const dummy = u.type === 'dummy';
     if (this.tick - u.lastCombatTick < (dummy ? DUMMY_REGEN_DELAY_TICKS : REGEN_DELAY_TICKS)) return;
     u.hp = Math.min(u.maxHp, u.hp + u.maxHp * (dummy ? DUMMY_REGEN_PER_SEC : REGEN_PER_SEC) * TICK_DT);
@@ -3022,6 +3095,10 @@ export class Sim implements SimView {
       u.skillReadyTick = undefined;
       u.revealedUntil = 0;
       u.inBush = isInBush(this.grid, u.pos);
+      if (u.heavyRocketAtTick !== undefined) {
+        u.heavyRocketReady = false;
+        u.heavyRocketAtTick = this.tick + secToTicks(EVOLUTION_ABILITY.orbit.loadSec);
+      }
     } else {
       (u as SimDummy).knock = null;
       this.resetDummyBehavior(u);

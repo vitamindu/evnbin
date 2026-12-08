@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../../../src/data/evolution';
+import { EVOLUTION_ABILITY, EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../../../src/data/evolution';
 import { FIGHTERS, getFighter } from '../../../src/data/fighters';
 import { powerMult } from '../../../src/data/power';
 import { Sim, isTankByHp } from '../../../src/game/sim';
@@ -82,7 +82,7 @@ describe('진화 공통: 피해 +10%', () => {
     expect(evo).toEqual(plain.map((d) => Math.round(d * EVOLUTION_DAMAGE_MULT)));
   });
 
-  it('소환물(TOTEM 골렘) 피해는 소유자가 진화했으면 ×1.1이다', () => {
+  it('소환물(TOTEM 골렘) 피해는 소유자가 진화했으면 TOTEM 능력 ×1.2 뒤 공통 ×1.1이다', () => {
     const golemHits = (evolved: boolean) => {
       const sim = new Sim({
         map: testMap(24, 11, [[3, 5, 'A'], [10, 5, 'd']]),
@@ -101,7 +101,7 @@ describe('진화 공통: 피해 +10%', () => {
     const plain = golemHits(false);
     const evo = golemHits(true);
     expect(plain.length).toBeGreaterThan(0);
-    expect(evo[0]).toBe(Math.round(plain[0]! * EVOLUTION_DAMAGE_MULT));
+    expect(evo[0]).toBe(Math.round(Math.round(plain[0]! * EVOLUTION_ABILITY.totem.damageMult) * EVOLUTION_DAMAGE_MULT));
   });
 
   it('대상 최대 체력 비례분도 ×1.1: KARIA R = (고정 1000 + 대상 최대 체력 25%) ×1.1, 비례분은 진화한 대상의 진화 후 최대 체력 기준', () => {

@@ -53,6 +53,10 @@ export interface Fighter extends UnitBase {
   evolved?: boolean;
   /** 진화 GRIZZLE: 궁극기를 쓴 뒤 이 틱 전까지 이동속도 +20%(렌더·클라이언트 예측용. 죽으면 지운다) */
   speedBoostUntilTick?: number;
+  /** 진화 ORBIT: 강력 로켓이 장전돼 있다(다음 평타가 강력 로켓). 진화한 ORBIT에만 생긴다. 쓰면 false */
+  heavyRocketReady?: boolean;
+  /** 진화 ORBIT: 이 틱에 다음 강력 로켓이 장전된다(장전돼 있는 동안은 의미 없음). 충전 표시용 */
+  heavyRocketAtTick?: number;
   /** 0..maxAmmo. 소수 부분 = 다음 칸 재장전 진행도 */
   ammo: number;
   maxAmmo: number;
@@ -205,6 +209,8 @@ export interface Projectile {
   turnPerTick?: number;
   /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
   bouncedBoost?: boolean;
+  /** 진화 ORBIT: 강력 로켓(피격 반지름 ×1.5, 끝난 자리 반경 1칸의 벽을 부순다). 렌더는 이 값으로 더 크게·밝게 그릴 수 있다 */
+  heavyRocket?: boolean;
   hitIds: EntityId[];
 }
 
@@ -330,6 +336,12 @@ export type SimEvent =
   | { type: 'fisterLand'; unitId: EntityId; pos: Vec2; radius: number }
   /** 진화 PRISM: 튕긴 탄이 명중해 피해 ×mult가 적용됐다(탄 하나당 한 번. targetId=맞은 대상) */
   | { type: 'bounceBoost'; unitId: EntityId; targetId: EntityId; mult: number }
+  /** 진화 ORBIT: 강력 로켓이 장전됐다 */
+  | { type: 'heavyRocketReady'; unitId: EntityId }
+  /** 진화 ORBIT: 강력 로켓을 쐈다(projectileId = 그 탄) */
+  | { type: 'heavyRocket'; unitId: EntityId; projectileId: EntityId }
+  /** 진화 ORBIT: 강력 로켓이 끝나 주변 벽을 부쉈다(pos=끝난 자리, radius=파괴 반경. 부서진 벽은 wallsBroken으로 온다) */
+  | { type: 'heavyRocketBlast'; unitId: EntityId; projectileId: EntityId; pos: Vec2; radius: number }
   | { type: 'score'; team: Team; score: [number, number]; killerId: EntityId; victimId: EntityId }
   | { type: 'matchEnd'; winner: Team | -1; score: [number, number] }
   | { type: 'crystalSpawn'; id: EntityId; pos: Vec2 }
