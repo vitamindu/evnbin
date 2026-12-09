@@ -43,7 +43,6 @@ export type AccountErrorCode =
   | 'shop_closed'
   | 'not_enough_coins'
   | 'not_enough_gems'
-  | 'not_enough_fighter_coins'
   | 'bad_request'
   | 'max_level'
   | 'no_boxes'
@@ -77,7 +76,7 @@ interface AccountModule {
   buySkin(skinId: string): Promise<unknown>;
   setAvatar(avatar: string | null): Promise<unknown>;
   upgradeFighter(fighterId: FighterId): Promise<unknown>;
-  /** 진화(파이터 코인 EVOLVE_COST개, 관리자는 무료). 오류: already_owned / not_enough_fighter_coins */
+  /** 진화(코인 EVOLVE_COST개, 관리자는 무료). 오류: already_owned / not_enough_coins */
   evolveFighter(fighterId: FighterId): Promise<unknown>;
   openBox(): Promise<{ items: BoxItem[] }>;
   buyShopItem(itemId: string): Promise<{ got: ShopGot }>;
@@ -350,9 +349,9 @@ function fakeModule(): AccountModule {
       const p = account!.profile;
       if (p.evolved?.includes(fighterId)) fail('already_owned');
       const admin = !!p.admin;
-      if (!admin && (p.fighterCoins?.[fighterId] ?? 0) < EVOLVE_COST) fail('not_enough_fighter_coins');
+      if (!admin && p.coins < EVOLVE_COST) fail('not_enough_coins');
       save((row) => {
-        if (!admin) row.profile.fighterCoins = { ...(row.profile.fighterCoins ?? {}), [fighterId]: (row.profile.fighterCoins?.[fighterId] ?? 0) - EVOLVE_COST };
+        if (!admin) row.profile.coins -= EVOLVE_COST;
         row.profile.evolved = [...(row.profile.evolved ?? []), fighterId];
       });
     },
@@ -538,8 +537,6 @@ export function accountErrorText(code: AccountErrorCode): string {
       return '코인이 부족해요';
     case 'not_enough_gems':
       return '다이아가 부족해요';
-    case 'not_enough_fighter_coins':
-      return '파이터 코인이 부족해요';
     case 'bad_request':
       return '요청이 올바르지 않아요';
     case 'max_level':

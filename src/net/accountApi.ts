@@ -10,7 +10,7 @@
  *   PUT    /api/nickname (Bearer) {nickname}            → { profile, username }
  *   PUT    /api/avatar  (Bearer) {avatar: dataURL|null}  → { profile, username }  (jpeg/webp/png, 6만 자 이하)
  *   POST   /api/upgrade (Bearer) {fighterId}          → { profile, username }  (레벨 +1, 코인 차감. 관리자는 무료)
- *   POST   /api/evolve  (Bearer) {fighterId}          → { profile, username }  (파이터 코인 100개로 진화, 파이터마다 1회 영구. 관리자는 무료. docs/14-evolution-spec.md)
+ *   POST   /api/evolve  (Bearer) {fighterId}          → { profile, username }  (공용 코인 5000개로 진화, 파이터마다 1회 영구. 관리자는 무료. docs/14-evolution-spec.md)
  *   POST   /api/boxes/open (Bearer)                   → { profile, username, items: BoxItem[] }  (파이터 상자 1개, src/data/boxes.ts)
  *   GET    /api/guild   (Bearer)                     → { guild: GuildInfo | null }
  *   POST   /api/guild   (Bearer) {name, description?} → { guild }  (만들기, 만든 사람 = 마스터. 코인 2000 + 다이아 100)
@@ -81,8 +81,6 @@ export interface AccountProfile {
   admin?: boolean;
   skins?: string[];
   skinSel?: Partial<Record<FighterId, string>>;
-  /** 파이터 코인(진화 재료, 파이터마다 따로. src/data/evolution.ts). 서버가 항상 채운다 */
-  fighterCoins?: Partial<Record<FighterId, number>>;
   /** 진화한 파이터(영구) */
   evolved?: FighterId[];
 }
@@ -109,8 +107,6 @@ export type AccountApiError =
   /** 스킨 상점이 아직 닫혀 있음 */
   | 'shop_closed'
   | 'not_enough_coins'
-  /** 진화: 파이터 코인이 EVOLVE_COST개 안 됨 */
-  | 'not_enough_fighter_coins'
   /** 스킨: 다이아 부족 */
   | 'not_enough_gems'
   /** 이미 최대 레벨 */

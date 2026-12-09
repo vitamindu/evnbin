@@ -62,8 +62,8 @@ test('evolution card: guest sees the login note, tapping the button only toasts'
   await page.goto('/');
   await tapToLobby(page);
   await openDetail(page, 'volley');
-  await expect(page.locator('.evo-name')).toHaveText('VOLLEY COIN');
-  await expect(page.locator('.evo-count')).toHaveText('0 / 100');
+  await expect(page.locator('.evo-name')).toHaveText('코인');
+  await expect(page.locator('.evo-count')).toHaveText('0 / 5,000');
   await expect(page.locator('.evo-note')).toContainText('로그인');
   await expect(page.locator('.btn-evolve')).toHaveClass(/is-poor/);
   await page.locator('.btn-evolve').tap();
@@ -73,21 +73,21 @@ test('evolution card: guest sees the login note, tapping the button only toasts'
   await shot(page, info, 'evo-guest');
 });
 
-test('evolution card: 37/100 coins cannot evolve; 100 coins evolves after the confirm and costs 100', async ({ page }, info) => {
+test('evolution card: 3,700/5,000 coins cannot evolve; 5,000 coins evolves after the confirm and costs 5,000', async ({ page }, info) => {
   await signup(page, 'evo1', '진화왕');
-  await patchAccount(page, 'evo1', { fighterCoins: { volley: 37, orbit: 100 } });
+  await patchAccount(page, 'evo1', { coins: 3700 });
   await openDetail(page, 'volley');
-  await expect(page.locator('.evo-name')).toHaveText('VOLLEY COIN');
-  await expect(page.locator('.evo-count')).toHaveText('37 / 100');
+  await expect(page.locator('.evo-name')).toHaveText('코인');
+  await expect(page.locator('.evo-count')).toHaveText('3,700 / 5,000');
   await expect(page.locator('.btn-evolve')).toHaveClass(/is-poor/);
   await page.locator('.btn-evolve').tap();
-  await expect(page.locator('.toast').last()).toContainText('파이터 코인이 부족해요');
+  await expect(page.locator('.toast').last()).toContainText('코인이 부족해요');
   await expect(page.locator('.confirm-panel')).toHaveCount(0);
   await shot(page, info, 'evo-37');
 
-  await page.locator('.detail .btn-back').tap();
+  await patchAccount(page, 'evo1', { coins: 5000 }); // 새로고침 후 로비로 돌아온다
   await openDetail(page, 'orbit');
-  await expect(page.locator('.evo-count')).toHaveText('100 / 100');
+  await expect(page.locator('.evo-count')).toHaveText('5,000 / 5,000');
   await expect(page.locator('.btn-evolve')).not.toHaveClass(/is-poor/);
   await page.locator('.btn-evolve').tap();
   await expect(page.locator('.evo-confirm')).toBeVisible();
@@ -103,8 +103,8 @@ test('evolution card: 37/100 coins cannot evolve; 100 coins evolves after the co
   await expect(page.locator('.evo-desc')).toContainText('강력 로켓');
   await inView(page, '.evo-card');
   await shot(page, info, 'evo-done-orbit');
-  // 코인 100개가 빠졌다(서버 대신 가짜 저장소): 다시 들어와도 완료 상태
-  const coins = await page.evaluate(() => JSON.parse(localStorage.getItem('fg.fakeaccounts.v2')!)['evo1'].profile.fighterCoins.orbit);
+  // 코인 5000개가 빠졌다(서버 대신 가짜 저장소)
+  const coins = await page.evaluate(() => JSON.parse(localStorage.getItem('fg.fakeaccounts.v2')!)['evo1'].profile.coins);
   expect(coins).toBe(0);
 });
 
@@ -121,7 +121,7 @@ test('evolution card: already evolved shows 진화 완료 and the ability text; 
 });
 });
 
-test('online results: a win shows the earned fighter coins ("+10 RIVET COIN") and the evolved fighter gets the lavender disc', async ({ page }, info) => {
+test('online battle: the evolved fighter gets the lavender disc and the results screen no longer shows fighter coins', async ({ page }, info) => {
   await signup(page, 'evo3', '결과왕');
   await patchAccount(page, 'evo3', { evolved: ['rivet'] });
   await page.locator('.mode-card').tap();
@@ -148,10 +148,7 @@ test('online results: a win shows the earned fighter coins ("+10 RIVET COIN") an
   await shot(page, info, 'evo-online-battle');
   await page.evaluate(() => (window as FakeWindow).__fgFakeOnline!.finishMatch(true));
   await expect(page.locator('.results')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.rs-coin')).toBeVisible();
-  await expect(page.locator('.rs-coin-text')).toHaveText(/^\+(10|15|20|30) RIVET COIN$/);
-  await inView(page, '.rs-coin');
-  await shot(page, info, 'evo-results-coin');
+  await expect(page.locator('.rs-coin')).toHaveCount(0);
 });
 
 /** 진화한 파이터로 오프라인 훈련장을 연다(로컬 프로필에 evolved를 미리 넣는다) */

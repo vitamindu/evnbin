@@ -3,11 +3,8 @@
 이 시스템의 **단일 기준 문서**다. 수치를 바꾸면 이 문서와 `src/data/evolution.ts`를 같이 고친다.
 
 ## 1. 확정 규칙
-1. **파이터 코인**: 랭크 경기에서 이긴 사람이 그 경기에서 쓴 파이터의 코인으로 쌓인다(파이터마다 따로). 이름은 파이터 이름 + " COIN"(예: `VOLLEY COIN`).
-   - 지급량은 **딜량 절대치**(경기 중 그 플레이어가 입힌 총 피해, `MatchResult.stats[].damage`)로 정한다(아래 표).
-   - **랭크 경기만**: 봇 없이 양 팀 사람 수가 같은 랭크 경기(`isCoinMatch`). AI 상대·봇이 낀 경기, 비랭크전, 연습장은 지급 없음.
-   - **승리한 팀의 로그인 계정만**. 패배·무승부, 게스트, 봇은 없음. 경기 도중 나간 사람도 트로피처럼 팀이 이기면 받는다(`applyMatchResults` 한 곳에서 같이 처리).
-2. **진화**: 그 파이터의 코인 **100개**(`EVOLVE_COST`)를 쓰면 진화(계정당 파이터마다 1회, 영구). **관리자는 코인 없이** 진화한다. 진화한 파이터는 모든 모드(온라인·연습장)에서 효과를 받는다.
+1. **재료는 공용 코인**: 파이터 개별 코인은 **2.1.2에서 없어졌다**(2.1.0~2.1.1에 있던 `fighterCoins`, 딜량별 지급표, 결과 화면 코인 칩 모두 삭제). 이제 평소에 경기로 모으는 공용 코인(`Profile.coins`)을 쓴다. 2.1.0 저장본에 남아 있던 `fighterCoins`는 로드할 때 버린다.
+2. **진화**: 공용 코인 **5000개**(`EVOLVE_COST`)를 쓰면 그 파이터를 진화(계정당 파이터마다 1회, 영구). **관리자는 코인 없이** 진화한다. 진화한 파이터는 모든 모드(온라인·연습장)에서 효과를 받는다. 부족하면 `not_enough_coins`.
 3. **공통 능력치**: 체력 +10%, 피해 +10%.
    - 체력: 레벨(11레벨 ×2) 배율을 곱한 최대 체력에 ×1.1(`round`). 현재 체력은 가득 찬 채 시작.
    - 피해: 자기가 입히는 **모든 피해**(평타·궁극기·장판·폭탄, 소환물(골렘·포탑 등)은 소유자 기준)에 레벨 배율 **뒤** ×1.1.
@@ -15,15 +12,8 @@
    - **탱커 취급 불변**: `isTankByHp`와 탱커 궁극기 충전 규칙은 진화 전 `def.hp × powerMult(11)` 기준을 그대로 쓴다(진화로 10000을 넘어도 탱커 아님, BOULDER는 그대로 탱커).
 4. 진화한 파이터 아래에 **옅은 보라색 원**이 모든 플레이어에게 보인다(렌더는 UI 단계). 1단계에서는 `Fighter.evolved`가 스냅샷으로 전달되는 것까지.
 
-## 2. 코인 지급표(승리, 랭크 경기)
-| 딜량 | 코인 |
-|---|---|
-| 50000 이상 | 30 |
-| 40000 이상 | 20 |
-| 30000 이상 | 15 |
-| 그 미만 | 10 |
-
-`COIN_TIERS`, `coinsForDamage(d)`, `coinName(id)`는 `src/data/evolution.ts`.
+## 2. (삭제) 코인 지급표
+파이터 개별 코인 지급은 2.1.2에서 없어졌다. 공용 코인 획득량은 기존 경기 보상(`COINS_WIN`/`COINS_OTHER`) 그대로다.
 
 ## 3. 파이터별 능력(공통 체력 +10%·피해 +10% 외)
 구현 해석 칸은 능력을 구현하는 단계에서 채운다(정정이 필요하면 이 칸과 `EVOLUTION_ABILITY`를 같이 고친다). 수치는 `src/data/evolution.ts`의 `EVOLUTION_ABILITY`, 순수 계산 함수는 `src/game/evolution.ts`.
@@ -52,11 +42,11 @@
 설명 텍스트는 `EVOLUTION_TEXT`(`src/data/evolution.ts`)와 같게 유지한다.
 
 ## 4. 데이터·API·프로토콜 위치
-- 데이터: `src/data/evolution.ts` — `EVOLVE_COST`, `COIN_TIERS`, `coinsForDamage`, `coinName`, `isCoinMatch`, `isEvolvable`, `EVOLUTION_HP_MULT`, `EVOLUTION_DAMAGE_MULT`, `EVOLUTION_TEXT`.
-- 프로필: `fighterCoins?: Partial<Record<FighterId, number>>`, `evolved?: FighterId[]`(서버 `normalizeProfile`이 옛 저장본을 빈 값으로 이전, `src/net/accountApi.ts`·`src/state/profile.ts`의 `isEvolved(p, id)`).
-- 서버(`server/accounts.ts`): `applyMatchResults`가 코인 지급(`AccountResult.damage/coinMatch`), `evolveFighter`, `isEvolved`. `server/app.ts` `applyResults`가 `coinMatch`를 계산하고, `startMatch`가 계정의 evolved를 로스터에 채운다(클라이언트가 보낸 값은 안 믿음. 봇·게스트는 false).
-- HTTP: `POST /api/evolve {fighterId}` → `{ profile, username }`. 오류: `bad_request`(모르는 파이터), `already_owned`(이미 진화), `not_enough_fighter_coins`(코인 부족), `unauthorized`. 클라이언트 `evolveFighter(id)`(`src/net/account.ts`).
-- 프로토콜(`PROTOCOL_VERSION` 그대로 2, 추가 필드는 모두 옵션): `MatchRosterEntry.evolved?`, `PlayerStats.fighterCoins?`(승리·랭크·봇 없음일 때만, 결과 화면용).
+- 데이터: `src/data/evolution.ts` — `EVOLVE_COST`(5000), `isEvolvable`, `EVOLUTION_HP_MULT`, `EVOLUTION_DAMAGE_MULT`, `EVOLUTION_TEXT`.
+- 프로필: `evolved?: FighterId[]`(서버 `normalizeProfile`이 옛 저장본을 빈 값으로 이전, `src/net/accountApi.ts`·`src/state/profile.ts`의 `isEvolved(p, id)`).
+- 서버(`server/accounts.ts`): `evolveFighter`(공용 코인 5000 소모), `isEvolved`. `server/app.ts` `startMatch`가 계정의 evolved를 로스터에 채운다(클라이언트가 보낸 값은 안 믿음. 봇·게스트는 false).
+- HTTP: `POST /api/evolve {fighterId}` → `{ profile, username }`. 오류: `bad_request`(모르는 파이터), `already_owned`(이미 진화), `not_enough_coins`(코인 5000개 부족), `unauthorized`. 클라이언트 `evolveFighter(id)`(`src/net/account.ts`).
+- 프로토콜(`PROTOCOL_VERSION` 그대로 2, 추가 필드는 모두 옵션): `MatchRosterEntry.evolved?`.
 - 엔진: `SpawnFighter.evolved`, `Fighter.evolved`(다음 단계 능력은 `f.evolved`로 읽는다), `src/net/roster.ts rosterSpawns`가 전달, `Sim.damage()`가 ×1.1 적용(`evolveMult`). 오프라인 연습장은 `BattleSession`이 로컬 프로필 evolved로 결정(`BattleOptions.evolved`로 강제 가능). 테스트에서는 `makeSim`의 `{ evolved: true }`.
 
 ## 5. 단계 진행 상태
@@ -74,8 +64,8 @@
 2-3단계 렌더용 추가: `Fighter.heavyRocketReady`·`heavyRocketAtTick`(ORBIT 진화, 충전 표시·장전 표시), `Projectile.heavyRocket`(강력 로켓 강조), 사건 `heavyRocketReady`·`heavyRocket`·`heavyRocketBlast`. BASTION은 새 필드 없이 `bastionInBush(f)`로 수풀 효과 표시. 모두 진화한 해당 파이터에게만 생긴다.
 
 ## 6. 5단계(UI·렌더·클라 예측) 구현 위치
-- **진화 화면**: `src/ui/screens/fighterDetail.ts`의 진화 카드(`.evo-card`, 화면 오른쪽 위). `VOLLEY COIN 37/100`(`coinName`), 진행 막대, 능력 설명(`EVOLUTION_TEXT`), 진화 버튼(`.btn-evolve`, 코인 100개 이상 또는 관리자) → 확인창(`.evo-confirm`) → `evolveFighter(id)`(`src/ui/account/accountApi.ts` → `src/net/account.ts` `POST /api/evolve`). 진화했으면 `진화 완료` 표시. 게스트는 안내 문구 + 누르면 토스트, 코인 부족은 토스트(`not_enough_fighter_coins` → "파이터 코인이 부족해요", `already_owned` → "이미 진화했어요"). 아이콘 `fighterCoin`·`evolve`는 `src/ui/icons.ts`.
-- **결과 화면**: 이긴 랭크전이면 왼쪽 아래 `+N VOLLEY COIN`(`.rs-coin`, `PlayerStats.fighterCoins`).
+- **진화 화면**: `src/ui/screens/fighterDetail.ts`의 진화 카드(`.evo-card`, 화면 오른쪽 위). `코인 3,700 / 5,000`(공용 코인), 진행 막대, 능력 설명(`EVOLUTION_TEXT`), 진화 버튼(`.btn-evolve`, 코인 5000개 이상 또는 관리자) → 확인창(`.evo-confirm`) → `evolveFighter(id)`(`src/ui/account/accountApi.ts` → `src/net/account.ts` `POST /api/evolve`). 진화했으면 `진화 완료` 표시. 게스트는 안내 문구 + 누르면 토스트, 코인 부족은 토스트(`not_enough_coins` → "코인이 부족해요", `already_owned` → "이미 진화했어요"). 아이콘 `fighterCoin`·`evolve`는 `src/ui/icons.ts`.
+- **결과 화면**: 2.1.2부터 파이터 코인 칩 없음.
 - **렌더**: `src/render/battle/evolveFx.ts`(`EvolveFx`) 한 곳에 모았고 `battleView.ts`가 `snapshot`·`applyEvents`·`frame`에서 부른다.
   - 진화한 파이터 발밑 옅은 연보라 원(`evolve-disc`, `Fighter.evolved` 기준, 모든 플레이어에게 보임, 불투명 0.26).
   - GRIZZLE 이동속도 증가(`grizzleBoosted`): 약간 주황색의 아주 작은 위쪽 화살표가 발밑에서 올라옴.
@@ -84,5 +74,5 @@
   - BOULDER 격노(`boulderEnraged`): 몸 재질을 복제해 약간 붉게. FUSE `levitate`: 연보라 반짝임. SHARD `shardScatter`: 소용돌이 조각. ORBIT: 장전(`heavyRocketReady`)되면 머리 옆 작은 빛, `Projectile.heavyRocket`은 1.5배 크기 + 빛, `heavyRocketBlast`는 큰 충격 고리. BASTION `bastionInBush`: 작은 녹색 +. RIVET 둔화(`slow`): 작은 아래쪽 화살표. HINAKO `evolveReload`: 작은 + 반짝임.
 - **조준·입력**: `src/ui/battle/input.ts`가 조준 사거리(`effectiveRange`, VOLLEY +1칸, 마우스 조준 포함)와 E 스킬 쿨다운 링(`effectiveSkillCooldown`, CHAINER는 5초 기준 링 `has-ring`, KARIA 링도 같은 함수)을 쓴다.
 - **예측**: `src/net/predict.ts` `Predictor`가 `effectiveMoveSpeed(f, base, tick)`을 쓴다(진화 여부는 생성자 5번째 인자, GRIZZLE 증가 끝 틱·서버 틱은 `reconcile(ack, server, tick)`로 받음). 둔화·지대 감속은 예전부터 예측하지 않는다(서버가 보정).
-- **가짜 계정·세션**(`?fakeonline`): 가짜 계정이 `evolveFighter`(코인 100개, 관리자 무료)와 `fighterCoins`/`evolved`를 저장하고, 가짜 경기는 내 진화 여부를 명단에 싣고 이기면 `coinsForDamage`만큼 코인을 줘 결과에 표시한다.
+- **가짜 계정·세션**(`?fakeonline`): 가짜 계정이 `evolveFighter`(공용 코인 5000개, 관리자 무료)와 `evolved`를 저장하고, 가짜 경기는 내 진화 여부를 명단에 싣는다.
 - 테스트: `tests/evolution.spec.ts`(E2E), `tests/unit/net/predictEvolved.test.ts`.

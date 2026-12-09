@@ -36,8 +36,6 @@ export interface Profile {
   skins?: string[];
   /** 캐릭터별로 고른 스킨 id(없으면 기본 외형) */
   skinSel?: Partial<Record<FighterId, string>>;
-  /** 파이터 코인(진화 재료, 파이터마다 따로, src/data/evolution.ts) */
-  fighterCoins?: Partial<Record<FighterId, number>>;
   /** 진화한 파이터(영구). 연습장·온라인 모두 진화 효과가 적용된다 */
   evolved?: FighterId[];
 }

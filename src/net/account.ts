@@ -262,7 +262,7 @@ export async function upgradeFighter(fighterId: FighterId): Promise<Profile> {
   return r.profile;
 }
 
-/** 파이터 진화(파이터 코인 EVOLVE_COST개 소모, 관리자는 무료). 오류: already_owned / not_enough_fighter_coins / bad_request */
+/** 파이터 진화(코인 EVOLVE_COST개 소모, 관리자는 무료). 오류: already_owned / not_enough_coins / bad_request */
 export async function evolveFighter(fighterId: FighterId): Promise<Profile> {
   const r = await authed<ProfileResponse>('POST', '/api/evolve', { fighterId });
   setProfile(r.profile, r.username);

@@ -1322,28 +1322,6 @@
   text-align: right;
   padding-right: 8px;
 }
-.rs-coin {
-  position: absolute;
-  left: 20px;
-  bottom: 30px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 18px 8px 12px;
-  border-radius: 16px;
-  border: 3px solid var(--ink);
-  box-shadow: 0 4px 0 var(--ink);
-  background: linear-gradient(#5a3f9a, #3a2870);
-  font-size: 28px;
-  color: #e6d6ff;
-}
-.rs-coin[hidden] {
-  display: none;
-}
-.rs-coin-ico {
-  width: 38px;
-  height: 38px;
-}
 .rs-buttons {
   position: absolute;
   right: 20px;

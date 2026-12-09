@@ -97,8 +97,6 @@ export interface PlayerStats {
   /** 로그인한 플레이어: 경기 후 랭크 점수와 변화량(게스트·봇은 없음) */
   rankPoints?: number;
   rankDelta?: number;
-  /** 이 경기로 받은 파이터 코인(랭크 경기에서 이긴 로그인 플레이어만, src/data/evolution.ts). 코인 이름은 coinName(fighterId) */
-  fighterCoins?: number;
 }
 
 export interface MatchResult {

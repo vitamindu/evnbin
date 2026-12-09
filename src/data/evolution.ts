@@ -1,39 +1,12 @@
 /**
  * 진화(패치 2.1.0). 단일 기준 문서: docs/14-evolution-spec.md. DOM·Three.js import 금지.
- * - 파이터 코인: 랭크 경기에서 이긴 로그인 플레이어가 그 경기에서 쓴 파이터의 코인으로 쌓인다(딜량 절대치로 차등).
- * - 코인 EVOLVE_COST개로 파이터를 진화(계정당 파이터마다 1회, 영구). 관리자는 무료.
+ * - 코인(공용) EVOLVE_COST개로 파이터를 진화(계정당 파이터마다 1회, 영구). 관리자는 무료.
  * - 공통 효과: 체력 +10%, 피해 +10%(비례 피해 포함). 탱커 판정은 진화 전 기준 그대로.
  */
 import { FIGHTERS, type FighterId } from './fighters';
 
-/** 진화에 드는 파이터 코인 수 */
-export const EVOLVE_COST = 100;
-
-/** 코인 지급 단계: 딜량(경기 중 입힌 총 피해, MatchResult.stats[].damage)이 minDamage 이상이면 coins개. 큰 단계부터 */
-export const COIN_TIERS: readonly { readonly minDamage: number; readonly coins: number }[] = [
-  { minDamage: 50000, coins: 30 },
-  { minDamage: 40000, coins: 20 },
-  { minDamage: 30000, coins: 15 },
-  { minDamage: 0, coins: 10 },
-];
-
-/** 파이터 코인을 주는 경기인가: 랭크 경기(양 팀 사람 수 동수)이고 봇이 하나도 없다. AI 상대·봇이 낀 경기, 비랭크전, 연습장은 지급 없음 */
-export function isCoinMatch(ranked: boolean | undefined, botCount: number): boolean {
-  return ranked === true && botCount === 0;
-}
-
-/** 이긴 사람이 받는 파이터 코인 수 */
-export function coinsForDamage(damage: number): number {
-  const d = Number.isFinite(damage) ? damage : 0;
-  for (const t of COIN_TIERS) if (d >= t.minDamage) return t.coins;
-  return COIN_TIERS[COIN_TIERS.length - 1]!.coins;
-}
-
-/** 코인 이름: 'VOLLEY COIN' */
-export function coinName(fighterId: FighterId): string {
-  const f = FIGHTERS.find((x) => x.id === fighterId);
-  return `${f ? f.name : String(fighterId).toUpperCase()} COIN`;
-}
+/** 진화에 드는 코인 수(파이터 공용 코인 `Profile.coins`. 관리자는 무료). 파이터 개별 코인은 2.1.2에서 없어졌다 */
+export const EVOLVE_COST = 5000;
 
 /** 진화한 파이터의 체력 배율(레벨 배율을 곱한 뒤 곱한다) */
 export const EVOLUTION_HP_MULT = 1.1;

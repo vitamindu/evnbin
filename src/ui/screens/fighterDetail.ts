@@ -3,7 +3,7 @@ import type { Screen } from '../../core/screens';
 import { FIGHTERS, STAT_MAX, getFighter, type FighterDef, type FighterId } from '../../data/fighters';
 import { ShowcaseView } from '../../render/views/showcaseView';
 import { equippedSkin, getProfile, isEvolved, onProfileChange, ownsSkin, updateProfile } from '../../state/profile';
-import { EVOLUTION_TEXT, EVOLVE_COST, coinName } from '../../data/evolution';
+import { EVOLUTION_TEXT, EVOLVE_COST } from '../../data/evolution';
 import { RARITY_LABEL, SKIN_SHOP_OPEN, getSkin, isSkinReleased, skinsOf } from '../../data/skins';
 import { accountErrorCode, accountErrorText, buySkin, equipSkin, evolveFighter, getAccount, upgradeFighter } from '../account/accountApi';
 import { MAX_POWER, powerMult, upgradeCost } from '../../data/power';
@@ -86,9 +86,8 @@ export function createFighterDetailScreen(ctx: AppContext) {
       return;
     }
     if (isEvolved(p, id)) return;
-    const have = p.fighterCoins?.[id] ?? 0;
-    if (!p.admin && have < EVOLVE_COST) {
-      toast(accountErrorText('not_enough_fighter_coins'));
+    if (!p.admin && p.coins < EVOLVE_COST) {
+      toast(accountErrorText('not_enough_coins'));
       return;
     }
     closeEvoConfirm();
@@ -96,7 +95,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     const ov = el('div', 'overlay', [
       el('div', 'confirm-panel panel evo-confirm', [
         txt('진화할까요?', 'cf-title'),
-        el('p', 'cf-note', [p.admin ? `${name}을(를) 바로 진화시켜요. (관리자는 무료)` : `${coinName(id)} ${EVOLVE_COST}개로 ${name}을(를) 진화시켜요. 한 번 하면 되돌릴 수 없어요.`]),
+        el('p', 'cf-note', [p.admin ? `${name}을(를) 바로 진화시켜요. (관리자는 무료)` : `코인 ${EVOLVE_COST.toLocaleString()}개로 ${name}을(를) 진화시켜요. 한 번 하면 되돌릴 수 없어요.`]),
         el('div', 'cp-buttons', [
           button('cp-btn is-back', [txt('취소')], () => closeEvoConfirm(), 'back'),
           button('cp-btn is-go evo-confirm-go', [iconEl('evolve'), txt('진화')], () => {
@@ -132,12 +131,12 @@ export function createFighterDetailScreen(ctx: AppContext) {
     const p = getProfile();
     const id = current;
     const done = isEvolved(p, id);
-    const have = p.fighterCoins?.[id] ?? 0;
+    const have = p.coins;
     const guest = !getAccount();
     evoCard.classList.toggle('is-done', done);
     evoCard.dataset.evolved = done ? '1' : '0';
-    evoName.textContent = done ? '진화' : coinName(id);
-    evoCount.textContent = done ? '' : `${p.admin ? '∞' : Math.min(have, 9999)} / ${EVOLVE_COST}`;
+    evoName.textContent = done ? '진화' : '코인';
+    evoCount.textContent = done ? '' : `${p.admin ? '∞' : have.toLocaleString()} / ${EVOLVE_COST.toLocaleString()}`;
     evoFill.style.width = `${p.admin ? 100 : Math.max(0, Math.min(100, (have / EVOLVE_COST) * 100))}%`;
     evoBar.hidden = done;
     evoDesc.textContent = `체력 +10%, 피해 +10%. ${EVOLUTION_TEXT[id]}`;
@@ -146,7 +145,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     const can = !guest && (!!p.admin || have >= EVOLVE_COST);
     evoBtn.classList.toggle('is-poor', !can);
     evoBtnLabel.textContent = p.admin ? '진화 (무료)' : '진화';
-    evoNote.textContent = done ? '' : guest ? '로그인하면 코인을 모아 진화할 수 있어요.' : can ? '' : '랭크전에서 이기면 코인을 얻어요.';
+    evoNote.textContent = done ? '' : guest ? '로그인하면 코인으로 진화할 수 있어요.' : can ? '' : '경기를 하고 코인을 모아 보세요.';
     evoNote.hidden = !evoNote.textContent;
   }
 

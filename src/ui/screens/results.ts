@@ -3,7 +3,6 @@ import '../../styles/online.css';
 import { el } from '../../core/dom';
 import type { Screen } from '../../core/screens';
 import { getFighter } from '../../data/fighters';
-import { coinName } from '../../data/evolution';
 import type { Team } from '../../game/types';
 import type { MatchResult, PlayerStats } from '../../net/protocol';
 import { ShowcaseView } from '../../render/views/showcaseView';
@@ -42,11 +41,7 @@ export function createResultsScreen(ctx: AppContext) {
     c.disconnect();
     ctx.go.lobby();
   }, 'back');
-  // 이긴 랭크전: 이 경기로 받은 파이터 코인(왼쪽 아래, 캐릭터 밑)
-  const coinText = txt('', 'rs-coin-text');
-  const coinLine = el('div', 'rs-coin', [iconEl('fighterCoin', 'ico rs-coin-ico'), coinText]);
-  coinLine.hidden = true;
-  const root = el('div', 'results', [el('div', 'rs-head', [title, scoreLine, rankLine]), tables, coinLine, el('div', 'rs-buttons', [lobbyBtn, roomBtn])]);
+  const root = el('div', 'results', [el('div', 'rs-head', [title, scoreLine, rankLine]), tables, el('div', 'rs-buttons', [lobbyBtn, roomBtn])]);
 
   let result: MatchResult | null = null;
   let celebrate = false;
@@ -88,9 +83,6 @@ export function createResultsScreen(ctx: AppContext) {
       const d = me.rankDelta ?? 0;
       rankLine.textContent = `${rankLabel(rankOf(me.rankPoints))}  ${d >= 0 ? '+' : ''}${d} RP`;
     } else rankLine.textContent = '랭크전 · 로그인하면 RP를 받아요';
-    const gotCoins = outcome === 'win' && me?.fighterCoins ? me.fighterCoins : 0;
-    coinLine.hidden = gotCoins <= 0;
-    if (gotCoins > 0 && me) coinText.textContent = `+${gotCoins} ${coinName(me.fighterId)}`;
     scoreMine.textContent = String(r.score[myTeam]);
     scoreTheirs.textContent = String(r.score[other]);
     // 최고 활약: KO가 가장 많은 사람(같으면 피해량) — 아무도 KO가 없으면 없음

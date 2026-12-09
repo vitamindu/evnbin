@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { FIGHTERS, type FighterId } from '../src/data/fighters';
 import { SKINS, SKIN_SHOP_OPEN, getSkin, isSkinReleased } from '../src/data/skins';
 import { MAX_POWER, upgradeCost } from '../src/data/power';
-import { EVOLVE_COST, coinsForDamage, isEvolvable } from '../src/data/evolution';
+import { EVOLVE_COST, isEvolvable } from '../src/data/evolution';
 import { boxTotals, rollFighterBox, type BoxItem } from '../src/data/boxes';
 import { getShopItem, shopDay } from '../src/data/shop';
 import { EMOJI_IMAGE_MAX_CHARS, EMOJI_NAME_MAX, EMOJI_PER_USER_MAX, EMOJI_PRICE_MAX, EMOJI_TOTAL_MAX, isBuiltinId } from '../src/data/emojis';
@@ -217,10 +217,6 @@ export interface AccountResult {
   /** 팀 안 피해량 순위(0 = 1등)와 팀 인원(봇 포함) */
   place?: number;
   teamSize?: number;
-  /** 이 플레이어가 경기 중 입힌 총 피해(MatchResult.stats[].damage). 파이터 코인 단계 계산용 */
-  damage?: number;
-  /** 파이터 코인을 주는 경기인가(랭크 경기이고 봇이 없음, isCoinMatch). 이겼을 때만 지급 */
-  coinMatch?: boolean;
 }
 
 export const validUsername = isValidUsername;
@@ -239,7 +235,7 @@ export function defaultProfile(nickname: string): Profile {
   const fighters = {} as Profile['fighters'];
   for (const f of FIGHTERS) fighters[f.id] = { trophies: 0, power: 1 };
   const tag = Array.from({ length: 8 }, () => TAG_ALPHABET[randomInt(TAG_ALPHABET.length)]).join('');
-  return { name: nickname, tag, level: 1, coins: 0, crystals: 0, selected: 'rivet', fighters, rankPoints: 0, fighterCoins: {}, evolved: [] };
+  return { name: nickname, tag, level: 1, coins: 0, crystals: 0, selected: 'rivet', fighters, rankPoints: 0, evolved: [] };
 }
 
 /** 데이터 폴더: DATA_DIR → /data(있으면) → ./.data */
@@ -652,18 +648,16 @@ export class AccountStore {
     return !!this.data.users[key]?.profile.evolved?.includes(fighterId);
   }
 
-  /** 파이터 진화: 그 파이터의 코인 EVOLVE_COST개를 쓴다(계정당 파이터마다 1회, 영구). 관리자는 코인 없이 가능 */
+  /** 파이터 진화: 공용 코인 EVOLVE_COST개를 쓴다(계정당 파이터마다 1회, 영구). 관리자는 코인 없이 가능 */
   evolveFighter(key: string, fighterId: unknown): Profile {
     const u = this.data.users[key];
     if (!u) throw new AccountError('unauthorized');
     if (!isEvolvable(fighterId)) throw new AccountError('bad_request');
     const evolved = u.profile.evolved ?? [];
     if (evolved.includes(fighterId)) throw new AccountError('already_owned');
-    const coins = u.profile.fighterCoins ?? {};
     if (!isAdmin(u)) {
-      if ((coins[fighterId] ?? 0) < EVOLVE_COST) throw new AccountError('not_enough_fighter_coins');
-      coins[fighterId] = (coins[fighterId] ?? 0) - EVOLVE_COST;
-      u.profile.fighterCoins = coins;
+      if (u.profile.coins < EVOLVE_COST) throw new AccountError('not_enough_coins');
+      u.profile.coins -= EVOLVE_COST;
     }
     u.profile.evolved = [...evolved, fighterId];
     this.save();
@@ -1104,8 +1098,8 @@ export class AccountStore {
 
   /** 경기 결과: 캐릭터별 트로피(승 +8, 무 0, 패 −4, 0 아래로 안 내려감), 코인(승 +20, 그 외 +10) */
   /** ranked=false면 랭크 점수는 그대로(트로피·코인만) */
-  applyMatchResults(results: readonly AccountResult[], ranked = false): Map<string, { rankPoints: number; rankDelta: number; fighterCoins?: number }> {
-    const out = new Map<string, { rankPoints: number; rankDelta: number; fighterCoins?: number }>();
+  applyMatchResults(results: readonly AccountResult[], ranked = false): Map<string, { rankPoints: number; rankDelta: number }> {
+    const out = new Map<string, { rankPoints: number; rankDelta: number }>();
     let changed = false;
     for (const r of results) {
       const u = this.data.users[r.account];
@@ -1123,14 +1117,7 @@ export class AccountStore {
       if (r.outcome === 'win') u.profile.boxes = (u.profile.boxes ?? 0) + 1;
       const before = u.profile.rankPoints ?? 0;
       u.profile.rankPoints = Math.max(0, before + (ranked ? rankDelta(r.outcome, r.place ?? 0, r.teamSize ?? 1) : 0));
-      // 파이터 코인: 랭크 경기(봇 없음)에서 이긴 로그인 계정만, 쓴 파이터의 코인으로(딜량 단계). 경기 중 나간 사람도 팀이 이기면 트로피처럼 받는다
-      let gotCoins: number | undefined;
-      if (r.outcome === 'win' && r.coinMatch) {
-        gotCoins = coinsForDamage(r.damage ?? 0);
-        const fc = (u.profile.fighterCoins ??= {});
-        fc[r.fighterId] = (fc[r.fighterId] ?? 0) + gotCoins;
-      }
-      out.set(r.account, { rankPoints: u.profile.rankPoints, rankDelta: u.profile.rankPoints - before, ...(gotCoins ? { fighterCoins: gotCoins } : {}) });
+      out.set(r.account, { rankPoints: u.profile.rankPoints, rankDelta: u.profile.rankPoints - before });
       changed = true;
     }
     if (changed) this.save();
@@ -1189,12 +1176,8 @@ function normalizeProfile(p: Partial<Profile> | undefined, nickname: string): Pr
   const merged: Profile = { ...def, ...(p ?? {}), name: nickname, fighters: { ...def.fighters, ...(p?.fighters ?? {}) } };
   if (!FIGHTERS.some((f) => f.id === merged.selected)) merged.selected = def.selected;
   // 진화(2.1.0): 옛 저장본에는 없다 → 빈 값. 모르는 파이터·음수·중복은 버린다
-  const coins: Partial<Record<FighterId, number>> = {};
-  for (const f of FIGHTERS) {
-    const n = Number((p?.fighterCoins as Record<string, unknown> | undefined)?.[f.id]);
-    if (Number.isFinite(n) && n > 0) coins[f.id] = Math.floor(n);
-  }
-  merged.fighterCoins = coins;
+  // (2.1.0에 잠깐 있던 파이터 개별 코인 fighterCoins는 2.1.2에서 없어졌다: 옛 저장본에 남아 있으면 버린다)
+  delete (merged as { fighterCoins?: unknown }).fighterCoins;
   merged.evolved = FIGHTERS.map((f) => f.id).filter((id) => Array.isArray(p?.evolved) && p.evolved.includes(id));
   return merged;
 }
