@@ -2,7 +2,7 @@ import { EVOLUTION_ABILITY, EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../
 import { effectiveEarth, effectiveMoveSpeed, effectiveRange, effectiveRootSec, effectiveSkillCooldown, effectiveStealthSec, bastionInBush, evolveExtraDamageMult, reloadSpeedMult, superChargeMult, totemGolem } from './evolution';
 import { MAX_POWER, powerMult } from '../data/power';
 import { getFighter, hasSkillButton, type AttackDef, type Element, type FighterDef, type FighterId, type SuperDef, type SuperKind } from '../data/fighters';
-import { MIN_AIM_LEN, resolveAim, resolveLeapAim } from './aim';
+import { MIN_AIM_LEN, autoAimTarget, resolveAim, resolveLeapAim } from './aim';
 import { angleDiff, lerpVec, segmentCircle, segmentCircleT } from './geom';
 import { Rng } from './rng';
 import {
@@ -99,6 +99,7 @@ import {
   type Crystal,
   type Zone,
   type Trap,
+  type Cage,
   type MatchState,
 } from './types';
 import { angleOf, clampLen, dist, fromAngle, len } from './vec';
@@ -200,6 +201,10 @@ export interface ShotSpec {
   trap?: NonNullable<SuperDef['trap']>;
   /** burst: 발 순서대로 부채꼴 방향(SNARE 기본 공격) */
   burstFan?: boolean;
+  /** cage(VELIKA 궁극기) */
+  cage?: NonNullable<SuperDef['cage']>;
+  /** melee 외곽 판정(VELIKA 기본 공격) */
+  outer?: { from: number; damage: number; slow?: { sec: number; amount: number }; lifesteal: number };
   /** 기본 공격 연쇄(SPARK) */
   chain?: NonNullable<AttackDef['chain']>;
   /** 튕길 때마다 남은 비행 거리에 더하는 타일(PRISM 기본 공격) */
@@ -247,6 +252,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.guard ? { guard: s.guard } : {}),
       ...(s.turret ? { turret: s.turret } : {}),
       ...(s.trap ? { trap: s.trap } : {}),
+      ...(s.cage ? { cage: s.cage } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
       ...(s.waterWalk ? { waterWalk: true } : {}),
       ...(superSourceId ? { superSourceId } : {}),
@@ -276,6 +282,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.puddle ? { puddle: a.puddle } : {}),
     ...(a.chain ? { chain: a.chain } : {}),
     ...(a.burstFan ? { burstFan: true } : {}),
+    ...(a.outerFrom !== undefined && a.outerDamage !== undefined ? { outer: { from: a.outerFrom, damage: a.outerDamage, ...(a.outerSlow ? { slow: a.outerSlow } : {}), lifesteal: a.lifestealOuter ?? 0 } } : {}),
     ...(a.bounceRange ? { bounceRange: a.bounceRange } : {}),
     ...(a.bounceRangeMax !== undefined ? { bounceRangeMax: a.bounceRangeMax } : {}),
     ...(a.minShotInterval ? { minShotInterval: a.minShotInterval } : {}),
@@ -332,6 +339,8 @@ export class Sim implements SimView {
   zones: Zone[] = [];
   /** 덫(SNARE 궁극기). 규칙은 Gameplay 담당 */
   traps: Trap[] = [];
+  /** 구속 영역(VELIKA 궁극기). 규칙은 Gameplay 담당 */
+  cages: Cage[] = [];
   match: MatchState = { mode: 'training', score: [0, 0], targetScore: 0, ticksLeft: -1, winner: null };
   readonly grid: Grid;
   readonly rng: Rng;
@@ -473,6 +482,7 @@ export class Sim implements SimView {
     for (const u of this.units) if (u.alive) this.stepKnockback(u);
     for (const u of this.units) if (u.alive && u.type === 'fighter') this.stepFighter(u, over ? undefined : inputs.get(u.id));
     if (!over) for (const u of this.units) if (u.alive && u.type === 'dummy') this.stepDummy(u);
+    if (!over) this.stepCages();
     if (!over) this.stepTraps();
     this.stepShockwaves();
     this.stepProjectiles();
@@ -480,6 +490,7 @@ export class Sim implements SimView {
     if (!over) this.stepZones();
     if (!over && this.match.mode === 'crystal') this.stepCrystals();
     if (!over && this.ball) this.stepBall();
+    if (!over) this.clampCages();
     if (!over) for (const u of this.units) if (u.alive) this.regen(u);
     if (this.broken.length) this.events.push({ type: 'wallsBroken', tiles: dedupeTiles(this.broken) });
     if (!this.over) this.stepMatchClock();
@@ -666,7 +677,7 @@ export class Sim implements SimView {
 
   /** 공을 못 줍는 상태인가: 하드 CC 중이거나 돌진 중(기본 돌진·Chainer 돌진/날아가기) */
   private ballBlocked(f: Fighter): boolean {
-    return this.hardCc(f) || f.action?.kind === 'dash' || f.action?.kind === 'chainDash' || f.action?.kind === 'queenDash';
+    return this.hardCc(f) || f.action?.kind === 'dash' || f.action?.kind === 'chainDash' || f.action?.kind === 'queenDash' || f.action?.kind === 'pull' || f.action?.kind === 'hookDash' || f.action?.kind === 'hookFlight' || f.action?.kind === 'cageLeap';
   }
 
   /** 하드 CC로 공을 놓침: 몸 앞에서 바라보던 방향으로 굴러 나간다 */
@@ -867,8 +878,20 @@ export class Sim implements SimView {
       f.superCharge = 0;
       this.events.push({ type: 'superCopyExpired', unitId: f.id });
     }
+    // VELIKA: 강화 평타 시간이 끝나면 지운다. 벽에 붙은 지 attachSec가 지나도록 E2를 안 썼으면 E가 끝나고 쿨다운이 시작된다
+    if (f.empowerUntilTick !== undefined && this.tick >= f.empowerUntilTick) {
+      f.empowerUntilTick = undefined;
+      f.empowerLeft = undefined;
+    }
+    if (f.hookAttachedUntilTick !== undefined && this.tick >= f.hookAttachedUntilTick && def.hookKit) this.endHook(f, def, 'timeout', def.hookKit.skillCooldown);
     if (f.stunnedUntilTick && this.tick < f.stunnedUntilTick) {
       if (f.action?.kind === 'queenDash') this.interruptQueenDash(f, f.action);
+      else if (f.action?.kind === 'pull') {
+        // 외부 이동(끌려가기)은 기절이 걸려도 계속 간다
+        this.stepPull(f, f.action, def);
+        f.inBush = isInBush(this.grid, f.pos);
+        return;
+      } else if (f.action?.kind === 'hookFlight' || f.action?.kind === 'hookDash' || f.action?.kind === 'cageLeap') this.breakAction(f);
       f.moving = false;
       f.inBush = isInBush(this.grid, f.pos);
       return;
@@ -894,6 +917,28 @@ export class Sim implements SimView {
       f.inBush = isInBush(this.grid, f.pos);
       return;
     }
+    if (f.action?.kind === 'hookFlight') {
+      this.stepHookFlight(f, f.action, def);
+      f.inBush = isInBush(this.grid, f.pos);
+      return;
+    }
+    if (f.action?.kind === 'pull') {
+      this.stepPull(f, f.action, def);
+      f.inBush = isInBush(this.grid, f.pos);
+      return;
+    }
+    if (f.action?.kind === 'cageLeap') {
+      this.stepCageLeap(f, f.action);
+      f.inBush = isInBush(this.grid, f.pos);
+      return;
+    }
+    if (f.action?.kind === 'hookDash') {
+      // E2 돌진 도중에도 평타(W)를 쓸 수 있다: 평타·강화 평타(Q1/Q2)는 즉시 나가고 돌진은 계속된다(끊기지 않는다)
+      if (input?.attack) this.tryBasicAttack(f, def, input.attack.aim);
+      if (f.action?.kind === 'hookDash') this.stepHookDash(f, f.action, def);
+      f.inBush = isInBush(this.grid, f.pos);
+      return;
+    }
     if (f.action?.kind === 'queenDash') {
       // 돌진 중에 누른 평타는 버퍼에 보관했다가 돌진이 끝나는 순간 처형으로 나간다
       if (input?.attack && !f.bufferedAttack) f.bufferedAttack = { aim: input.attack.aim, tick: this.tick };
@@ -904,7 +949,9 @@ export class Sim implements SimView {
 
     const move = input ? clampLen(input.move, 1) : { x: 0, y: 0 };
     // 속박: 이동 입력을 무시한다(제자리 공격·스킬은 가능)
-    if (len(move) > 0.05 && !this.isRooted(f)) {
+    // VELIKA: 벽에 붙어 있는 동안은 이동할 수 없다(평타·스킬은 가능)
+    const attached = (f.hookAttachedUntilTick ?? 0) > this.tick;
+    if (len(move) > 0.05 && !this.isRooted(f) && !attached) {
       const speed = effectiveMoveSpeed(f, def.moveSpeed, this.tick) * TICK_DT * (1 - this.slowAt(f));
       const next = moveCircle(this.grid, f.pos, f.radius, move.x * speed, move.y * speed);
       f.moving = dist(next, f.pos) > 1e-4;
@@ -934,15 +981,28 @@ export class Sim implements SimView {
       } else if (input.skill && hasSkillButton(def)) {
         this.useSkill(f, def, input.skill.aim);
       } else if (input.attack) {
-        // 저격수 연발 금지: 최소 간격 안의 입력은 무시한다(탄·게이지 소모·noAmmo 없음)
-        if ((f.nextAttackTick ?? 0) > this.tick) {
-          // 무시
-        } else if (f.ammo >= 1 - EPS) this.startAttack(f, def, false, input.attack.aim);
-        else this.events.push({ type: 'noAmmo', unitId: f.id });
+        this.tryBasicAttack(f, def, input.attack.aim);
       }
     }
 
     if (f.action?.kind === 'burst') this.continueBurst(f, f.action);
+  }
+
+  /**
+   * 기본 공격 입력 한 번. 저격수 연발 금지·VELIKA 강화 평타 후딜(nextAttackTick) 안의 입력은 무시한다(탄·게이지 소모·noAmmo 없음).
+   * VELIKA는 강화 평타(Q1/Q2)나 R 직후 Q2가 켜져 있으면 탄창을 쓰지 않고 그것이 나간다. 아니면 탄창이 있을 때만 평타
+   */
+  private tryBasicAttack(f: Fighter, def: FighterDef, aim: Aim) {
+    if ((f.nextAttackTick ?? 0) > this.tick) return;
+    if (def.hookKit) {
+      const stage = this.strikeStage(f);
+      if (stage) {
+        this.startStrike(f, def, aim, stage);
+        return;
+      }
+    }
+    if (f.ammo >= 1 - EPS) this.startAttack(f, def, false, aim);
+    else this.events.push({ type: 'noAmmo', unitId: f.id });
   }
 
   /** 이 파이터가 실제로 쓰는 공격 사양: shotSpec에 진화 사거리(VOLLEY +1칸)를 반영한다 */
@@ -960,8 +1020,21 @@ export class Sim implements SimView {
     const superSourceId = isSuper && def.chainKit ? f.copiedSuperId : undefined;
     const spec = this.specOf(f, def, isSuper, superSourceId);
     // 속박 중에는 이동기(돌진·점프)를 쓸 수 없다. 탄·게이지도 쓰지 않는다
-    if (this.isRooted(f) && (spec.kind === 'dash' || spec.kind === 'leap')) return;
-    const { dir, ratio } = spec.kind === 'leap' ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined) : spec.kind === 'guard' ? { dir: f.facing, ratio: 1 } : resolveAim(this, f, aim, spec.range);
+    if (this.isRooted(f) && (spec.kind === 'dash' || spec.kind === 'leap' || spec.kind === 'cage')) return;
+    // VELIKA 궁극기: 락온할 적이 없으면 취소(게이지·복사 유지)
+    let cageTarget: Unit | null = null;
+    if (isSuper && spec.kind === 'cage') {
+      cageTarget = this.planCage(f, spec, aim);
+      if (!cageTarget) return;
+    }
+    const { dir, ratio } =
+      spec.kind === 'cage'
+        ? { dir: angleOf({ x: cageTarget!.pos.x - f.pos.x, y: cageTarget!.pos.y - f.pos.y }), ratio: 1 }
+        : spec.kind === 'leap'
+          ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined)
+          : spec.kind === 'guard'
+            ? { dir: f.facing, ratio: 1 }
+            : resolveAim(this, f, aim, spec.range);
     // SNARE 궁극기: 놓을 수 있는 덫 자리가 하나도 없으면 취소(게이지·복사 유지)
     let trapSpots: Vec2[] = [];
     if (isSuper && spec.kind === 'trap') {
@@ -970,6 +1043,8 @@ export class Sim implements SimView {
     }
     if (isSuper) {
       f.superCharge = 0;
+      // VELIKA: 벽에 붙어 있다가 R을 쓰면 E는 거기서 끝난다(쿨다운 시작)
+      if (f.hookAttachedUntilTick !== undefined && def.hookKit) this.endHook(f, def, 'interrupt', def.hookKit.skillCooldown);
       if (f.evolved && f.fighterId === 'grizzle' && !superSourceId) {
         const cfg = EVOLUTION_ABILITY.grizzle;
         f.speedBoostUntilTick = this.tick + secToTicks(cfg.sec);
@@ -1065,6 +1140,9 @@ export class Sim implements SimView {
         break;
       case 'trap':
         this.placeTraps(f, spec, trapSpots);
+        break;
+      case 'cage':
+        this.startCageLeap(f, spec, cageTarget!);
         break;
     }
     this.heavyNext = false;
@@ -1364,7 +1442,7 @@ export class Sim implements SimView {
         const untilTick = this.tick + secToTicks(EVOLUTION_ABILITY.snare.stunSec);
         u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, untilTick);
         if (u.type === 'fighter') {
-          u.action = null;
+          this.breakAction(u);
           u.moving = false;
         }
         this.events.push({ type: 'stun', unitId: u.id, untilTick });
@@ -1683,7 +1761,7 @@ export class Sim implements SimView {
       if (u.type === 'fighter') {
         if (!u.alive) continue;
         u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, stunUntil);
-        u.action = null;
+        this.breakAction(u);
         u.moving = false;
         this.events.push({ type: 'stun', unitId: u.id, untilTick: stunUntil });
       } else if (u.alive) {
@@ -1697,6 +1775,7 @@ export class Sim implements SimView {
   private useSkill(f: Fighter, def: FighterDef, aim: Aim) {
     if (def.chainKit) this.useChainSkill(f, aim);
     else if (def.elementKit) this.useQueenSkill(f, def, aim);
+    else if (def.hookKit) this.useHookSkill(f, def, aim);
   }
 
   private isRooted(f: Fighter): boolean {
@@ -2040,6 +2119,407 @@ export class Sim implements SimView {
     if (act.remaining <= 1e-6 && f.action === act) f.action = null;
   }
 
+  // ───────────── VELIKA: 닻 갈고리(E) · 강화 평타(Q) · 구속 영역(R) ─────────────
+
+  /**
+   * 진행 중인 행동을 끊는다(기절·넉백으로). 끌려가기(pull)는 외부 이동이라 끊기지 않는다.
+   * VELIKA의 갈고리 비행·E2 돌진·R 도약은 여기서 정리한다(E는 끝나고 쿨다운이 시작, R 도약은 영역 없이 취소)
+   */
+  private breakAction(u: Fighter) {
+    const a = u.action;
+    if (!a || a.kind === 'pull') return;
+    const def = getFighter(u.fighterId);
+    const kit = def.hookKit;
+    u.action = null;
+    if (!kit) return;
+    if (a.kind === 'hookFlight') this.endHook(u, def, 'interrupt', kit.missCooldown);
+    else if (a.kind === 'hookDash') {
+      u.pos = resolveCircle(this.grid, u.pos, u.radius);
+      u.hookReadyTick = this.tick + secToTicks(kit.skillCooldown);
+      this.events.push({ type: 'hookEnd', unitId: u.id, reason: 'interrupt' });
+    }
+  }
+
+  /** E가 끝났다: 붙어 있던 상태를 풀고 cdSec 뒤에 다시 쓸 수 있다. 사건 hookEnd */
+  private endHook(f: Fighter, def: FighterDef, reason: 'miss' | 'timeout' | 'interrupt', cdSec: number) {
+    if (!def.hookKit) return;
+    f.hookAttachedUntilTick = undefined;
+    f.hookAnchor = undefined;
+    f.hookReadyTick = this.tick + secToTicks(cdSec);
+    this.events.push({ type: 'hookEnd', unitId: f.id, reason });
+  }
+
+  /** 근접 부채꼴 안(몸 반지름 포함)이고 벽에 가리지 않는 대상인가 */
+  private inCone(f: Unit, u: Unit, dir: number, range: number, half: number): boolean {
+    const d = dist(f.pos, u.pos);
+    if (d - u.radius > range) return false;
+    const tol = d > u.radius ? Math.asin(u.radius / d) : Math.PI;
+    if (Math.abs(angleDiff(angleOf({ x: u.pos.x - f.pos.x, y: u.pos.y - f.pos.y }), dir)) > half + tol) return false;
+    return hasLineOfSight(this.grid, f.pos, u.pos);
+  }
+
+  /** 둔화(시간제): 이미 더 센 둔화가 남아 있으면 그 값·더 긴 시간을 유지한다(합산 없음). 파이터만 */
+  private applySlow(u: Unit, sec: number, amount: number) {
+    if (u.type !== 'fighter' || !u.alive) return;
+    const untilTick = this.tick + secToTicks(sec);
+    const prev = (u.slowedUntilTick ?? 0) > this.tick ? (u.slowAmount ?? 0) : 0;
+    u.slowedUntilTick = Math.max(u.slowedUntilTick ?? 0, untilTick);
+    u.slowAmount = Math.max(prev, amount);
+    this.events.push({ type: 'slow', unitId: u.id, untilTick: u.slowedUntilTick, amount: u.slowAmount });
+  }
+
+  /** 기절을 건다(진행 중인 행동은 끊긴다. 끌려가기는 예외) */
+  private stunUnit(u: Unit, sec: number) {
+    const untilTick = this.tick + secToTicks(sec);
+    u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, untilTick);
+    if (u.type === 'fighter') {
+      this.breakAction(u);
+      u.moving = false;
+    }
+    this.events.push({ type: 'stun', unitId: u.id, untilTick });
+  }
+
+  // ── E1·E2 ──
+
+  /** 스킬 버튼(E): 벽에 붙어 있으면 E2 돌진, 아니면 E1 갈고리. 속박 중이면 아무 일 없음(이동기) */
+  private useHookSkill(f: Fighter, def: FighterDef, aim: Aim) {
+    const kit = def.hookKit;
+    if (!kit || f.action || this.isRooted(f)) return;
+    if ((f.hookAttachedUntilTick ?? 0) > this.tick) {
+      this.startHookDash(f, def, aim);
+      return;
+    }
+    if (this.tick < (f.hookReadyTick ?? 0)) return;
+    // E1: 조이스틱 방향(없으면 바라보는 방향)으로 갈고리. 적은 그냥 통과하고 수풀·물도 막지 않는다. 벽이 사거리 안에 있어야 붙는다
+    const dir = aim && len(aim) > MIN_AIM_LEN ? angleOf(aim) : f.facing;
+    const from = { ...f.pos };
+    const probe = probeHook(this.grid, from, dir, kit.hookRange, f.radius);
+    const flightDist = dist(from, probe.point);
+    const endTick = this.tick + Math.max(1, Math.ceil((flightDist / kit.hookSpeed) * TICK_RATE - 1e-9));
+    f.facing = dir;
+    f.action = { kind: 'hookFlight', dir, from, point: probe.point, hit: probe.hit, dest: probe.dest, endTick };
+    this.events.push({ type: 'hookLaunch', unitId: f.id, from, to: { ...probe.point }, hit: probe.hit, speed: kit.hookSpeed, endTick });
+  }
+
+  /** 갈고리 비행 한 틱: 도착하면 붙었으면 끌려가기 시작, 헛스윙이면 E 종료(쿨다운 missCooldown) */
+  private stepHookFlight(f: Fighter, act: Extract<FighterAction, { kind: 'hookFlight' }>, def: FighterDef) {
+    const kit = def.hookKit!;
+    f.facing = act.dir;
+    f.moving = false;
+    if (this.tick < act.endTick) return;
+    if (!act.hit) {
+      f.action = null;
+      this.endHook(f, def, 'miss', kit.missCooldown);
+      return;
+    }
+    f.hookAnchor = { ...act.point };
+    this.events.push({ type: 'hookAttach', unitId: f.id, pos: { ...act.point } });
+    const pull: Extract<FighterAction, { kind: 'pull' }> = { kind: 'pull', from: { ...f.pos }, to: { ...act.dest }, speed: kit.pullSpeed };
+    f.action = pull;
+    this.events.push({ type: 'hookPull', unitId: f.id, from: { ...f.pos }, to: { ...act.dest }, speed: kit.pullSpeed });
+    // 이미 벽 바로 앞이면 이번 틱에 바로 붙는다
+    if (dist(f.pos, act.dest) <= 1e-6) this.stepPull(f, pull, def);
+  }
+
+  /** 끌려가기 한 틱(외부 이동: 기절이어도, 넉백이 와도 계속 간다). 도착하면 벽에 붙는다(attachSec) */
+  private stepPull(f: Fighter, act: Extract<FighterAction, { kind: 'pull' }>, def: FighterDef) {
+    const kit = def.hookKit!;
+    const dx = act.to.x - f.pos.x;
+    const dy = act.to.y - f.pos.y;
+    const l = Math.sqrt(dx * dx + dy * dy);
+    const step = act.speed * TICK_DT;
+    f.moving = l > 1e-6;
+    if (l <= step + 1e-6) {
+      f.pos = { ...act.to };
+      f.moving = false;
+      if (f.action === act) f.action = null;
+      f.hookAttachedUntilTick = this.tick + secToTicks(kit.attachSec);
+      if (f.hookAnchor) f.facing = angleOf({ x: f.hookAnchor.x - f.pos.x, y: f.hookAnchor.y - f.pos.y });
+      return;
+    }
+    f.facing = Math.atan2(dy, dx);
+    f.pos = { x: f.pos.x + (dx / l) * step, y: f.pos.y + (dy / l) * step };
+  }
+
+  /** E2 방향 ± aimConeDeg, aimSearchRange칸 이내에 보이는 적(파이터·연습장 더미, 소환물 제외)이 있는가 */
+  private hasHookTarget(f: Fighter, dir: number, kit: NonNullable<FighterDef['hookKit']>): boolean {
+    const cone = (kit.aimConeDeg * Math.PI) / 180 + 1e-9;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team || this.isSummon(u) || !isVisibleTo(this, u, f.team)) continue;
+      const d = dist(f.pos, u.pos);
+      if (d > kit.aimSearchRange) continue;
+      const ang = d > 1e-6 ? Math.abs(angleDiff(angleOf({ x: u.pos.x - f.pos.x, y: u.pos.y - f.pos.y }), dir)) : 0;
+      if (ang <= cone) return true;
+    }
+    return false;
+  }
+
+  /** E2: 벽에서 떨어져 재입력 시점의 방향으로 벽을 뚫고 돌진한다. 이 순간 강화 평타(5초·2회)가 켜진다 */
+  private startHookDash(f: Fighter, def: FighterDef, aim: Aim) {
+    const kit = def.hookKit!;
+    let dir: number;
+    if (aim && len(aim) > MIN_AIM_LEN) dir = angleOf(aim);
+    else {
+      const t = autoAimTarget(this, f, kit.aimSearchRange);
+      // 조준이 없으면 가장 가까운 보이는 적 쪽, 없으면 벽에서 떨어지는 쪽(붙을 때 벽을 보고 있었다)
+      dir = t ? angleOf({ x: t.pos.x - f.pos.x, y: t.pos.y - f.pos.y }) : f.facing + Math.PI;
+    }
+    const locked = this.hasHookTarget(f, dir, kit);
+    const range = locked ? kit.dashRangeLocked : kit.dashRange;
+    const from = { ...f.pos };
+    f.hookAttachedUntilTick = undefined;
+    f.hookAnchor = undefined;
+    f.facing = dir;
+    f.empowerUntilTick = this.tick + secToTicks(kit.strike.windowSec);
+    f.empowerLeft = kit.strike.uses;
+    f.action = { kind: 'hookDash', dir, remaining: range, speed: kit.dashSpeed, hitIds: [], from, locked };
+    this.events.push({ type: 'velikaDash', unitId: f.id, from, to: { x: from.x + Math.cos(dir) * range, y: from.y + Math.sin(dir) * range }, locked });
+  }
+
+  /**
+   * E2 돌진 한 틱: 벽·부서지는 벽을 무시하고 직선으로 나아간다(맵 밖은 못 나감). 닿은 적마다 한 번 피해 + 기절.
+   * 끝났을 때 몸이 벽 안이면 가장 가까운 빈 곳으로 보정한다. E 쿨다운은 돌진이 끝난 순간부터 센다
+   */
+  private stepHookDash(f: Fighter, act: Extract<FighterAction, { kind: 'hookDash' }>, def: FighterDef) {
+    const kit = def.hookKit!;
+    f.facing = act.dir;
+    const stepLen = Math.min(act.speed * TICK_DT, act.remaining);
+    const from = { ...f.pos };
+    const to = this.clampToMap({ x: from.x + Math.cos(act.dir) * stepLen, y: from.y + Math.sin(act.dir) * stepLen });
+    f.pos = to;
+    f.moving = dist(from, to) > 1e-4;
+    act.remaining -= stepLen;
+    const stunSec = f.evolved ? EVOLUTION_ABILITY.velika.e2StunSec : kit.stunSec;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team || act.hitIds.includes(u.id)) continue;
+      if (!segmentCircle(from, to, u.pos, f.radius + u.radius)) continue;
+      act.hitIds.push(u.id);
+      this.markCombat(f);
+      this.damage(u, kit.dashDamage, f.id, false);
+      if (this.over || !u.alive) continue;
+      this.stunUnit(u, stunSec);
+    }
+    if (act.remaining <= 1e-6) {
+      if (f.action === act) f.action = null;
+      f.moving = false;
+      f.pos = resolveCircle(this.grid, f.pos, f.radius);
+      f.hookReadyTick = this.tick + secToTicks(kit.skillCooldown);
+    }
+  }
+
+  // ── 강화 평타(Q) ──
+
+  /** 이번 평타가 강화 평타인가: 0 = 일반, 1 = Q1, 2 = Q2(치명타). R 직후 Q2가 우선이고 Q 횟수는 따로 센다 */
+  private strikeStage(f: Fighter): 0 | 1 | 2 {
+    const kit = getFighter(f.fighterId).hookKit;
+    if (!kit) return 0;
+    if (f.cageQ2) return 2;
+    if ((f.empowerLeft ?? 0) > 0 && this.tick < (f.empowerUntilTick ?? 0)) return f.empowerLeft === kit.strike.uses ? 1 : 2;
+    return 0;
+  }
+
+  /**
+   * 강화 평타: 탄창을 쓰지 않는 빠른 근접 베기(사거리 2.5, 각도 70°, 후딜 recoverSec). 부채꼴 안의 적 전부.
+   * Q1 = q1Damage. Q2 = Q1 × q2Mult + 대상 최대 체력 × q2MaxHpRatio(비례분은 레벨 배율 없음, 진화 공격자 ×1.1)이고 치명타 표시(hit.crit).
+   * 궁극기 충전은 Q1 q1Charge / Q2 q2Charge(적중당)
+   */
+  private startStrike(f: Fighter, def: FighterDef, aim: Aim, stage: 1 | 2) {
+    const st = def.hookKit!.strike;
+    if (f.cageQ2) f.cageQ2 = undefined;
+    else {
+      f.empowerLeft = (f.empowerLeft ?? 1) - 1;
+      if (f.empowerLeft <= 0) {
+        f.empowerLeft = undefined;
+        f.empowerUntilTick = undefined;
+      }
+    }
+    const { dir } = resolveAim(this, f, aim, st.range);
+    f.facing = dir;
+    f.nextAttackTick = this.tick + Math.max(1, secToTicks(st.recoverSec));
+    this.markCombat(f);
+    this.events.push({ type: 'attack', unitId: f.id, isSuper: false, dir });
+    this.events.push({ type: 'melee', unitId: f.id, isSuper: false, dir, range: st.range, spreadDeg: st.spreadDeg, strike: stage });
+    const half = (st.spreadDeg * Math.PI) / 360;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team || !this.inCone(f, u, dir, st.range, half)) continue;
+      this.suppressCharge = true;
+      let dealt: number;
+      if (stage === 1) dealt = this.damage(u, st.q1Damage, f.id, false);
+      else {
+        const fixed = Math.round(Math.round(st.q1Damage * st.q2Mult) * powerMult(f.power));
+        this.nextHitCrit = true;
+        dealt = this.damage(u, fixed + Math.round(u.maxHp * st.q2MaxHpRatio), f.id, false, undefined, false);
+        this.nextHitCrit = false;
+      }
+      this.suppressCharge = false;
+      if (dealt > 0 && !this.isSummon(u)) this.addSuperCharge(f, stage === 1 ? st.q1Charge : st.q2Charge);
+    }
+  }
+
+  // ── R: 8각형 구속 영역 ──
+
+  /**
+   * 락온 대상: 궁극기 조준점(시전자에서 aim 방향 × range × 길이 비율) 둘레 lockRadius칸 안의 가장 가까운 적.
+   * 사거리(중심 거리 − 몸 반지름 ≤ range) 안, 맞힐 수 있고 시전자 팀에게 보이며 소환물이 아닌 적만. 같은 거리면 units 순서.
+   * 조준이 없으면(자동 조준) 사거리 안의 가장 가까운 보이는 적. 없으면 null(궁극기 취소)
+   */
+  private planCage(f: Fighter, spec: ShotSpec, aim: Aim): Unit | null {
+    const c = spec.cage;
+    if (!c) return null;
+    let point: Vec2 | null = null;
+    if (aim && len(aim) > MIN_AIM_LEN) {
+      const reach = spec.range * Math.min(1, len(aim));
+      const a = angleOf(aim);
+      point = { x: f.pos.x + Math.cos(a) * reach, y: f.pos.y + Math.sin(a) * reach };
+    }
+    let best: Unit | null = null;
+    let bestD = Infinity;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team || this.isSummon(u) || !isVisibleTo(this, u, f.team)) continue;
+      if (dist(f.pos, u.pos) - u.radius > spec.range) continue;
+      const d = point ? dist(point, u.pos) : dist(f.pos, u.pos);
+      if (point && d > c.lockRadius) continue;
+      if (d < bestD - 1e-9) {
+        best = u;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /** 락온한 적에게 도약 시작(leapSec). 도약 중에는 맞을 수 있다(무적 아님). 도착하면 영역(placeCage) */
+  private startCageLeap(f: Fighter, spec: ShotSpec, target: Unit) {
+    const c = spec.cage!;
+    const from = { ...f.pos };
+    const dx = target.pos.x - from.x;
+    const dy = target.pos.y - from.y;
+    const l = Math.sqrt(dx * dx + dy * dy);
+    const gap = f.radius + target.radius + 0.1;
+    // 대상 바로 앞(시전자 쪽)에 내려앉는다. 이미 붙어 있으면 제자리
+    const raw = l > gap ? { x: target.pos.x - (dx / l) * gap, y: target.pos.y - (dy / l) * gap } : { ...from };
+    const to = this.findLanding(from, raw, f.radius);
+    const ticks = Math.max(1, secToTicks(c.leapSec));
+    f.action = { kind: 'cageLeap', from, to, startTick: this.tick, endTick: this.tick + ticks, targetId: target.id, ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+    f.moving = false;
+    this.events.push({ type: 'cageLeap', unitId: f.id, targetId: target.id, from, to: { ...to }, startTick: this.tick, endTick: this.tick + ticks });
+  }
+
+  /** 도약 한 틱: from → to 직선. 도착한 틱에 대상이 살아 있으면 영역을 세운다(대상이 이미 죽었으면 영역 없음) */
+  private stepCageLeap(f: Fighter, act: Extract<FighterAction, { kind: 'cageLeap' }>) {
+    const span = Math.max(1, act.endTick - act.startTick);
+    const k = Math.max(0, Math.min(1, (this.tick - act.startTick) / span));
+    f.pos = lerpVec(act.from, act.to, k);
+    if (dist(act.from, act.to) > 1e-9) f.facing = Math.atan2(act.to.y - act.from.y, act.to.x - act.from.x);
+    f.moving = false;
+    if (this.tick < act.endTick) return;
+    f.pos = { ...act.to };
+    if (f.action === act) f.action = null;
+    const target = this.getUnit(act.targetId);
+    if (target && target.alive) this.placeCage(f, target, act.superSourceId);
+  }
+
+  /** 영역 설치: 대상 위치가 중심. 같은 시전자의 이전 영역은 사라진다. VELIKA 본인이면 다음 평타 1회가 Q2 */
+  private placeCage(f: Fighter, target: Unit, superSourceId?: FighterId) {
+    const c = getFighter(superSourceId ?? f.fighterId).super.cage;
+    if (!c) return;
+    this.removeCages((x) => x.ownerId === f.id, 'replaced');
+    const id = this.nextId++;
+    const untilTick = this.tick + Math.max(1, secToTicks(c.durationSec));
+    this.cages.push({
+      id,
+      type: 'cage',
+      ownerId: f.id,
+      team: f.team,
+      targetId: target.id,
+      pos: { ...target.pos },
+      apothem: c.innerRadius,
+      sides: c.sides,
+      startTick: this.tick,
+      untilTick,
+      ...(superSourceId ? { superSourceId } : {}),
+    });
+    this.events.push({ type: 'cagePlaced', unitId: f.id, cageId: id, targetId: target.id, pos: { ...target.pos }, apothem: c.innerRadius, sides: c.sides, untilTick });
+    if (!superSourceId && getFighter(f.fighterId).hookKit) f.cageQ2 = true;
+  }
+
+  /** 조건에 맞는 영역을 없애고 cageEnd 사건을 낸다. 시전자의 R 직후 Q2는 같이 사라진다(바로 새 영역이 서는 replaced는 새 영역이 다시 켠다) */
+  private removeCages(pred: (c: Cage) => boolean, reason: 'time' | 'ownerLeft' | 'targetDead' | 'ownerDead' | 'replaced') {
+    if (!this.cages.length) return;
+    const keep: Cage[] = [];
+    for (const c of this.cages) {
+      if (!pred(c)) {
+        keep.push(c);
+        continue;
+      }
+      this.events.push({ type: 'cageEnd', cageId: c.id, unitId: c.ownerId, targetId: c.targetId, reason });
+      const owner = this.getUnit(c.ownerId);
+      if (owner?.type === 'fighter') owner.cageQ2 = undefined;
+    }
+    this.cages = keep;
+  }
+
+  /** 죽은 유닛이 대상이거나 시전자인 영역을 바로 없앤다 */
+  private dropCages(u: Unit) {
+    if (!this.cages.length) return;
+    this.removeCages((c) => c.targetId === u.id, 'targetDead');
+    this.removeCages((c) => c.ownerId === u.id, 'ownerDead');
+  }
+
+  /** 점(p)이 영역 안인가(margin = 안으로 줄이는 거리, 몸 반지름) */
+  private insideCage(c: Cage, p: Vec2, margin: number): boolean {
+    const lim = c.apothem - margin + 1e-9;
+    for (let k = 0; k < c.sides; k++) {
+      const a = (k * Math.PI * 2) / c.sides;
+      if ((p.x - c.pos.x) * Math.cos(a) + (p.y - c.pos.y) * Math.sin(a) > lim) return false;
+    }
+    return true;
+  }
+
+  /** 영역 한 틱(유닛 이동 뒤): 지속시간 종료, 대상 사망, 시전자 사망·이탈이면 해제 */
+  private stepCages() {
+    if (!this.cages.length) return;
+    const ended = new Map<EntityId, 'time' | 'ownerLeft' | 'targetDead' | 'ownerDead'>();
+    for (const c of this.cages) {
+      const owner = this.getUnit(c.ownerId);
+      const target = this.getUnit(c.targetId);
+      if (!target || !target.alive) ended.set(c.id, 'targetDead');
+      else if (!owner || !owner.alive) ended.set(c.id, 'ownerDead');
+      else if (this.tick >= c.untilTick) ended.set(c.id, 'time');
+      else if (!this.insideCage(c, owner.pos, 0)) ended.set(c.id, 'ownerLeft');
+    }
+    for (const [id, reason] of ended) this.removeCages((c) => c.id === id, reason);
+  }
+
+  /** 영역 대상의 몸을 영역 안으로 막는다(이동·넉백·돌진·점프 어떤 이동이든 끝난 위치를 안쪽으로 되민다. 결정적, 면을 따라 미끄러진다) */
+  private clampCages() {
+    for (const c of this.cages) {
+      const u = this.getUnit(c.targetId);
+      if (!u || !u.alive) continue;
+      const lim = c.apothem - u.radius;
+      for (let pass = 0; pass < 4; pass++) {
+        let moved = false;
+        for (let k = 0; k < c.sides; k++) {
+          const a = (k * Math.PI * 2) / c.sides;
+          const nx = Math.cos(a);
+          const ny = Math.sin(a);
+          const d = (u.pos.x - c.pos.x) * nx + (u.pos.y - c.pos.y) * ny;
+          if (d > lim + 1e-9) {
+            u.pos = { x: u.pos.x - nx * (d - lim), y: u.pos.y - ny * (d - lim) };
+            moved = true;
+          }
+        }
+        if (!moved) break;
+      }
+    }
+  }
+
+  /** 진화 VELIKA: 자신의 R 영역에 갇힌 대상은 영역이 끝날 때까지 VELIKA의 모든 피해를 rTargetBonus만큼 더 받는다(복사 영역 제외) */
+  private cageBonusMult(src: Unit | undefined, u: Unit): number {
+    if (!this.cages.length || src?.type !== 'fighter' || !src.evolved || src.fighterId !== 'velika') return 1;
+    for (const c of this.cages) if (c.ownerId === src.id && c.targetId === u.id && !c.superSourceId) return 1 + EVOLUTION_ABILITY.velika.rTargetBonus;
+    return 1;
+  }
+
   /** 공격했다: 회복 대기 다시 시작, 수풀 노출 */
   private markCombat(f: Fighter) {
     f.lastCombatTick = this.tick;
@@ -2130,6 +2610,8 @@ export class Sim implements SimView {
   private doMelee(f: Fighter, spec: ShotSpec, dir: number) {
     this.events.push({ type: 'melee', unitId: f.id, isSuper: spec.isSuper, dir, range: spec.range, spreadDeg: spec.spreadDeg });
     const half = (spec.spreadDeg * Math.PI) / 360;
+    const outer = spec.outer;
+    let outerDealt = 0;
     if (spec.breaksWalls) {
       const c = { x: f.pos.x + Math.cos(dir) * spec.range * 0.5, y: f.pos.y + Math.sin(dir) * spec.range * 0.5 };
       this.broken.push(...breakWallsInCircle(this.grid, c, spec.range * 0.5));
@@ -2141,9 +2623,16 @@ export class Sim implements SimView {
       const tol = d > u.radius ? Math.asin(u.radius / d) : Math.PI;
       if (Math.abs(angleDiff(angleOf({ x: u.pos.x - f.pos.x, y: u.pos.y - f.pos.y }), dir)) > half + tol) continue;
       if (!hasLineOfSight(this.grid, f.pos, u.pos)) continue;
-      this.damage(u, spec.damage, f.id, spec.isSuper, spec.superSourceId);
+      // 외곽 판정(VELIKA): 대상 중심이 outer.from칸 이상 멀면 외곽 피해·둔화 + 입힌 실제 피해의 일부 회복, 아니면 안쪽 피해(회복·둔화 없음)
+      const outerHit = !!outer && d >= outer.from;
+      const dealt = this.damage(u, outerHit ? outer!.damage : spec.damage, f.id, spec.isSuper, spec.superSourceId);
+      if (outerHit) {
+        outerDealt += dealt;
+        if (outer!.slow && u.alive) this.applySlow(u, outer!.slow.sec, outer!.slow.amount);
+      }
       if (u.alive && spec.knockback > 0) this.applyKnockback(u, u.pos.x - f.pos.x, u.pos.y - f.pos.y, spec.knockback, dir);
     }
+    if (outer && outerDealt > 0) this.heal(f, Math.round(outerDealt * outer.lifesteal));
     // 진화 TUNER: 평타 부채꼴이 팀원(자신 제외, 시야가 트인)에게 닿으면 고정 수치 회복(레벨·진화 배율 없음)
     if (f.evolved && f.fighterId === 'tuner' && !spec.isSuper) {
       for (const u of this.units) {
@@ -2774,7 +3263,7 @@ export class Sim implements SimView {
       if (u.type === 'fighter') {
         const untilTick = this.tick + secToTicks(getFighter('chainer').chainKit!.stunDuration);
         u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, untilTick);
-        u.action = null;
+        this.breakAction(u);
         u.moving = false;
         this.events.push({ type: 'stun', unitId: u.id, untilTick });
       }
@@ -3015,7 +3504,7 @@ export class Sim implements SimView {
     const src = this.getUnit(sourceId);
     if (scaleByPower && src?.type === 'fighter' && src.power && src.power > 1) amount = Math.round(amount * powerMult(src.power));
     // 진화: 레벨 배율 뒤에 모든 피해 ×1.1(대상 최대 체력 비례분 포함. 비례분의 대상 체력은 진화 후 u.maxHp 그대로)
-    amount = Math.round(amount * this.evolveMult(src));
+    amount = Math.round(amount * this.evolveMult(src) * this.cageBonusMult(src, u));
     // BASTION 방패: 받는 피해 감소(레벨 배율을 먼저 곱한 뒤 줄인다. 화면의 피해 숫자도 줄어든 값)
     if (u.type === 'fighter' && (u.damageReduceUntilTick ?? 0) > this.tick) amount = Math.round(amount * (1 - (u.damageReduceAmount ?? 0)));
     if (amount <= 0) return 0;
@@ -3066,6 +3555,13 @@ export class Sim implements SimView {
     u.bufferedAttack = undefined;
     u.execUntilTick = undefined;
     u.dashPath = undefined;
+    // VELIKA: 갈고리·강화 평타·R 직후 Q2 상태
+    u.hookAttachedUntilTick = undefined;
+    u.hookAnchor = undefined;
+    u.hookReadyTick = undefined;
+    u.empowerUntilTick = undefined;
+    u.empowerLeft = undefined;
+    u.cageQ2 = undefined;
   }
 
   /** 연쇄 구슬(원래 평타 구슬만, 연쇄 중인 구슬 제외)이 내 포탑에 닿는가: SPARK 자기 포탑 치유 */
@@ -3109,6 +3605,7 @@ export class Sim implements SimView {
       (u as SimDummy).knock = null;
     }
     this.events.push({ type: 'death', unitId: u.id, pos: { ...u.pos } });
+    this.dropCages(u);
     this.evolveOnKill(u, sourceId);
     if (u.type === 'fighter') this.dropCrystals(u);
     if (this.ball?.carrierId === u.id) this.dropBall(u);
@@ -3122,7 +3619,8 @@ export class Sim implements SimView {
    */
   private applyKnockback(u: Unit, dirX: number, dirY: number, distance: number, fallbackDir: number) {
     if (!isHittable(u) || distance <= 0 || this.over) return;
-    if (u.type === 'fighter' && u.action?.kind === 'dash') return;
+    // 돌진 중, 그리고 VELIKA의 끌려가기(외부 이동)는 넉백을 무시한다
+    if (u.type === 'fighter' && (u.action?.kind === 'dash' || u.action?.kind === 'pull')) return;
     if (this.isSentry(u)) return; // 설치된 포탑은 밀리지 않는다
     let l = Math.hypot(dirX, dirY);
     if (l < 1e-6) {
@@ -3150,6 +3648,10 @@ export class Sim implements SimView {
     const speed = acc.distance / (KNOCKBACK_TICKS * TICK_DT);
     const k: KnockState = { vx: (ux / sl) * speed, vy: (uy / sl) * speed, untilTick: this.tick + KNOCKBACK_TICKS };
     if (u.type === 'fighter') {
+      this.breakAction(u);
+      // 벽에 붙어 있다가 밀려나면 E가 끝난다
+      const kit = getFighter(u.fighterId).hookKit;
+      if (kit && u.hookAttachedUntilTick !== undefined) this.endHook(u, getFighter(u.fighterId), 'interrupt', kit.skillCooldown);
       u.action = { kind: 'knockback', ...k };
       u.moving = false;
     } else {
@@ -3251,6 +3753,51 @@ export function canCrossThinWall(grid: Grid, from: Vec2, dir: number, length: nu
   if (Math.abs(dy) > 1e-9) tExit = Math.min(tExit, Math.max((ty - from.y) / dy, (ty + 1 - from.y) / dy));
   const along = (targetPos.x - from.x) * dx + (targetPos.y - from.y) * dy;
   return along >= tExit - 1e-9 && along - tExit <= 0.5 + 1e-9;
+}
+
+/** probeHook 결과 */
+export interface HookProbe {
+  /** 사거리 안에서 붙을 수 있는 벽에 닿았는가 */
+  hit: boolean;
+  /** 닿은 벽 표면 위의 점(못 닿았으면 사거리 끝) */
+  point: Vec2;
+  /** 끌려가서 서게 되는 자리(벽 바로 앞, 몸이 벽에 닿는 곳. 닿지 않았으면 제자리) */
+  dest: Vec2;
+}
+
+/**
+ * VELIKA E1 갈고리 판정(순수 함수): from에서 dir 방향으로 range칸 직선을 따라 가며 처음 만나는 벽(단단한 벽·부서지는 벽·맵 끝)을 찾는다.
+ * 수풀·물은 갈고리를 막지도 붙지도 않는다. 끌려가는 자리는 그 벽 앞에서 몸(반지름 r)이 벽에 닿기 직전이다(물은 지나가고, 끝난 자리가 물이면 가까운 빈 곳으로 보정).
+ */
+export function probeHook(grid: Grid, from: Vec2, dir: number, range: number, r: number): HookProbe {
+  const dx = Math.cos(dir);
+  const dy = Math.sin(dir);
+  const at = (t: number): Vec2 => ({ x: from.x + dx * t, y: from.y + dy * t });
+  const isWall = (t: number): boolean => grid.blocksProjectile(Math.floor(at(t).x), Math.floor(at(t).y));
+  const STEP = 0.02;
+  let hitT = -1;
+  for (let t = 0; t <= range + 1e-9; t += STEP) {
+    if (isWall(t)) {
+      hitT = t;
+      break;
+    }
+  }
+  if (hitT < 0) return { hit: false, point: at(range), dest: { ...from } };
+  // 표면 위의 점: 마지막으로 비어 있던 곳과 벽 안 사이를 이분한다
+  let lo = Math.max(0, hitT - STEP);
+  let hi = hitT;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    if (isWall(mid)) hi = mid;
+    else lo = mid;
+  }
+  // 서는 자리: 벽에 닿기 직전까지(물은 무시)
+  let stand = 0;
+  for (let t = 0; t <= hi + 1e-9; t += STEP) {
+    if (wallBlocked(grid, at(t).x, at(t).y, r)) break;
+    stand = t;
+  }
+  return { hit: true, point: at(hi), dest: resolveCircle(grid, at(stand), r) };
 }
 
 /** 충격파 몸통 두께(타일, 진행 방향) */

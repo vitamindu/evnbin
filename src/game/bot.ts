@@ -5,6 +5,7 @@ import { isVisibleTo } from './visibility';
 import type { Sim } from './sim';
 import { TICK_DT, type Aim, type EntityId, type Fighter, type FighterInput, type Unit, type Vec2 } from './types';
 import { Tile, circleBlocked, hasLineOfSight } from './world';
+import { probeHook } from './sim';
 import { BALL_RADIUS } from './rules';
 
 /**
@@ -23,6 +24,8 @@ import { BALL_RADIUS } from './rules';
  *   dash는 표적 쪽으로, 나머지(산탄·연사 등)는 궁극기 사거리 안의 표적 쪽으로.
  *   치유 공명파(TUNER)는 사거리 안 아군(자신 포함)이 체력 PULSE_HP 미만일 때(적이 안 보여도) 아군 쪽으로, 방패(BASTION)는 적이 가까이 왔을 때, 포탑(SPARK)은 적이 포탑 사거리 근처에 시야가 트였을 때 쓴다.
  *   덫(SNARE)은 적이 통로·수풀 입구 근처에 시야가 트여 있을 때 적 진행 방향 TRAP_LEAD칸 앞에 깐다(기본 공격은 근중거리 KEEP_RANGE_FAN 유지).
+ *   VELIKA: 기본 공격은 바깥 고리(KEEP_RANGE_DUELIST)를 노려 평타로 견제하고, 갈고리(E)는 표적 쪽으로 붙을 벽이 있을 때 접근용으로 쓰고 벽에 붙으면 바로 E2로 표적에게 돌진,
+ *   강화 평타(Q1·Q2)는 사거리 안이면 바로, 궁극기(R)는 체력이 낮거나(CAGE_HP) 고립된(CAGE_ISOLATION칸 안에 다른 적이 없는) 적에게 쓴다. CHAINER가 복사한 R도 같은 조건.
  * - 후퇴: 체력이 RETREAT_HP 미만이면 출발 지점으로 돌아가 회복(RECOVERED_HP까지). 그동안은 가까운 적만 쏜다.
  * - 파이터 볼: 공이 놓여 있으면 팀마다 공에 가장 가까운 봇 하나가 주우러 간다(나머지는 평소대로 싸운다).
  *   공을 들면 상대 골대로 가서 BALL_SHOOT_DIST 안에서 길이 트이면 차고(게이지가 차 있으면 강슛), 적이 BALL_PRESSURE_DIST 안이면 앞으로 차 낸다.
@@ -85,6 +88,19 @@ export const BALL_PRESSURE_DIST = 1.8;
 export const KEEP_RANGE_FAN = 0.5;
 /** 덫: 적 진행 방향 이만큼(타일) 앞에 깐다 */
 export const TRAP_LEAD = 1.5;
+
+// ── VELIKA ──
+/** 근접 결투사형(바깥 고리 1.6~2.5칸을 노린다): 유지 거리를 기본 공격 사거리의 이 비율로 */
+export const KEEP_RANGE_DUELIST = 0.8;
+/** R(구속 영역): 표적 체력이 이 비율 미만이면 쓴다 */
+export const CAGE_HP = 0.7;
+/** R: 표적 둘레 이 거리(타일) 안에 다른 보이는 적이 없으면 고립된 것으로 보고 쓴다 */
+export const CAGE_ISOLATION = 3.5;
+/** E1: 갈고리를 던져 볼 표적 거리 범위(이보다 가까우면 그냥 때린다) */
+const HOOK_MIN_DIST = 2.5;
+const HOOK_MAX_DIST = 7;
+/** E1 방향 후보: 표적 방향에서 이만큼(라디안)씩 벌려 가며 붙을 벽을 찾는다 */
+const HOOK_OFFSETS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05];
 
 /** 웨이포인트에 이만큼 가까우면 다음으로 */
 const WAYPOINT_REACHED = 1.5;
@@ -337,7 +353,14 @@ function nearChoke(sim: Sim, pos: Vec2): boolean {
 function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, retreating: boolean): Aim | undefined {
   const def = getFighter(f.fighterId);
   const s = def.super;
+  // CHAINER가 복사한 VELIKA R(구속 영역): 같은 조건으로 쓴다
+  if (def.chainKit && f.copiedSuperId) {
+    const cs = getFighter(f.copiedSuperId).super;
+    if (cs.kind === 'cage') return cageAim(sim, f, target, d, retreating, cs.range);
+  }
   switch (s.kind) {
+    case 'cage':
+      return cageAim(sim, f, target, d, retreating, s.range);
     case 'leap':
       // 내려찍기: 궁극기 사거리 안의 표적 위로 뛰어든다(벽을 넘으므로 시야 무관)
       if (s.slam) return !retreating && d <= s.range ? jitteredAim(sim, f.pos, target.pos, d / s.range) : undefined;
@@ -378,6 +401,60 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
 }
 
 const aimAt = (from: Vec2, to: Vec2): Aim => dirTo(from, to);
+
+/** VELIKA R: 표적이 사거리 안이고 체력이 낮거나 고립됐을 때만. 조준은 표적 위치(길이 = 거리 비율) */
+function cageAim(sim: Sim, f: Fighter, target: Unit, d: number, retreating: boolean, range: number): Aim | undefined {
+  if (retreating || d - target.radius > range) return undefined;
+  const low = target.hp / target.maxHp < CAGE_HP;
+  if (!low) {
+    for (const u of sim.units) {
+      if (u.id === target.id || u.team === f.team || !isHittable(u) || !isVisibleTo(sim, u, f.team)) continue;
+      if (dist(u.pos, target.pos) <= CAGE_ISOLATION) return undefined;
+    }
+  }
+  return jitteredAim(sim, f.pos, target.pos, d / range);
+}
+
+/** VELIKA: 강화 평타(Q1·Q2, R 직후 Q2)가 켜져 있는가(탄창 없이 나간다) */
+function strikeReady(f: Fighter, tick: number): boolean {
+  return !!f.cageQ2 || ((f.empowerLeft ?? 0) > 0 && tick < (f.empowerUntilTick ?? 0));
+}
+
+/** VELIKA E1: 표적 쪽으로 붙을 벽이 있는 방향(조준값). 벽에 붙으면 표적에 0.5칸 이상 가까워져야 한다. 없으면 undefined */
+function hookAim(sim: Sim, f: Fighter, target: Unit, range: number, d: number): Aim | undefined {
+  const base = Math.atan2(target.pos.y - f.pos.y, target.pos.x - f.pos.x);
+  for (const off of HOOK_OFFSETS) {
+    const a = base + off;
+    const p = probeHook(sim.grid, f.pos, a, range, f.radius);
+    if (p.hit && dist(p.dest, target.pos) < d - 0.5) return { x: Math.cos(a), y: Math.sin(a) };
+  }
+  return undefined;
+}
+
+/**
+ * VELIKA 전투(단순): 벽에 붙었으면 바로 E2(표적 쪽) > 강화 평타가 켜져 있고 사거리 안이면 Q > 표적이 적당히 멀고 붙을 벽이 있으면 E1 > (나머지는 일반 평타·R).
+ * input을 채우면 true.
+ */
+function velikaCombat(sim: Sim, f: Fighter, def: ReturnType<typeof getFighter>, m: BotMemory, target: Unit, d: number, los: boolean, input: FighterInput): boolean {
+  const kit = def.hookKit!;
+  const tick = sim.tick;
+  if ((f.hookAttachedUntilTick ?? 0) > tick) {
+    input.skill = { aim: aimAt(f.pos, target.pos) };
+    return true;
+  }
+  if (strikeReady(f, tick) && los && d - target.radius <= kit.strike.range * 0.95) {
+    input.attack = { aim: jitteredAim(sim, f.pos, target.pos) };
+    return true;
+  }
+  if (!m.retreating && tick >= (f.hookReadyTick ?? 0) && (f.rootedUntilTick ?? 0) <= tick && d >= HOOK_MIN_DIST && d <= HOOK_MAX_DIST) {
+    const aim = hookAim(sim, f, target, kit.hookRange, d);
+    if (aim) {
+      input.skill = { aim };
+      return true;
+    }
+  }
+  return false;
+}
 
 /** KARIA R: 앞(표적 방향) SHOCKWAVE_WALL_DIST 안에 벽이 있고 그 사이 충격파 길(폭)에 보이는 적이 있는가 */
 function kariaShockwaveReady(sim: Sim, f: Fighter, target: Unit, width: number, range: number): boolean {
@@ -462,6 +539,16 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     return IDLE;
   }
 
+  // VELIKA E2 돌진 중: 가까운 적이 있으면 평타(강화 평타)를 눌러 둔다(돌진은 끊기지 않는다)
+  if (def.hookKit && f.action?.kind === 'hookDash') {
+    m.lastMoveLen = 0;
+    const foe = nearestVisibleEnemy(sim, f);
+    if (foe && (strikeReady(f, tick) || f.ammo >= 1) && dist(f.pos, foe.pos) - foe.radius <= def.hookKit.strike.range) {
+      return { move: { x: 0, y: 0 }, attack: { aim: aimAt(f.pos, foe.pos) } };
+    }
+    return IDLE;
+  }
+
   // 돌진·점프·넉백 중에는 입력이 무시된다
   if (f.action && f.action.kind !== 'burst') {
     m.lastMoveLen = 0;
@@ -522,7 +609,7 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     want = dirTo(f.pos, crystalGoal);
   } else if (target) {
     const to = dirTo(f.pos, target.pos);
-    const keep = range * (def.attack.burstFan ? KEEP_RANGE_FAN : KEEP_RANGE);
+    const keep = range * (def.attack.burstFan ? KEEP_RANGE_FAN : def.hookKit ? KEEP_RANGE_DUELIST : KEEP_RANGE);
     let radial = 0;
     if (!los || d > keep + RANGE_BAND) radial = 1;
     else if (d < keep - RANGE_BAND) radial = -1;
@@ -546,6 +633,8 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   if (wl > 1e-6) want = { x: want.x / wl, y: want.y / wl };
   const move = steer(sim, f, want, m);
   m.lastMoveLen = Math.sqrt(move.x * move.x + move.y * move.y);
+  // VELIKA: 벽에 붙어 있는 동안은 이동이 무시되므로 끼임으로 세지 않는다
+  if ((f.hookAttachedUntilTick ?? 0) > tick) m.lastMoveLen = 0;
 
   const input: FighterInput = { move };
   // 보이는 적이 없어도 다친 아군이 곁에 있으면 공명파로 치유한다(TUNER)
@@ -556,6 +645,7 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   if (!target || f.action !== null || tick < m.reactTick) return input;
 
   if (def.elementKit && kariaCombat(sim, f, def, m, target, d, los, input)) return input;
+  if (def.hookKit && velikaCombat(sim, f, def, m, target, d, los, input)) return input;
 
   // ── 궁극기 ──
   if (f.superCharge >= 1) {

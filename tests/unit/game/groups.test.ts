@@ -22,6 +22,17 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     }
   });
 
+  it('CHAINER(난투형)·VELIKA(결투사형)는 인파이터이고 둘 다 이동기가 있다(암살자 아님)', () => {
+    const f = (id: string) => FIGHTERS.find((x) => x.id === id)!;
+    expect(f('chainer').group).toBe('fighter');
+    expect(f('chainer').role).toBe('brawler'); // role·roleLabel은 그대로
+    expect(hasMobilitySkill(f('chainer'))).toBe(true);
+    expect(f('velika').group).toBe('fighter');
+    expect(f('velika').role).toBe('duelist');
+    expect(f('velika').roleLabel).toBe('결투사형');
+    expect(hasMobilitySkill(f('velika'))).toBe(true);
+  });
+
   it('SPARK는 딜러(기술자형)이고 이동기가 없다. BASTION은 탱커, TUNER는 서포터', () => {
     const f = (id: string) => FIGHTERS.find((x) => x.id === id)!;
     expect(f('spark').group).toBe('dealer');
@@ -31,20 +42,20 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     expect(hasMobilitySkill(f('tuner'))).toBe(false);
   });
 
-  it('분류별 목록(파이터 19명): 탱커 3, 딜러 10, 인파이터 1, 서포터 1, 암살자 4', () => {
+  it('분류별 목록(파이터 20명): 탱커 3, 딜러 10, 인파이터 3(RIVET·CHAINER·VELIKA), 서포터 1, 암살자 3', () => {
     const by = (g: string) => FIGHTERS.filter((f) => f.group === g).map((f) => f.id);
     expect(by('tank')).toEqual(['boulder', 'grizzle', 'bastion']);
     expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare']);
-    expect(by('fighter')).toEqual(['rivet']);
+    expect(by('fighter')).toEqual(['rivet', 'chainer', 'velika']); // CHAINER는 패치로 암살자에서 인파이터로, VELIKA는 새 인파이터(결투사형)
     expect(by('support')).toEqual(['tuner']);
-    expect(by('assassin')).toEqual(['reaper', 'fister', 'chainer', 'karia']);
-    expect(FIGHTERS).toHaveLength(19);
-    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(19);
+    expect(by('assassin')).toEqual(['reaper', 'fister', 'karia']);
+    expect(FIGHTERS).toHaveLength(20);
+    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(20);
   });
 
-  it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·CHAINER·KARIA)', () => {
+  it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·KARIA)', () => {
     const ids = FIGHTERS.filter((f) => f.group === 'assassin').map((f) => f.id);
-    expect(ids).toEqual(['reaper', 'fister', 'chainer', 'karia']);
+    expect(ids).toEqual(['reaper', 'fister', 'karia']);
     for (const f of FIGHTERS) if (f.group === 'assassin') expect(hasMobilitySkill(f), f.id).toBe(true);
     // 돌진 궁극기가 있어도 탱커(BOULDER·BASTION)는 암살자가 아니다
     for (const f of FIGHTERS) if (f.group === 'tank') expect(f.role, f.id).not.toBe('assassin');

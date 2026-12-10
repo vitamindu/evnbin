@@ -12,6 +12,16 @@ const duel = (distance: number, enemy: 'rivet' | 'boulder' = 'rivet') =>
   ], { dummies: false });
 
 describe('CHAINER', () => {
+  it('패치: 모든 딜 -10%(기본값에 ×0.9)이고 분류는 인파이터다', () => {
+    expect(CHAINER.group).toBe('fighter');
+    expect(Q.damage).toBe(675); // 750 → 675(11레벨 1350)
+    expect(Q.chainSlam!.chainDamage).toBe(225); // 250 → 225(11레벨 450)
+    expect(KIT.passiveDamage).toBe(450); // 500 → 450(11레벨 900)
+    expect(KIT.chainDamage).toBe(562.5); // 625 → 562.5(11레벨 1125)
+    expect(KIT.wFlatDamage).toBe(562.5); // 625 → 562.5(11레벨 1125)
+    expect(KIT.wLostHpDamage).toBeCloseTo(0.225, 10); // 0.25 → 0.225(잃은 체력 비례도 -10%)
+  });
+
   const SLAM = Q.chainSlam!;
   const TOTAL_Q = SLAM.chainDamage + Q.damage;
 
@@ -128,7 +138,7 @@ describe('CHAINER', () => {
     tick(sim, skill(me!.id)); // E2
     expect(sim.projectiles[0]).toMatchObject({ chainSkill: true, damage: KIT.chainDamage });
     const events = runUntil(sim, () => me!.chainSkillPhase === 'w', 40);
-    expect(foe!.maxHp - foe!.hp).toBe(KIT.chainDamage);
+    expect(foe!.maxHp - foe!.hp).toBe(Math.round(KIT.chainDamage)); // 562.5 → 563
     expect(ofType(events, 'stun')).toHaveLength(1);
     expect(me!.action?.kind).toBe('chainDash'); // 대상에게 날아간다
     runUntil(sim, () => me!.action === null, 30);
@@ -139,7 +149,7 @@ describe('CHAINER', () => {
     const beforeFoe = foe!.hp;
     const beforeMe = me!.hp;
     const wEvents = tick(sim, skill(me!.id)); // W
-    const damage = KIT.wFlatDamage + Math.round((foe!.maxHp - beforeFoe) * KIT.wLostHpDamage); // 깡딜 + 잃은 체력의 25%(레벨 1)
+    const damage = Math.round(KIT.wFlatDamage) + Math.round((foe!.maxHp - beforeFoe) * KIT.wLostHpDamage); // 깡딜 + 잃은 체력의 22.5%(레벨 1)
     expect(damage).toBeGreaterThan(KIT.wFlatDamage);
     expect(beforeFoe - foe!.hp).toBe(damage);
     expect(me!.hp - beforeMe).toBe(damage);
@@ -175,9 +185,9 @@ describe('CHAINER', () => {
       tick(sim, skill(me!.id));
       return 3000 - foe!.hp;
     };
-    const lost = Math.round(2600 * KIT.wLostHpDamage); // 650(레벨과 무관)
-    expect(wDamage(1)).toBe(KIT.wFlatDamage + lost); // 150 + 650
-    expect(wDamage(11)).toBe(KIT.wFlatDamage * 2 + lost); // 11레벨: 깡딜 300 + 650
+    const lost = Math.round(2600 * KIT.wLostHpDamage); // 585(레벨과 무관, 22.5%)
+    expect(wDamage(1)).toBe(Math.round(KIT.wFlatDamage) + lost); // 563 + 585
+    expect(wDamage(11)).toBe(Math.round(KIT.wFlatDamage * 2) + lost); // 11레벨: 깡딜 1125 + 585
   });
 
   it('W: 체력이 가득 찬 대상에게는 깡딜만 들어간다(잃은 체력이 없다), 콤보는 끝난다', () => {
@@ -191,8 +201,8 @@ describe('CHAINER', () => {
     foe!.hp = foe!.maxHp;
     me!.hp = 1000;
     tick(sim, skill(me!.id));
-    expect(foe!.maxHp - foe!.hp).toBe(KIT.wFlatDamage);
-    expect(me!.hp).toBe(1000 + KIT.wFlatDamage); // 준 피해만큼 회복
+    expect(foe!.maxHp - foe!.hp).toBe(Math.round(KIT.wFlatDamage));
+    expect(me!.hp).toBe(1000 + Math.round(KIT.wFlatDamage)); // 준 피해만큼 회복
     expect(me!.chainSkillPhase).toBeUndefined();
   });
 

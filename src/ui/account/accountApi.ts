@@ -203,6 +203,7 @@ function fakeModule(): AccountModule {
         bastion: { trophies: 0, power: 1 },
         spark: { trophies: 0, power: 1 },
         snare: { trophies: 0, power: 1 },
+        velika: { trophies: 0, power: 1 },
       },
     };
   };

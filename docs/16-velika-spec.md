@@ -1,6 +1,6 @@
 # 16 VELIKA 명세서 (강철의 사냥꾼 · 인공 암살 병기 · 사용자 기획)
 
-**상태: 명세 초안 1판(사용자 답변 반영, 제안값 6건만 확인 대기). 구현 전.** 확정되면 이 문서가 구현 계약서다.
+**상태: 확정**(사용자가 §11 제안값 6건을 모두 승인: "ㅇㅇ 전부"). 1단계(엔진·데이터·봇·테스트) 구현 완료, 렌더·UI·서버 연결은 후속 단계(§8-1). 이 문서가 구현 계약서다.
 **오리지널 판정**: 사용자가 처음 준 기획서(`Velika_Character_Skill_Specification.md`)는 다른 게임 챔피언의 스킬 구성을 그대로 기반으로 했다. `CLAUDE.md`(다른 게임의 캐릭터·고유 설정을 복제·살짝 변형 금지) 때문에 그대로 만들지 않고, 사용자와 합의해 **구조·수치·규칙을 이 프로젝트용으로 바꾼 아래 명세**로 만든다. 바뀐 핵심(원본과의 차이):
 - E2 재도약이 **벽을 뚫는다**(벽에 붙은 상태에서만 쓸 수 있고, 기절 대신 이 게임의 "벽 관통 돌진" 규칙).
 - Q2는 고정 피해가 아니라 **치명타**(치명타 표시가 뜬다). R 사용 직후 평타가 자동으로 Q2가 된다.
@@ -49,7 +49,8 @@
 | 적에게 닿으면 | **아무 효과 없음**(그냥 통과) |
 | 붙을 수 있는 곳 | **단단한 벽, 부서지는 벽, 맵 가장자리**(사용자 확정: 수풀·물 제외). 갈고리와 이동은 수풀·물 위를 **지나갈 수 있다**(막지 않음) |
 | 끌려가기 | 갈고리가 붙으면 그 지점 앞(벽 바로 앞 몸 반지름 거리)까지 **빠르게 이동**(속도 14, 제안). 이 이동은 **캐릭터 스스로의 이동이 아니라 외부 힘에 의한 이동 판정**(그랩 맞은 것과 비슷): **날아가는 도중 기절을 맞아도 중단되지 않고 계속 간다**, 다른 이동 효과(넉백)는 이 동안 무시 |
-| 도착 후 | **벽에 붙은 상태(최대 2초)**. 이동 불가(제안), 평타 사용 가능. 2초 안에 E를 다시 누르면 E2, 안 누르면 종료 |
+| 도착 후 | **벽에 붙은 상태(최대 2초)**. 이동 불가, 평타 사용 가능. 2초 안에 E를 다시 누르면 E2, 안 누르면 종료 |
+| **E2 돌진 중 W(평타)** | **E2 돌진 중에도 평타(W)를 쓸 수 있다**(사용자 확정). 기본 평타, 강화 평타가 켜져 있으면 Q1/Q2가 **눌린 즉시 나가고 돌진은 끊기지 않는다**(돌진 방향·거리 그대로). 벽에 붙어 있는 동안 평타도 같다 |
 | 못 붙으면 | 갈고리가 사거리 끝에 닿아도 벽이 없으면 헛스윙으로 종료(쿨다운은 아래) |
 
 ### E2: 벽 관통 재도약
@@ -126,10 +127,39 @@
 - E2E: 모델·갈고리·영역·치명타 표시 예외 없음, 조준 표시(`aim-coverage`).
 - 문서: `docs/01`, `docs/10`, `docs/09`(패치 노트), `docs/07`, `docs/14`(20번째 능력), 이 문서 상태 갱신. 버전 **2.3.0**.
 
-## 11. 아직 확인할 점(제안값 먼저)
+## 11. 확인 결과(전부 승인, 제안값이 확정값)
 1. **일반 공격 세부**: 부채꼴 100°, 외곽 시작 1.6칸, 외곽 총 피해 2000(안쪽 1500 + 500), 둔화 30%/1.5초, 탄창 3·재장전 1.4초가 맞나요?
 2. **E 쿨다운 시작과 헛스윙**: E1이 벽에 못 붙으면 3.5초(절반)로 하고, 2초 유예를 놓치면 7초. 맞나요? 벽에 붙은 2초 동안은 이동 불가·평타 가능으로 두었는데 괜찮나요?
 3. **강화 평타(Q) 모양**: 사거리 2.5·각도 70°·후딜 짧음. 일반 평타(100°)보다 좁게 두었습니다. 괜찮나요?
 4. **R 세부**: 사거리 6.5, 락온 지점 반경 2.0, 영역 안쪽 반지름 2.8, 지속 4초, 도약 피해 없음.
 5. **R 직후 평타(Q2) 유지 시간**: 영역이 끝나면 사라지게 두었는데, 영역이 끝난 뒤에도 사용할 때까지 유지할까요?
 6. **진화 R 추가 피해 25%의 범위**: 벨리카의 모든 피해원(평타·E2·Q1·Q2 포함)에 적용으로 해석했는데 맞나요?
+
+## 8-1. 1단계 구현 기록(엔진 계약, 렌더·서버가 읽어야 하는 것)
+**구현에서 정한 값(명세에 없던 것)**: E2 돌진 속도 `dashSpeed` 20타일/초, 강화 평타 후딜 `strike.recoverSec` 0.25초, 강화 평타 궁극기 충전 Q1 0.15·Q2 0.3, 락온 도약 0.35초. 모두 `src/data/fighters.ts`의 `hookKit`/`super.cage`에 있다(조정은 데이터만).
+
+**해석·결정**
+- 강화 평타(5초·2회)는 **E2를 시작하는 순간** 켜진다(돌진 중 W로 Q1을 쓸 수 있어야 하므로).
+- 영역은 도약이 **착지한 틱**에 생기고 그 순간 대상 위치가 중심(고정 8각형, 안쪽 반지름 2.8). `cageQ2`(R 직후 평타 = Q2)도 이때 켜진다. 영역이 풀리면(시간·시전자 이탈·대상 사망·시전자 사망·새 영역으로 교체) `cageQ2`도 사라진다. Q2로 쓴 평타는 강화 평타(Q) 횟수를 쓰지 않는다.
+- 도약 도중 기절·넉백을 맞으면 도약이 끊기고 영역은 생기지 않는다(궁극기 게이지는 이미 소모). 도약 중에는 맞을 수 있다(무적 아님).
+- E 쿨다운 7초는 E2 돌진이 **끝난 순간**(또는 벽에 붙은 지 2초가 지나 `timeout`) 시작, 헛스윙은 3.5초. 조준이 없으면 E1은 바라보는 방향, E2는 가장 가까운 보이는 적 쪽(없으면 벽에서 떨어지는 쪽).
+- 진화 +25%는 R 영역의 **대상**에게 주는 VELIKA의 모든 피해에 적용(`Sim.damage`의 `cageBonusMult`, 공통 ×1.1과 같은 반올림).
+- 끌려가기(`pull`)는 외부 이동이라 기절·넉백을 무시한다(`applyKnockback`은 pull을 건드리지 않음). 기절·넉백은 갈고리 비행·E2 돌진·R 도약을 끊고, 벽에 붙은 상태도 끝낸다(`hookEnd` reason `interrupt`).
+
+**공개 타입·필드**(`src/game/types.ts`, `src/data/fighters.ts`)
+- `FighterId 'velika'`, `Role 'duelist'`, `SuperKind 'cage'`. `AttackDef.outerFrom/outerDamage/outerSlow/lifestealOuter`, `SuperDef.cage { lockRadius, innerRadius, durationSec, leapSec, sides }`, `FighterDef.hookKit`(수치는 `src/data/fighters.ts` 참고).
+- `Fighter` 필드: `hookAttachedUntilTick`(벽에 붙은 상태, 이 틱까지), `hookAnchor`(갈고리 끝 지점), `hookReadyTick`(E 재사용 가능 틱, 쿨다운 UI), `empowerUntilTick`·`empowerLeft`(강화 평타 남은 시간·횟수), `cageQ2`(다음 평타가 Q2).
+- `FighterAction`: `hookFlight`, `pull`, `hookDash`, `cageLeap`.
+- 사건: `hookLaunch {from,to,hit,speed,endTick}`, `hookAttach {pos}`, `hookPull {from,to,speed}`, `hookEnd {reason: miss|timeout|interrupt}`, `velikaDash {from,to,locked}`, `cageLeap {targetId,from,to,startTick,endTick}`, `cagePlaced {cageId,targetId,pos,apothem,sides,untilTick}`, `cageEnd {cageId,reason: time|ownerLeft|targetDead|ownerDead|replaced}`. `melee.strike?: 1|2`(강화 평타 단계), `hit.crit?: true`(Q2 치명타).
+- `Cage { id, type:'cage', ownerId, team, targetId, pos, apothem, sides, startTick, untilTick, superSourceId? }`. `Sim.cages`, `SimView.cages?`(옵션).
+- 공개 함수: `probeHook(grid, from, dir, range, r)`(`src/game/sim.ts`, 갈고리 조준선 미리보기에 쓸 수 있다). 봇: `KEEP_RANGE_DUELIST`, `CAGE_HP`, `CAGE_ISOLATION`.
+- `EVOLUTION_ABILITY.velika`, `EVOLUTION_TEXT.velika`.
+
+**서버·네트워크가 해야 할 것**(이번 단계에서 `server/`·`src/net/`은 건드리지 않았다)
+- `server/match.ts` 스냅샷 본문(`bodyOf`)에 `cages: sim.cages` 추가(팀 필터 없음, 영역은 모두에게 보인다). `Fighter` 새 필드는 `sim.units`를 그대로 직렬화하므로 자동 포함된다.
+- `src/net/protocol.ts`의 스냅샷 타입, `src/net/snapshots.ts`(`BufferedSnap.cages`, `NetSimView.cages`, `fromSnap`·`interpolate`), `src/net/onlineSession.ts`(버퍼)에 `cages` 통과.
+- 클라이언트 예측(`src/net/predict.ts`)은 `pull`·`hookDash`·`cageLeap`을 모른다. 스냅샷 보간의 `TELEPORT_DIST = 2`가 끌려가기·E2·도약에서 순간이동으로 보일 수 있다(후속 조정).
+
+**렌더·UI가 필요한 것**: 갈고리 사슬(`hookLaunch`/`hookPull`/`hookAttach`), E2 잔상(`velikaDash`), 8각형 영역(`Sim.cages`), 대상 락 마크, 강화 평타 링·남은 횟수(`empowerUntilTick`·`empowerLeft`)와 `Q2` 점등(`cageQ2`), E 쿨다운 링(`hookReadyTick`), 치명타 표시(`hit.crit`), 조준 모양(평타 100° + 1.6 고리, E1 직선 3, E2 직선 2~4, R 원), 임시 도형 모델(§9). 탄 색 규칙은 해당 없음(근접).
+
+**테스트**: `tests/unit/game/velika.test.ts`(바깥 고리·회복, E1·끌려가기·2초, E2 돌진·기절·쿨다운, Q1·Q2·진화, **E2 돌진 중·벽에 붙은 중 W**, R 락온·구속·해제·Q2·진화, CHAINER 복사, 결정성·11레벨). 기존 테스트 19→20 갱신(`bot`, `groups`), E2E `tests/phase1.spec.ts`·`snare.spec.ts`·`new-fighters.spec.ts`·`new-fighters3.spec.ts`의 파이터 수(19→20)는 후속에서 갱신 필요.

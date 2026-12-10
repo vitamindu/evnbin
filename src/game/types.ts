@@ -73,6 +73,18 @@ export interface Fighter extends UnitBase {
   /** Chainer 궁극기로 복사한 파이터. 만료 때 지운다 */
   copiedSuperId?: FighterId;
   copiedSuperExpiresTick?: number;
+  /** VELIKA E(닻 갈고리): 이 틱 전까지 벽에 붙어 있다(ATTACHED). 이동 불가·평타 가능, 이 안에 E를 누르면 E2 돌진. 없으면 붙어 있지 않다 */
+  hookAttachedUntilTick?: number;
+  /** VELIKA E: 갈고리가 박힌 벽 위의 점(벽에 붙은 동안, 끌려가는 동안 사슬 표시용) */
+  hookAnchor?: Vec2;
+  /** VELIKA E 재사용 가능 틱(스킬이 끝난 순간부터 센다. UI 쿨다운 표시용) */
+  hookReadyTick?: number;
+  /** VELIKA 강화 평타(Q): 이 틱까지 남은 횟수(empowerLeft)만큼 평타가 Q1 → Q2(치명타)로 나간다. E2를 쓰면 켜진다 */
+  empowerUntilTick?: number;
+  /** VELIKA 강화 평타 남은 횟수(2 = 다음이 Q1, 1 = 다음이 Q2). 0이면 지운다 */
+  empowerLeft?: number;
+  /** VELIKA R 직후: 다음 평타 1회는 자동으로 Q2(치명타). 영역이 끝나는 순간 사라진다. 강화 평타 횟수와 별도로 센다 */
+  cageQ2?: boolean;
   /** 기본 공격 최소 간격(AttackDef.minShotInterval): 이 틱 전에는 기본 공격 입력이 무시된다(탄 소모 없음). 표시용 쿨다운으로 읽는다 */
   nextAttackTick?: number;
   /** 기절 종료 틱 */
@@ -123,6 +135,14 @@ export type FighterAction =
   /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
   | { kind: 'queenDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; mode: 'W' | 'E'; from: Vec2; passWall?: boolean }
   | { kind: 'knockback'; vx: number; vy: number; untilTick: number }
+  /** VELIKA E1 갈고리 비행: endTick에 도착한다. hit면 point(벽 위의 점)에 박혀 끌려가고(pull), 아니면 헛스윙. dest = 끌려가서 설 자리 */
+  | { kind: 'hookFlight'; dir: number; from: Vec2; point: Vec2; hit: boolean; dest: Vec2; endTick: number }
+  /** VELIKA E1 끌려가기: 외부 이동이라 기절이 걸려도, 넉백이 와도 끊기지 않는다(넉백은 무시). 도착하면 벽에 붙는다 */
+  | { kind: 'pull'; from: Vec2; to: Vec2; speed: number }
+  /** VELIKA E2 돌진: 벽·부서지는 벽을 뚫는다. 돌진 도중에도 평타(W)를 쓸 수 있다(돌진은 끊기지 않는다) */
+  | { kind: 'hookDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; from: Vec2; locked: boolean }
+  /** VELIKA R 도약: 도약 중에도 맞을 수 있다(leap과 달리 무적 아님). endTick에 도착하면 영역을 세운다 */
+  | { kind: 'cageLeap'; from: Vec2; to: Vec2; startTick: number; endTick: number; targetId: EntityId; superSourceId?: FighterId }
   | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number; superSourceId?: FighterId };
 
 export interface Dummy extends UnitBase {
@@ -288,7 +308,7 @@ export interface FighterInput {
 /** 시뮬레이션이 매 틱 내보내는 사건(렌더링·효과음·HUD용) */
 export type SimEvent =
   | { type: 'attack'; unitId: EntityId; isSuper: boolean; dir: number }
-  | { type: 'melee'; unitId: EntityId; isSuper: boolean; dir: number; range: number; spreadDeg: number; /** Chainer W: 맞은 대상의 위치(스킨 이펙트를 거기에 겹쳐 그린다) */ at?: Vec2 }
+  | { type: 'melee'; unitId: EntityId; isSuper: boolean; dir: number; range: number; spreadDeg: number; /** VELIKA 강화 평타: 1 = Q1, 2 = Q2(치명타) */ strike?: 1 | 2; /** Chainer W: 맞은 대상의 위치(스킨 이펙트를 거기에 겹쳐 그린다) */ at?: Vec2 }
   | { type: 'hit'; targetId: EntityId; sourceId: EntityId; damage: number; pos: Vec2; isSuper: boolean; killed: boolean; crit?: true }
   | { type: 'heal'; targetId: EntityId; amount: number; pos: Vec2; /** 회복을 준 쪽(자기 회복이면 대상과 같다). 없으면 대상 */ sourceId?: EntityId }
   | { type: 'death'; unitId: EntityId; pos: Vec2 }
@@ -329,6 +349,22 @@ export type SimEvent =
   | { type: 'trapBlink'; trapId: EntityId; pos: Vec2; step: number }
   /** SNARE 덫 폭발(radius = 폭발 반지름). 이 틱에 덫은 목록에서 삭제된다. 피해는 일반 hit 사건(isSuper), 진화 시 stun 사건으로 온다 */
   | { type: 'trapBlast'; trapId: EntityId; pos: Vec2; radius: number }
+  /** VELIKA E1: 갈고리 발사(from → to, hit = 벽에 닿는가. 아니면 사거리 끝에서 헛스윙). 적에게는 아무 효과 없음 */
+  | { type: 'hookLaunch'; unitId: EntityId; from: Vec2; to: Vec2; hit: boolean; speed: number; endTick: number }
+  /** VELIKA E1: 갈고리가 벽에 박혔다(pos = 벽 위의 점) */
+  | { type: 'hookAttach'; unitId: EntityId; pos: Vec2 }
+  /** VELIKA E1: 벽 앞까지 끌려가기 시작(from → to, speed 타일/초). 끝나면 벽에 붙는다(Fighter.hookAttachedUntilTick) */
+  | { type: 'hookPull'; unitId: EntityId; from: Vec2; to: Vec2; speed: number }
+  /** VELIKA E 종료: miss = 갈고리 헛스윙, timeout = 붙은 지 2초가 지나 E2 없이 끝남, interrupt = 기절·넉백·사망 등으로 끊김. E2로 이어지면 velikaDash가 대신 온다 */
+  | { type: 'hookEnd'; unitId: EntityId; reason: 'miss' | 'timeout' | 'interrupt' }
+  /** VELIKA E2: 벽 관통 돌진 시작(from → to, locked = 적을 노린 4칸 돌진). 강화 평타 5초가 이 순간 켜진다 */
+  | { type: 'velikaDash'; unitId: EntityId; from: Vec2; to: Vec2; locked: boolean }
+  /** VELIKA R: 락온한 적에게 도약 시작(도착하면 cagePlaced) */
+  | { type: 'cageLeap'; unitId: EntityId; targetId: EntityId; from: Vec2; to: Vec2; startTick: number; endTick: number }
+  /** VELIKA R: 구속 영역 생성(cageId는 sim.cages의 id) */
+  | { type: 'cagePlaced'; unitId: EntityId; cageId: EntityId; targetId: EntityId; pos: Vec2; apothem: number; sides: number; untilTick: number }
+  /** VELIKA R: 구속 영역 해제. time = 4초 종료, ownerLeft = 시전자가 영역 밖으로 나감, targetDead = 대상 사망, ownerDead = 시전자 사망, replaced = 같은 시전자의 새 영역 */
+  | { type: 'cageEnd'; cageId: EntityId; unitId: EntityId; targetId: EntityId; reason: 'time' | 'ownerLeft' | 'targetDead' | 'ownerDead' | 'replaced' }
   | { type: 'noAmmo'; unitId: EntityId }
   /** 진화 RIVET: 궁극기에 맞은 파이터에게 둔화가 걸렸다(amount 0~1, untilTick까지) */
   | { type: 'slow'; unitId: EntityId; untilTick: number; amount: number }
@@ -427,6 +463,29 @@ export interface Trap {
 }
 
 /**
+ * 구속 영역(VELIKA 궁극기): 락온한 대상 위치를 중심으로 세워지는 고정 정다각형(sides각형, 기본 8각형).
+ * 면의 바깥 방향은 k × 2π/sides 라디안(k = 0..sides-1, 0 = +x)이고, 중심에서 면까지의 거리(안쪽 반지름)가 apothem이다.
+ * 대상(targetId)의 몸이 모두 안에 있어야 한다(중심은 apothem - 몸 반지름 안으로 막힌다). 다른 유닛은 자유롭게 드나든다.
+ * 시전자(ownerId)가 영역 밖으로 나가면 즉시 사라진다.
+ */
+export interface Cage {
+  id: EntityId;
+  type: 'cage';
+  ownerId: EntityId;
+  team: Team;
+  targetId: EntityId;
+  pos: Vec2;
+  /** 중심에서 면까지 거리(안쪽 반지름) */
+  apothem: number;
+  sides: number;
+  startTick: number;
+  /** 이 틱이 되면 사라진다 */
+  untilTick: number;
+  /** CHAINER가 복사한 VELIKA 궁극기로 세운 영역이면 'velika' */
+  superSourceId?: FighterId;
+}
+
+/**
  * 파이터 볼: 공 하나. 누군가 들고 있으면(carrierId) 그 사람과 같이 움직이고, 아니면 굴러간다(vel, 마찰로 멈춤, 벽에 튕김).
  */
 export interface Ball {
@@ -482,6 +541,8 @@ export interface SimView {
   readonly zones: readonly Zone[];
   /** 덫(SNARE). 없으면 빈 배열. 온라인 클라이언트에서는 서버가 걸러 준 것만 있다(적 팀은 깜빡이는 덫만) */
   readonly traps: readonly Trap[];
+  /** 구속 영역(VELIKA). 없으면 비어 있다. 옵션 필드: 온라인 스냅샷 쪽이 아직 모르면 undefined일 수 있다 */
+  readonly cages?: readonly Cage[];
   /** 파이터 볼의 공(다른 모드는 null) */
   readonly ball: Ball | null;
   getUnit(id: EntityId): Unit | undefined;

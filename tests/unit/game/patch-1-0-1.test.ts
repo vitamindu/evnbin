@@ -53,12 +53,12 @@ describe('패치 1.0.1', () => {
     for (let i = 1; i < dmg.length; i++) expect(dmg[i]).toBe(Math.round((z.dps * ZONE_HIT_TICKS) / 30));
   });
 
-  it('수치: BOULDER 평타 −20%(420→336), SHARD 충전 +50%, FUSE·HINAKO 폭탄 시간 절반, Chainer W 깡딜 11레벨 1250(기본 625)', () => {
+  it('수치: BOULDER 평타 −20%(420→336), SHARD 충전 +50%, FUSE·HINAKO 폭탄 시간 절반, Chainer W 깡딜(이후 패치로 -10%: 기본 562.5)', () => {
     expect(getFighter('boulder').attack.damage).toBe(336);
     expect(getFighter('shard').attack.superChargePerHit).toBeCloseTo(0.09, 9);
     expect(getFighter('fuse').attack.fuse).toBe(0.25);
     expect(getFighter('fuse').super.fuse).toBe(0.25);
     expect(getFighter('hinako').super.fuse).toBe(1);
-    expect(getFighter('chainer').chainKit!.wFlatDamage).toBe(625);
+    expect(getFighter('chainer').chainKit!.wFlatDamage).toBe(562.5); // 이후 패치: 모든 딜 -10%(625 → 562.5)
   });
 });

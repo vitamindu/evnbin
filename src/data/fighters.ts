@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -13,12 +13,12 @@ export type FighterGroup = 'tank' | 'dealer' | 'fighter' | 'support' | 'assassin
 
 /** 이동기가 있는가: 돌진(dash)·점프(leap) 기본 공격/궁극기, Chainer 콤보(E1 돌진·E2 날아가기), KARIA 스킬(돌진) */
 export function hasMobilitySkill(def: FighterDef): boolean {
-  return def.attack.kind === 'dash' || def.super.kind === 'dash' || def.super.kind === 'leap' || !!def.chainKit || !!def.elementKit;
+  return def.attack.kind === 'dash' || def.super.kind === 'dash' || def.super.kind === 'leap' || !!def.chainKit || !!def.elementKit || !!def.hookKit;
 }
 
-/** 기본 공격·궁극기 말고 스킬(E/W) 버튼이 따로 있는가(Chainer, KARIA) */
+/** 기본 공격·궁극기 말고 스킬(E/W) 버튼이 따로 있는가(Chainer, KARIA, VELIKA) */
 export function hasSkillButton(def: FighterDef): boolean {
-  return !!def.chainKit || !!def.elementKit;
+  return !!def.chainKit || !!def.elementKit || !!def.hookKit;
 }
 
 /** KARIA가 흡수하는 원소. 코드는 grass(수풀)로 Tile.Bush와 맞춘다 */
@@ -26,7 +26,7 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter';
+export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
@@ -50,7 +50,8 @@ export type SuperKind =
   | 'wave' // 조준 방향 부채꼴로 퍼지는 초록 치유파: 벽을 무시하고 관통하며 아군(자신 포함)만 치유, 적에겐 효과 없음(TUNER)
   | 'guard' // 이동 없이 방패 상태만: 일정 시간 받는 피해 감소(BASTION)
   | 'turret' // 자동 포탑 설치: 가장 가까운 적을 조준 사격하는 소환물(SPARK)
-  | 'trap'; // 숨은 덫 3개 설치: 적이 밟으면 깜빡인 뒤 폭발(SNARE)
+  | 'trap' // 숨은 덫 3개 설치: 적이 밟으면 깜빡인 뒤 폭발(SNARE)
+  | 'cage'; // 락온한 적에게 도약해 8각형 구속 영역을 세운다(VELIKA)
 
 export interface AttackDef {
   name: string;
@@ -115,6 +116,15 @@ export interface AttackDef {
   minShotInterval?: number;
   /** bounceRange로 늘어나는 사거리의 누적 상한(타일). 없으면 상한 없음 */
   bounceRangeMax?: number;
+  /**
+   * melee 외곽 판정(VELIKA): 대상 중심이 시전자에서 outerFrom칸 이상 떨어져 있으면 damage 대신 outerDamage(총 피해, 추가가 아님)를 주고,
+   * 파이터는 outerSlow(sec초 동안 amount 비율 둔화)를 받으며, 입힌 실제 피해(대상 남은 체력 초과분 제외)의 lifestealOuter 비율만큼 시전자가 회복한다.
+   * 안쪽(outerFrom 미만)은 damage만 주고 회복·둔화 없음. 한 대상은 안쪽 또는 외곽 중 한 곳으로만 판정한다
+   */
+  outerFrom?: number;
+  outerDamage?: number;
+  outerSlow?: { sec: number; amount: number };
+  lifestealOuter?: number;
 }
 
 export interface SuperDef {
@@ -165,6 +175,11 @@ export interface SuperDef {
    * 범위 안 모든 적에게 damage(1레벨 기본값) + 바깥으로 knockback. 폭발 때 적 1명당 궁극기 chargePerEnemy 충전. 설치 직후 revealSec초는 적에게도 보이고 이어서 fadeSec초 동안 페이드 아웃(이후 적에게는 비공개, 판정은 렌더·서버)
    */
   trap?: { count: number; spacing: number; radius: number; armSec: number; blinkCount: number; blinkSec: number; blastRadius: number; damage: number; knockback: number; maxAimRange: number; chargePerEnemy: number; revealSec: number; fadeSec: number };
+  /**
+   * cage(VELIKA): 궁극기 스틱을 끌어 놓은 지점 둘레 lockRadius칸 안의 가장 가까운 보이는 적(사거리 range 안)을 락온해 leapSec초에 걸쳐 그 옆으로 도약한 뒤,
+   * 도착한 순간 대상 위치를 중심으로 sides각형(안쪽 반지름 innerRadius) 구속 영역을 세운다(고정, durationSec초). 락온한 대상은 영역 밖으로 못 나간다
+   */
+  cage?: { lockRadius: number; innerRadius: number; durationSec: number; leapSec: number; sides: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** dash(BOULDER): true면 물 타일을 만나도 멈추지 않는다. 끝난 자리가 물이면 가장 가까운 이동 가능한 타일 중심으로 순간이동 */
@@ -250,6 +265,51 @@ export interface FighterDef {
     wHealFraction: number;
     stealRange: number;
     copiedSuperDuration: number;
+  };
+  /**
+   * VELIKA 고유 동작(E 닻 갈고리 2단 이동기 + 강화 평타). 피해는 1레벨 기본값(레벨 배율을 받는다), 대상 최대 체력 비례분만 배율 없음.
+   * 상태 머신: READY → 갈고리 비행(hookFlight) → 끌려감(pull, 외부 이동) → 벽에 붙음(ATTACHED, attachSec) → E2 돌진(hookDash, 벽 관통) → 쿨다운
+   */
+  hookKit?: {
+    skillName: string;
+    skillDescription: string;
+    /** E1 갈고리 사거리(몸 중심에서, 타일)·탄속(타일/초)·끌려가는 속도(타일/초) */
+    hookRange: number;
+    hookSpeed: number;
+    pullSpeed: number;
+    /** 벽에 붙어 있을 수 있는 시간(초). 이 안에 E를 다시 누르면 E2 */
+    attachSec: number;
+    /** E 전체 재사용 대기(초). 스킬이 끝난 순간부터 센다 */
+    skillCooldown: number;
+    /** E1이 벽에 못 붙었을 때의 재사용 대기(초) */
+    missCooldown: number;
+    /** E2 돌진 거리(기본)·적을 노린 E2의 거리·돌진 속도(타일/초) */
+    dashRange: number;
+    dashRangeLocked: number;
+    dashSpeed: number;
+    /** 적을 노렸나: E2 방향 ± aimConeDeg(도) 안, aimSearchRange(타일) 이내에 보이는 적이 있으면 dashRangeLocked */
+    aimConeDeg: number;
+    aimSearchRange: number;
+    /** E2 충돌 피해(1레벨 기본값)와 기절(초) */
+    dashDamage: number;
+    stunSec: number;
+    /** E2 뒤의 강화 평타(Q1, Q2 치명타) */
+    strike: {
+      /** 활성 시간(초)·횟수 */
+      windowSec: number;
+      uses: number;
+      range: number;
+      spreadDeg: number;
+      /** Q1 피해(1레벨 기본값). Q2 = Q1 × q2Mult + 대상 최대 체력 × q2MaxHpRatio(비례분은 레벨 배율 없음) */
+      q1Damage: number;
+      q2Mult: number;
+      q2MaxHpRatio: number;
+      /** 적중당 궁극기 충전 */
+      q1Charge: number;
+      q2Charge: number;
+      /** 강화 평타 뒤 다음 평타까지 최소 간격(초, 후딜) */
+      recoverSec: number;
+    };
   };
   /** KARIA 고유 동작(원소 흡수·돌진 스킬·처형). 수치는 1레벨 기본값 */
   elementKit?: {
@@ -716,16 +776,16 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'CHAINER',
     role: 'brawler',
     roleLabel: '난투형',
-    group: 'assassin',
+    group: 'fighter',
     tagline: '쇠사슬과 족쇄를 끊고 탈출한 도주범.',
     palette: { primary: '#8f492d', secondary: '#3b4554', accent: '#ffc45b', skin: '#d6a782', dark: '#25232a' },
     hp: 4200,
     moveSpeed: 2.5,
     attack: {
       name: 'Chain Burst',
-      description: '조준한 바닥(최대 5칸)을 사슬로 내리쳐요. 사슬에 닿으면 250, 0.75초 뒤 사슬이 만난 자리가 터져 작은 원 안의 모든 적이 동시에 750 피해를 받아요.',
+      description: '조준한 바닥(최대 5칸)을 사슬로 내리쳐요. 사슬에 닿으면 225, 0.75초 뒤 사슬이 만난 자리가 터져 작은 원 안의 모든 적이 동시에 675 피해를 받아요.',
       kind: 'chain',
-      damage: 750,
+      damage: 675, // 패치(모든 딜 -10%): 750 → 675, 11레벨 1350
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -734,7 +794,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 2.1,
       superChargePerHit: 0.05,
-      chainSlam: { radius: 0.65, delay: 0.75, chainDamage: 250 }, // 11레벨(×2) 기준 사슬 500 + 폭발 1500
+      chainSlam: { radius: 0.65, delay: 0.75, chainDamage: 225 }, // 11레벨(×2) 기준 사슬 450 + 폭발 1350(패치: 모든 딜 -10%)
     },
     super: {
       name: 'Stolen Force',
@@ -751,7 +811,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     chainKit: {
       passiveRadius: 1.5,
-      passiveDamage: 500,
+      passiveDamage: 450, // 패치(모든 딜 -10%): 500 → 450, 11레벨 900
       passiveMaxStacks: 3,
       skillCooldown: 7,
       dashRange: 1.5,
@@ -759,12 +819,12 @@ export const FIGHTERS: readonly FighterDef[] = [
       comboWindow: 5,
       pullSpeed: 16,
       chainRange: 4.5,
-      chainDamage: 625, // E2 사슬. 11레벨(×2) 기준 1250
+      chainDamage: 562.5, // E2 사슬. 11레벨(×2) 기준 1125(패치: 모든 딜 -10%)
       stunDuration: 1,
       wRange: 1.5,
       wDash: 0.8,
-      wFlatDamage: 625, // 11레벨(×2) 기준 1250
-      wLostHpDamage: 0.25,
+      wFlatDamage: 562.5, // 11레벨(×2) 기준 1125(패치: 모든 딜 -10%, 1250 → 1125)
+      wLostHpDamage: 0.225, // 잃은 체력 비례도 -10%(0.25 → 0.225)
       wHealFraction: 1,
       stealRange: 7,
       copiedSuperDuration: 15,
@@ -1124,6 +1184,68 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 1.25,
       trap: { count: 3, spacing: 1.6, radius: 1.2, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.0, damage: 800, knockback: 1.25, maxAimRange: 6, chargePerEnemy: 0.05, revealSec: 1, fadeSec: 0.5 },
+    },
+  },
+  {
+    id: 'velika',
+    model: { type: 'primitive' },
+    name: 'VELIKA',
+    role: 'duelist',
+    roleLabel: '결투사형',
+    group: 'fighter',
+    tagline: '차갑게 설계된 사냥 병기. 벽도 그녀를 막지 못한다.',
+    palette: { primary: '#8f9aa6', secondary: '#4a5563', accent: '#6fd6ff', skin: '#d8dde2', dark: '#1d232b' },
+    hp: 3500, // 11레벨 7000(탱커 기준 10000 미만)
+    moveSpeed: 2.45,
+    attack: {
+      name: 'Crescent Sweep',
+      description: '앞쪽 100도 부채꼴을 벤다. 바깥 고리(1.6칸 이상)에 맞은 적은 더 큰 피해와 둔화를 받고, 그 실제 피해의 30%를 회복한다.',
+      kind: 'melee',
+      damage: 750, // 안쪽 적중, 11레벨 1500
+      count: 1,
+      spreadDeg: 100,
+      burstInterval: 0,
+      range: 2.5,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1.4,
+      superChargePerHit: 0.12,
+      outerFrom: 1.6,
+      outerDamage: 1000, // 외곽 적중 총 피해, 11레벨 2000
+      outerSlow: { sec: 1.5, amount: 0.3 },
+      lifestealOuter: 0.3,
+    },
+    super: {
+      name: 'Octagon Lock',
+      description: '궁극기 스틱을 끌어 적을 락온하면 그 적에게 도약해 8각형 구속 영역을 세운다. 락온한 적은 4초 동안 영역 밖으로 나갈 수 없다. 영역을 세운 직후의 평타는 치명타(Q2)가 된다.',
+      kind: 'cage',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 6.5,
+      breaksWalls: false,
+      knockback: 0,
+      cage: { lockRadius: 2, innerRadius: 2.8, durationSec: 4, leapSec: 0.35, sides: 8 },
+    },
+    hookKit: {
+      skillName: 'Anchor Hook',
+      skillDescription: '갈고리를 쏘아 3칸 안의 벽에 붙고(1단), 벽에 붙어 있는 2초 안에 다시 누르면 벽을 뚫고 돌진해 적을 기절시킨다(2단). 2단을 쓰면 5초 동안 평타 2번이 강화 평타(Q1, Q2 치명타)가 된다.',
+      hookRange: 3,
+      hookSpeed: 20,
+      pullSpeed: 14,
+      attachSec: 2,
+      skillCooldown: 7,
+      missCooldown: 3.5,
+      dashRange: 2,
+      dashRangeLocked: 4,
+      dashSpeed: 20,
+      aimConeDeg: 10,
+      aimSearchRange: 5,
+      dashDamage: 625, // 11레벨 1250
+      stunSec: 0.75,
+      strike: { windowSec: 5, uses: 2, range: 2.5, spreadDeg: 70, q1Damage: 900, q2Mult: 1.5, q2MaxHpRatio: 0.25, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // Q1 11레벨 1800, Q2 = Q1×1.5 + 대상 최대 체력 25%
     },
   },
 ];
