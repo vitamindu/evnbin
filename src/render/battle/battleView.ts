@@ -15,6 +15,7 @@ import { ChainLine, ChainSprite, burstTexture, type ChainPath } from './chainFx'
 import { ELEMENT_COLOR, KariaFx } from './kariaFx';
 import { NewFighterFx, type FirePool, type LobFx } from './newFighterFx';
 import { NewFighterFx3 } from './newFighterFx3';
+import { SnareFx } from './snareFx';
 import { EvolveFx } from './evolveFx';
 import { nextPrev } from './tickInterp';
 import { Sim, absorbElement } from '../../game/sim';
@@ -177,6 +178,12 @@ export class BattleView {
   private readonly nfx: NewFighterFx;
   /** TUNER·BASTION·SPARK 이펙트 */
   private readonly nfx3: NewFighterFx3;
+  /** SNARE 화살·덫 이펙트 */
+  private readonly snare: SnareFx;
+  /** SNARE 화살 탄 id → 팀 색(끝나는 자리 이펙트에 쓴다) */
+  private readonly arrowShots = new Map<EntityId, string>();
+  /** 덫 id → 소유 팀(폭발 사건이 올 때는 덫이 이미 목록에서 지워져서 따로 기억한다) */
+  private readonly trapTeam = new Map<EntityId, Team>();
   /** 진화 표시(연보라 원·GRIZZLE 화살표·FISTER 금·PRISM 빛 등, docs/14) */
   private readonly evo: EvolveFx;
   /** SPARK 전기 구슬 탄: 탄 id → 팀 색·포탑 탄 여부(projectileEnd에서 터지는 모양을 정한다) */
@@ -289,6 +296,7 @@ export class BattleView {
     this.nfx = new NewFighterFx(this.scene);
     this.nfx3 = new NewFighterFx3(this.scene);
     this.nfx3.flipped = this.flipped;
+    this.snare = new SnareFx(this.scene);
     this.evo = new EvolveFx(this.scene, (id) => { const r = this.units.get(id)?.model.root.position; return r ? { x: r.x, y: r.z } : undefined; }, (a, d) => this.shakeCamera(a, d));
     this.thunder = new ThunderFx(this.scene);
     this.ember = new EmberFx(this.scene);
@@ -380,10 +388,12 @@ export class BattleView {
         const isMoss = !p.isSuper && owner?.type === 'fighter' && owner.fighterId === 'totem';
         // SPARK 기본 공격·포탑(ownerId가 있는 turret 더미) 탄: 전기 구슬(팀 색 껍데기 + 흰 코어)
         const sentryShot = owner?.type === 'dummy' && isSentry(owner);
+        // SNARE 기본 공격: 가늘고 긴 화살(막대 + 촉 + 깃, 팀 색)
+        const isArrow = !p.isSuper && owner?.type === 'fighter' && owner.fighterId === 'snare';
         const isOrb = !p.isSuper && ((owner?.type === 'fighter' && owner.fighterId === 'spark') || sentryShot);
         // 넓은 탄(REAPER 궁극기, TOTEM 충격파 등): 맞히는 지름과 똑같은 원판 하나가 날아간다(너무 커 보이지 않게)
         const isFan = !!p.fan;
-        const isDisc = !isFan && !ringShot && !isRocket && !isOrb && !isChainShot && !fxSuper && p.radius > 0.4;
+        const isDisc = !isFan && !ringShot && !isRocket && !isOrb && !isArrow && !isChainShot && !fxSuper && p.radius > 0.4;
         // ZEUS 스킨: 로켓 대신 번개창(색은 같은 팀 색 규칙)
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
@@ -398,6 +408,8 @@ export class BattleView {
           ? this.thunder.buildSpear(this.shotColor(owner))
           : isRocket
           ? this.nfx.buildRocket(this.shotColor(owner))
+          : isArrow
+          ? this.snare.buildArrow(this.shotColor(owner))
           : isOrb
           ? this.nfx3.buildOrb(this.shotColor(owner), sentryShot)
           : isDisc
@@ -409,11 +421,15 @@ export class BattleView {
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         this.scene.add(obj);
         s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
+        if (isArrow) {
+          this.arrowShots.set(p.id, this.shotColor(owner));
+          this.snare.muzzle(p.pos, Math.atan2(p.vel.y, p.vel.x), this.shotColor(owner));
+        }
         if (isOrb) {
           this.orbShots.set(p.id, { color: this.shotColor(owner), small: sentryShot });
           this.nfx3.muzzle(p.pos, Math.atan2(p.vel.y, p.vel.x), this.shotColor(owner), sentryShot);
@@ -532,6 +548,14 @@ export class BattleView {
       pool.dispose();
       this.firePools.delete(id);
     }
+
+    // SNARE 덫: 적 팀의 대기 중인 덫은 그리지 않는다(깜빡이는 덫만 모두에게 보인다)
+    for (const t of sim.traps ?? []) this.trapTeam.set(t.id, t.team);
+    if (this.trapTeam.size > 64) {
+      const live = new Set((sim.traps ?? []).map((t) => t.id));
+      for (const id of this.trapTeam.keys()) if (!live.has(id)) this.trapTeam.delete(id);
+    }
+    this.snare.syncTraps(sim.traps ?? [], myTeam, (team) => (team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!));
 
     const lobSeen = new Set<EntityId>();
     for (const l of sim.lobs) {
@@ -929,6 +953,25 @@ export class BattleView {
           this.nfx.barrageReticle(e.center, b?.scatter ?? 1.6, secs, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
         }
+        case 'trapPlaced': {
+          // 소유 팀에게만(서버도 적에게는 이 사건을 안 보낸다. 오프라인 연습장은 한 번 더 막는다)
+          if (this.units.get(e.unitId)?.unit.team !== this.myTeam) break;
+          const spots = e.trapIds.map((id) => this.lastSim?.traps?.find((t) => t.id === id)?.pos).filter((q): q is Vec2 => !!q);
+          this.snare.trapPlaced(spots.length ? spots : [e.pos]);
+          break;
+        }
+        case 'trapBlink': {
+          const tr = this.lastSim?.traps?.find((t) => t.id === e.trapId);
+          this.snare.trapBlink(e.pos, e.step, tr && tr.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!);
+          break;
+        }
+        case 'trapBlast': {
+          const tr = this.trapTeam.get(e.trapId);
+          this.snare.trapBlast(e.pos, e.radius, tr === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!);
+          this.shakeCamera(0.1, 0.22);
+          this.trapTeam.delete(e.trapId);
+          break;
+        }
         case 'wallsBroken':
           for (const t of e.tiles) this.debris({ x: t.x + 0.5, y: t.y + 0.5 });
           break;
@@ -937,7 +980,11 @@ export class BattleView {
           const spearColor = this.thunderShots.get(e.id);
           const emberShot = this.emberShots.get(e.id);
           const orbShot = this.orbShots.get(e.id);
-          if (orbShot) {
+          const arrowColor = this.arrowShots.get(e.id);
+          if (arrowColor) {
+            this.arrowShots.delete(e.id);
+            if (e.reason !== 'range') this.snare.arrowHit(e.pos, arrowColor, e.reason === 'wall');
+          } else if (orbShot) {
             this.orbShots.delete(e.id);
             if (e.reason !== 'range') this.nfx3.orbBurst(e.pos, orbShot.color, orbShot.small);
           } else if (emberShot) {
@@ -1155,6 +1202,8 @@ export class BattleView {
     }
     this.nfx.frame(dt);
     this.nfx3.frame(dt, t);
+    this.snare.update(tickF, t);
+    this.snare.frame(dt);
     this.evo.frame(dt, t);
     this.thunder.frame(dt);
     this.ember.frame(dt);
@@ -1287,6 +1336,28 @@ export class BattleView {
       }
       case 'burst':
       case 'dash': {
+        // SNARE 부채꼴(burstFan): 퍼짐 각도를 발 수로 나눈 방향선 3개(-22.5° / 0° / +22.5°), 길이 = 사거리
+        if (kind === 'burst' && 'burstFan' in d && d.burstFan && d.count > 1) {
+          const half = THREE.MathUtils.degToRad(d.spreadDeg) / 2;
+          for (let i = 0; i < d.count; i++) {
+            const ang = -half + (i * 2 * half) / (d.count - 1);
+            const pivot = new THREE.Group();
+            pivot.rotation.y = -ang;
+            const lineGeo = new THREE.PlaneGeometry(range, 0.2);
+            lineGeo.translate(range / 2, 0, 0);
+            const line = new THREE.Mesh(lineGeo, mat);
+            line.rotation.x = -Math.PI / 2;
+            pivot.add(line);
+            // 화살이 닿는 끝 표시(얇은 사각 점)
+            const tipGeo = new THREE.CircleGeometry(0.2, 16);
+            const tip = new THREE.Mesh(tipGeo, mat);
+            tip.rotation.x = -Math.PI / 2;
+            tip.position.set(range, 0, 0);
+            pivot.add(tip);
+            group.add(pivot);
+          }
+          break;
+        }
         // 넓은 탄(KARIA Q 폭 1.35)은 탄 지름만큼 넓게
         const wide = 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0;
         const width = kind === 'dash' ? 0.9 : wide || 0.35;
@@ -1357,6 +1428,25 @@ export class BattleView {
         group.add(m);
         break;
       }
+      case 'trap': {
+        // SNARE 숨은 덫: 조준 지점을 중심으로 한 정삼각형 꼭짓점 3곳에 덫 크기(반지름 0.6)의 점. 꼭짓점 하나가 조준 방향(+x)이다
+        const tp = 'trap' in d && d.trap ? d.trap : null;
+        const R = (tp?.spacing ?? 1.6) / Math.sqrt(3);
+        const tr = tp?.radius ?? 0.6;
+        const coreMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+        for (let i = 0; i < (tp?.count ?? 3); i++) {
+          const a = (i * Math.PI * 2) / (tp?.count ?? 3);
+          const x = Math.cos(a) * R;
+          const z = Math.sin(a) * R;
+          for (const [geo, mt] of [[new THREE.CircleGeometry(tr, 28), mat], [new THREE.RingGeometry(tr - 0.07, tr, 28), coreMat], [new THREE.CircleGeometry(0.12, 12), coreMat]] as const) {
+            const m = new THREE.Mesh(geo, mt);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(x, 0.01, z);
+            group.add(m);
+          }
+        }
+        break;
+      }
       case 'guard':
         // BASTION 방패: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
         break;
@@ -1420,7 +1510,7 @@ export class BattleView {
     obj = group;
     obj.position.y = 0.03;
     obj.userData.kind = kind === 'barrage' || kind === 'zone' ? 'lob' : kind;
-    obj.userData.range = range;
+    obj.userData.range = kind === 'trap' && 'trap' in d && d.trap ? Math.min(d.trap.maxAimRange, range) : range;
     this.aimRoot.add(obj);
     this.aimShapes.set(key, obj);
     return obj;
@@ -1486,6 +1576,11 @@ export class BattleView {
           c.setPath({ x: sx + px * CHAIN_HAND_SPREAD * side, y: 0.5, z: sz + pz * CHAIN_HAND_SPREAD * side }, { x: 0, y: 0.25, z: 0 }, 1);
         });
       }
+    } else if (shape.userData.kind === 'trap') {
+      // 덫 3개의 중심 = 조준 지점(스틱 길이 비율 × 최대 6.0칸). 삼각형은 꼭짓점 하나가 조준 방향
+      const r = shape.userData.range as number;
+      shape.position.set(p.x + Math.cos(dir) * r * k, 0.03, p.z + Math.sin(dir) * r * k);
+      shape.rotation.y = -dir;
     } else {
       shape.position.set(p.x, 0.03, p.z);
       shape.rotation.y = -dir;
@@ -1947,6 +2042,7 @@ export class BattleView {
     this.karia.dispose();
     this.nfx.dispose();
     this.nfx3.dispose();
+    this.snare.dispose();
     this.evo.dispose();
     this.thunder.dispose();
     this.ember.dispose();

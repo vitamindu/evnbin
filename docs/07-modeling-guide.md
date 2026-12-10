@@ -126,6 +126,11 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - **함정**: `Object3D.lookAt`은 월드 행렬을 써서, 아직 장면에 안 붙은 객체에서는 `updateWorldMatrix(true, false)`를 먼저 부르지 않으면 방향이 틀어진다(번개 줄기가 안 보였던 원인).
 - **정지 화면 확인**(`tests/new-fighters3.spec.ts`): 느린 화면에서는 프레임 하나가 0.2초를 넘기기도 해서 짧은 이펙트가 안 잡힌다. `armFreeze` 프레임 수를 1로 하거나 `nfx3.frame`의 dt를 줄여 먹인다.
 
+## 8-2c. SNARE 임시 모델·이펙트 (`fighterModel.ts` `buildSnare`, `src/render/battle/snareFx.ts`)
+- **임시 도형 모델**: 녹색 몸 + 머리 뒤 깃털 5장(주황·녹·흰) + 주황 얼굴 칠 + 등에 눕혀 멘 큰 활·화살통. `Rig.bow`(`BowRig`: 등의 활/손에 든 활/`setPull`)가 있으면 `attack()`이 반동 대신 `SNARE_DRAW` 시간표로 활을 바꿔 들고 시위를 당긴다(부채꼴 3발 0/0.133/0.267초에 한 발씩 놓음). 다른 파이터에도 `rig.bow`를 쓰면 같은 방식으로 쓸 수 있다.
+- **함정**: 등에 멘 활은 활 평면이 등과 나란해야 한다(처음에 평면을 y-z로 세웠더니 활 끝이 몸 앞으로 튀어나왔다). 짧은 팔(armLen 0.3)로는 활을 멀리 뻗을 수 없어 활을 쥔 손 위치(`handL`)에 맞춰 매 프레임 위치를 계산한다.
+- 이펙트·덫 렌더는 docs/15 §6-1. 눈으로 확인함: 목록·상세(앞·뒤·옆), 화살 3발, 덫 아군 표시·깜빡임·폭발, 조준 표시. 정식 glb·스킨은 아직 없다.
+
 ## 8-3. 번개 코드 이펙트 (ZEUS ORBIT, `src/render/battle/thunderFx.ts`)
 - `SkinEffects.theme: 'thunder'`면 BattleView가 ORBIT 이펙트를 `ThunderFx`로 바꾼다(이미지 파일 없음). 쏜 사람의 스킨(`skinFx(ownerId)`) 기준.
 - 번개창(기본 공격): 앞이 뾰족한 흰 코어+팀 색 밝은 빛줄기 창 + 뒤로 지그재그 번개 줄기(십자 리본 `Bolt`, 0.05초마다 모양을 다시 굴림) + 곁가지. 지나온 길엔 짧은 번쩍임. 적중·벽 `spearBlast`.

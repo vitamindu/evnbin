@@ -44,7 +44,7 @@
 
 ### 조준 표시 규칙 (누락 방지)
 - `AttackKind`/`SuperKind`마다 `aimShape`의 `switch (kind)`에 **반드시 한 줄(case)** 이 있어야 한다. 새 kind를 `src/data/fighters.ts`에 추가하면 `aimShape`도 같이 고친다. (`zone`이 빠져 SHARD 궁극기만 범위가 안 보인 적이 있다. 이번 패치에서 고침.)
-- 모양 표: `spread`·`melee` = 부채꼴(`spreadDeg`) · `burst`/`dash` = 직선(길이 `range`, 폭은 `projectileRadius`×2, 없으면 0.35, dash 0.9) · `shockwave` = 폭×거리 직사각형 · `chain`·`steal` = 가는 직선 · `radial` = 내 주변 원 · `lob` = 지점 원(`aoeRadius`, 웅덩이 반지름 링 포함) · `zone` = 지점 원(`zone.radius`) · `leap` = 지점 작은 원 · `summon` = 소환 위치 원 + 길 · `barrage` = 흩어짐 원 + 낙하 점 · `wave` = TUNER 치유파: 데이터 각도(120°)·사거리 7의 큰 초록 부채꼴 · `guard` = **즉발이라 조준 모양 없음** · `turret` = 설치 위치(앞 `spawnDist`) 원 + 그 자리 중심의 사거리 옅은 링. 
+- 모양 표: `spread`·`melee` = 부채꼴(`spreadDeg`) · `burst`/`dash` = 직선(길이 `range`, 폭은 `projectileRadius`×2, 없으면 0.35, dash 0.9) · `shockwave` = 폭×거리 직사각형 · `chain`·`steal` = 가는 직선 · `radial` = 내 주변 원 · `lob` = 지점 원(`aoeRadius`, 웅덩이 반지름 링 포함) · `zone` = 지점 원(`zone.radius`) · `leap` = 지점 작은 원 · `summon` = 소환 위치 원 + 길 · `barrage` = 흩어짐 원 + 낙하 점 · `wave` = TUNER 치유파: 데이터 각도(120°)·사거리 7의 큰 초록 부채꼴 · `burst`+`burstFan`(SNARE) = 방향선 3개(-22.5°/0°/+22.5°) · `trap`(SNARE) = 조준 지점(최대 6.0) 중심 정삼각형 꼭짓점 3곳의 덫 크기 점 · `guard` = **즉발이라 조준 모양 없음** · `turret` = 설치 위치(앞 `spawnDist`) 원 + 그 자리 중심의 사거리 옅은 링. 
 - **즉발 궁극기**(`guard`, BASTION 방패): 조준이 필요 없으므로 입력 계층(`src/ui/battle/input.ts` `onDown`)이 궁극기 버튼을 **누르는 순간** 바로 발동한다(스틱·조준 표시 없음). 새 즉발 종류를 만들면 `onDown`의 조건과 `tests/aim-coverage.spec.ts`의 `INSTANT` 집합에 추가한다.
 - 지점 조준(`lob`·`zone`·`barrage`·`leap`)은 sim과 같은 최소 거리(`LOB_MIN_DIST`·`ZONE_MIN_DIST` = 1타일)를 쓴다.
 - 방어선: switch에서 아무것도 못 그렸으면(미등록 kind) 사거리 직선이라도 그린다. 그래도 새 kind는 모양을 직접 정의한다.

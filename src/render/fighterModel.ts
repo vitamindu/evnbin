@@ -48,6 +48,16 @@ interface Rig {
   handL: THREE.Object3D;
   handR: THREE.Object3D;
   bodyBaseY: number;
+  /** SNARE: 등의 활과 손에 든 활(기본 공격 때 바꿔 든다) */
+  bow?: BowRig;
+}
+
+/** 활 한 쌍(등에 멘 활 / 손에 든 활)과 당기는 동작에 쓰는 부품 */
+interface BowRig {
+  back: THREE.Group;
+  held: THREE.Group;
+  /** pull: 시위를 당긴 정도(0~) — 손에 든 활의 시위 V자와 걸린 화살을 갱신 */
+  setPull(pull: number): void;
 }
 
 class GeoBag {
@@ -1482,6 +1492,181 @@ function buildSpark(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
+/** 활 하나(원점 = 손잡이, 배(볼록한 쪽)가 +x, 끝이 ±y). 시위는 setPull(d)로 뒤(-x)로 당긴다. 걸린 화살은 pull>0일 때만 보인다 */
+function makeBow(g: GeoBag, R: number, wood: string, wrap: string, withArrow: boolean) {
+  const grp = new THREE.Group();
+  const arc = Math.PI * 0.78;
+  const limbGeo = g.add(new THREE.TorusGeometry(R, 0.028, 6, 26, arc));
+  limbGeo.rotateZ(-arc / 2);
+  limbGeo.translate(-R, 0, 0);
+  const limb = part(limbGeo, toon(wood));
+  grp.add(limb);
+  const tipX = R * Math.cos(arc / 2) - R;
+  const tipY = R * Math.sin(arc / 2);
+  for (const sy of [-1, 1]) {
+    const cap = part(g.add(new THREE.SphereGeometry(0.04, 8, 6)), toon(wrap), { outline: false });
+    cap.position.set(tipX, sy * tipY, 0);
+    grp.add(cap);
+  }
+  const grip = part(g.add(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 8)), toon(wrap), { outline: false });
+  grp.add(grip);
+  const stringMat = glowMat(g, '#f3ead2');
+  const segGeo = g.add(new THREE.BoxGeometry(1, 0.014, 0.014));
+  const segs = [new THREE.Mesh(segGeo, stringMat), new THREE.Mesh(segGeo, stringMat)];
+  grp.add(...segs);
+  let arrow: THREE.Group | null = null;
+  if (withArrow) {
+    arrow = new THREE.Group();
+    const shaft = part(g.add(new THREE.CylinderGeometry(0.016, 0.016, 0.62, 6)), toon('#e9d9b0'), { outline: false });
+    shaft.rotation.z = Math.PI / 2;
+    shaft.position.x = 0.31;
+    const head = part(g.add(new THREE.ConeGeometry(0.04, 0.12, 6)), toon('#cfd6e2'), { outline: false });
+    head.rotation.z = -Math.PI / 2;
+    head.position.x = 0.66;
+    arrow.add(shaft, head);
+    for (const sy of [-1, 1]) {
+      const fl = part(g.add(new THREE.BoxGeometry(0.1, 0.05, 0.008)), toon(sy < 0 ? '#ff7a3c' : '#3f7d3a'), { outline: false });
+      fl.position.set(0.04, sy * 0.025, 0);
+      arrow.add(fl);
+    }
+    grp.add(arrow);
+  }
+  const setPull = (d: number) => {
+    const nx = tipX - d;
+    for (let i = 0; i < 2; i++) {
+      const sy = i === 0 ? 1 : -1;
+      const dx = nx - tipX;
+      const dy = -sy * tipY;
+      segs[i]!.scale.x = Math.hypot(dx, dy);
+      segs[i]!.position.set(tipX + dx / 2, sy * tipY + dy / 2, 0);
+      segs[i]!.rotation.z = Math.atan2(dy, dx);
+    }
+    if (arrow) {
+      arrow.visible = d > 0.01;
+      arrow.position.x = nx;
+    }
+  };
+  setPull(0);
+  return { grp, setPull };
+}
+
+/** SNARE: 정글 사냥꾼. 녹색 튜닉·갈색 바지, 머리 뒤로 퍼진 깃털 장식, 주황 얼굴 칠, 등에 큰 활과 화살통(기본 공격 때 활을 손에 들고 당긴다) */
+function buildSnare(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.56, torsoH: 0.52, torsoD: 0.4, headR: 0.34, headLift: 0.86,
+    legR: 0.115, legLen: 0.24, legX: 0.15, armR: 0.1, armLen: 0.3, shoeH: 0.12,
+  };
+  const green = c.primary;
+  const bark = c.secondary;
+  const orange = c.accent;
+  const leafLight = mix(green, '#c8f08a', 0.45);
+  const rig = buildHumanoid(root, g, p, { top: green, legs: bark, shoes: mix(bark, '#000000', 0.4), skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  const torsoTop = torsoY + p.torsoH / 2;
+  addEyes(rig.head, g, r, { size: 0.2, spread: 0.32, y: 0.0 });
+  // 주황 얼굴 칠: 눈 아래 가로 줄 + 뺨 사선 줄 + 이마 세로 줄
+  const paintGeo = g.add(new THREE.SphereGeometry(1, 10, 8));
+  const paintMat = glowMat(g, orange);
+  const paint = (x: number, y: number, w: number, h: number, rz: number) => {
+    const m = new THREE.Mesh(paintGeo, paintMat);
+    m.position.set(x * r, y * r, onSphere(r, x * r, y * r) + 0.004);
+    m.rotation.order = 'YXZ';
+    m.rotation.set(-Math.asin(Math.max(-0.95, Math.min(0.95, y))), Math.atan2(x, onSphere(1, x, y)), rz);
+    m.scale.set(r * w, r * h, r * 0.025);
+    rig.head.add(m);
+  };
+  for (const sx of [-1, 1]) {
+    paint(sx * 0.42, -0.22, 0.2, 0.034, sx * 0.25);
+    paint(sx * 0.5, -0.34, 0.16, 0.03, sx * 0.55);
+    paint(sx * 0.3, 0.28, 0.034, 0.12, sx * 0.4);
+  }
+  paint(0, 0.5, 0.035, 0.16, 0);
+  // 이마 띠(갈색 + 주황 줄)와 머리 뒤로 퍼진 깃털 5장
+  const band = part(g.add(new THREE.TorusGeometry(r * 0.99, r * 0.07, 6, 28)), toon(bark), { outline: false });
+  band.rotation.x = Math.PI / 2 - 0.12;
+  band.position.y = r * 0.42;
+  rig.head.add(band);
+  const bandStripe = part(g.add(new THREE.TorusGeometry(r * 1.0, r * 0.03, 6, 28)), toon(orange), { outline: false });
+  bandStripe.rotation.x = Math.PI / 2 - 0.12;
+  bandStripe.position.y = r * 0.36;
+  rig.head.add(bandStripe);
+  const featherGeo = g.add(new THREE.SphereGeometry(1, 10, 8));
+  const featherCols = [orange, green, '#ffffff', green, orange];
+  for (let i = 0; i < 5; i++) {
+    const a = (i - 2) * 0.42;
+    const mid = 2 - Math.abs(i - 2);
+    const pivot = new THREE.Group();
+    pivot.position.set(Math.sin(a) * r * 0.82, r * 0.5 + mid * r * 0.05, -r * 0.55);
+    pivot.rotation.set(-0.55 - mid * 0.12, 0, -a * 0.85);
+    const f = part(featherGeo, toon(featherCols[i]!));
+    f.scale.set(r * 0.13, r * 0.78, r * 0.04);
+    f.position.y = r * 0.7;
+    pivot.add(f);
+    const tip = part(featherGeo, toon(i % 2 === 0 ? '#fff3d6' : leafLight), { outline: false });
+    tip.scale.set(r * 0.08, r * 0.2, r * 0.045);
+    tip.position.y = r * 1.32;
+    pivot.add(tip);
+    rig.head.add(pivot);
+  }
+  // 잎사귀 목깃 + 갈색 허리띠·주황 매듭 + 가슴을 비스듬히 지나는 활끈
+  const leafGeo = g.add(new THREE.ConeGeometry(r * 0.2, r * 0.6, 5));
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.2;
+    const lf = part(leafGeo, toon(i % 2 ? green : leafLight), { outline: false });
+    lf.position.set(Math.sin(a) * p.torsoW * 0.42, torsoTop - 0.02, Math.cos(a) * p.torsoD * 0.45);
+    lf.rotation.set(Math.cos(a) * 1.15, 0, -Math.sin(a) * 1.15);
+    lf.scale.z = 0.5;
+    rig.body.add(lf);
+  }
+  const belt = part(g.add(new RoundedBoxGeometry(p.torsoW * 1.05, 0.08, p.torsoD * 1.08, 2, 0.03)), toon(bark), { outline: false });
+  belt.position.y = torsoY - p.torsoH * 0.34;
+  rig.body.add(belt);
+  const knot = part(g.add(new THREE.SphereGeometry(0.05, 8, 6)), toon(orange), { outline: false });
+  knot.position.set(0.1, belt.position.y, p.torsoD * 0.55);
+  rig.body.add(knot);
+  const sling = part(g.add(new RoundedBoxGeometry(0.08, p.torsoH * 1.25, p.torsoD * 1.06, 2, 0.02)), toon(bark), { outline: false });
+  sling.position.set(0, torsoY, 0);
+  sling.rotation.z = 0.62;
+  rig.body.add(sling);
+  // 등: 화살통(기울어진 통 + 화살 3대)
+  const quiver = new THREE.Group();
+  quiver.position.set(0.17, torsoY + 0.02, -p.torsoD / 2 - 0.1);
+  quiver.rotation.z = -0.38;
+  quiver.add(part(g.add(new THREE.CylinderGeometry(0.075, 0.065, 0.46, 10)), toon(mix(bark, '#000000', 0.15))));
+  const arrowShaft = g.add(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 5));
+  const arrowFletch = g.add(new THREE.ConeGeometry(0.035, 0.1, 5));
+  for (let i = 0; i < 3; i++) {
+    const sh = part(arrowShaft, toon('#e9d9b0'), { outline: false });
+    sh.position.set((i - 1) * 0.04, 0.3, 0);
+    const fl = part(arrowFletch, toon(i === 1 ? green : orange), { outline: false });
+    fl.position.set((i - 1) * 0.04, 0.4, 0);
+    quiver.add(sh, fl);
+  }
+  rig.body.add(quiver);
+  // 등에 멘 큰 활(배가 바깥 = -z, 어깨에서 비스듬히)과 손에 드는 활(평소에는 숨김)
+  const wood = mix(bark, '#d9a05a', 0.35);
+  const back = makeBow(g, 0.58, wood, orange, false);
+  // 등에 붙여 눕힌 활: 활이 이루는 평면이 등과 나란하고(뒤에서 보면 큰 'D'), 어깨에서 허리 쪽으로 비스듬히
+  back.grp.position.set(-0.04, torsoY + 0.02, -p.torsoD / 2 - 0.07);
+  back.grp.rotation.set(0, 0, 0.55);
+  rig.body.add(back.grp);
+  const held = makeBow(g, 0.5, wood, orange, true);
+  held.grp.visible = false;
+  rig.body.add(held.grp);
+  rig.bow = { back: back.grp, held: held.grp, setPull: held.setPull };
+  for (const arm of [rig.armL, rig.armR]) {
+    const cuff = part(g.add(new THREE.TorusGeometry(p.armR * 1.05, p.armR * 0.3, 6, 14)), toon(orange), { outline: false });
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, -(p.armLen + p.armR * 0.1), 0);
+    arm.add(cuff);
+  }
+  rig.armR.rotation.set(-0.12, 0, 0.1);
+  rig.armL.rotation.set(-0.1, 0, -0.1);
+  return rig;
+}
+
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -1501,6 +1686,7 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   tuner: buildTuner,
   bastion: buildBastion,
   spark: buildSpark,
+  snare: buildSnare,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */
@@ -1508,6 +1694,20 @@ const IDLE: Partial<Record<FighterId, { speed: number; bob: number }>> = {
   rivet: { speed: 2.6, bob: 0.025 },
   volley: { speed: 2.0, bob: 0.018 },
   boulder: { speed: 1.6, bob: 0.03 },
+};
+
+/** SNARE 활 당기기 동작(초): 발사는 0 / 0.133 / 0.267초(sim의 0·4·8틱), 이후 내려놓는다 */
+const SNARE_DRAW = {
+  shots: [0, 0.133, 0.267],
+  raise: 0.07,
+  release: 0.035,
+  redraw: 0.09,
+  relaxAfter: 0.2,
+  holdUntil: 0.5,
+  total: 0.66,
+  pull: 0.3,
+  armL: { x: -1.3, y: 0, z: 0.3 },
+  armR: { x: -0.7, y: 0, z: -0.85 },
 };
 
 /** opts.skin: 입힌 스킨 id(src/data/skins.ts). 그 캐릭터의 스킨이면 외형만 바꾼다 */
@@ -1532,6 +1732,11 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
   let walk = 0;
   let walkPhase = 0;
   let recoil = 0;
+  // SNARE: 기본 공격 때 등의 활을 손에 들고 시위를 당긴다(부채꼴 3발 = 0 / 0.133 / 0.267초에 한 발씩 놓는다)
+  const baseL = rig.armL.rotation.clone();
+  const baseR = rig.armR.rotation.clone();
+  let drawT = -1;
+  const tmp = new THREE.Vector3();
 
   return {
     id: def.id,
@@ -1559,6 +1764,38 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
         rig.body.position.z = 0;
       }
 
+      if (rig.bow) {
+        const b = rig.bow;
+        if (drawT >= 0) drawT += dt;
+        const D = SNARE_DRAW;
+        if (drawT >= 0 && drawT < D.total) {
+          // 팔 올림(빠르게) → 3발 동안 유지 → 내림
+          const up = Math.min(1, drawT / D.raise);
+          const down = Math.min(1, Math.max(0, (drawT - D.holdUntil) / (D.total - D.holdUntil)));
+          const k = (1 - Math.pow(1 - up, 2)) * (1 - down * down);
+          // 마지막으로 놓은 발 이후 경과 시간으로 시위를 놓았다 다시 당긴다
+          let since = drawT;
+          for (const ts of D.shots) if (drawT >= ts) since = drawT - ts;
+          const pulled = drawT > D.shots[2]! + D.relaxAfter ? 0 : since < D.release ? 0 : Math.min(1, (since - D.release) / D.redraw);
+          rig.armL.rotation.set(THREE.MathUtils.lerp(rig.armL.rotation.x, D.armL.x, k), baseL.y + (D.armL.y - baseL.y) * k, baseL.z + (D.armL.z - baseL.z) * k);
+          rig.armR.rotation.set(THREE.MathUtils.lerp(rig.armR.rotation.x, D.armR.x, k), baseR.y + (D.armR.y - baseR.y) * k, baseR.z + (D.armR.z - baseR.z) * k);
+          rig.body.rotation.x -= 0.1 * k;
+          b.back.visible = false;
+          b.held.visible = true;
+          // 손에 든 활: 왼손 위치에서 배가 앞(+z)으로 향한다
+          rig.armL.updateMatrix();
+          tmp.copy(rig.handL.position).applyEuler(rig.armL.rotation).add(rig.armL.position);
+          b.held.position.set(tmp.x, tmp.y + 0.02, tmp.z + 0.06);
+          b.held.rotation.set(0, -Math.PI / 2, 0);
+          b.held.scale.setScalar(0.4 + 0.6 * k);
+          b.setPull(D.pull * pulled * k);
+        } else {
+          if (drawT >= D.total) drawT = -1;
+          b.back.visible = true;
+          b.held.visible = false;
+        }
+      }
+
       if (celebrateT >= 0) {
         celebrateT += dt;
         const d = 0.7;
@@ -1578,7 +1815,8 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
       moving = m;
     },
     attack() {
-      recoil = 1;
+      if (rig.bow) drawT = 0;
+      else recoil = 1;
     },
     dispose() {
       g.dispose();
