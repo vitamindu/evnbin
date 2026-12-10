@@ -169,7 +169,7 @@ describe('MITE 평타: 폭탄 던지기', () => {
   });
 });
 
-describe('MITE 폭탄: 접촉 폭발(단일 대상)', () => {
+describe('MITE 폭탄: 접촉 폭발(반경 1.2 범위)', () => {
   /** 폭탄이 놓일 중심 (cx, 7.5)에 적이 서 있게 하고, 착지까지 기다린다 */
   function armed(o: SceneOpts = {}) {
     const s = scene({ ...o });
@@ -199,19 +199,19 @@ describe('MITE 폭탄: 접촉 폭발(단일 대상)', () => {
     expect(Number.isInteger(total)).toBe(true);
   });
 
-  it('한 폭탄은 정확히 한 명에게만(두 적이 같은 폭탄 한 개에만 닿도록 외진 곳에서)', () => {
-    // 폭탄이 하나만 놓이도록 꼭짓점 둘을 벽으로 막는다
-    const marks: Array<[number, number, string]> = [];
-    const { sim, me, foes } = scene({ foes: [[20, 7.5], [20.4, 7.5]], marks });
+  it('접촉하면 반경 1.2(+몸 반지름) 범위 피해: 닿지 않았어도 범위 안 적은 맞고, 밖은 안 맞고, 대상당 1번만', () => {
+    const { sim, me, foes } = scene({ foes: [[20, 7.5], [20.4, 7.5], [21.0, 7.5], [24, 7.5]], marks: [] });
     me.pos = { x: 15.5, y: 7.5 };
-    // 직접 폭탄 하나를 만든다(엔진 상태 주입): 단일 대상 검증용
     sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 20.2, y: 7.5 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
     const evs = run(sim, 2);
     const blasts = ofType(evs, 'mineBlast');
     expect(blasts).toHaveLength(1);
     expect(blasts[0]!.auto).toBe(false);
-    expect(blasts[0]!.targetId).toBe(foes[0]!.id); // 중심에 더 가까운 쪽(20.0이 20.4보다 0.2 대 0.2... 동률이면 units 순서가 앞선 쪽)
-    expect(dealt(foes[0]!) + dealt(foes[1]!)).toBe(A.damage);
+    expect(blasts[0]!.radius).toBe(MK.blastRadius);
+    expect(dealt(foes[0]!)).toBe(A.damage);
+    expect(dealt(foes[1]!)).toBe(A.damage);
+    expect(dealt(foes[2]!)).toBe(A.damage); // 접촉 반지름 0.5 밖(0.8)이지만 폭발 반경 안
+    expect(dealt(foes[3]!)).toBe(0);
     expect(sim.mines.find((m) => m.id === 9001)).toBeUndefined();
   });
 
@@ -268,7 +268,7 @@ describe('MITE 폭탄: 3초 자동 소멸(피해 없음)', () => {
   it('착지 3초 뒤 소멸 사건(auto)만 나가고 피해·넉백은 없다(폭탄 가까이 선 적·소환물도 안 다친다)', () => {
     const { sim, me, foes } = scene({ foes: [[20, 7.5]] });
     me.pos = { x: 15.5, y: 7.5 };
-    // 적이 폭탄 반지름 밖(1.1칸)에 서 있다(소멸은 피해 없음)
+    // 적이 폭탄 반지름 밖(1.1칸)이지만 연출 반경(1.2) 안에 서 있다
     sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 18.9, y: 7.5 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: secToTicks(MK.lifeSec) });
     const evs = run(sim, secToTicks(MK.lifeSec) + 2);
     const blasts = ofType(evs, 'mineBlast');
@@ -276,7 +276,6 @@ describe('MITE 폭탄: 3초 자동 소멸(피해 없음)', () => {
     expect(blasts[0]!.auto).toBe(true);
     expect(blasts[0]!.targetId).toBeNull();
     expect(blasts[0]!.radius).toBe(MK.blastRadius);
-    expect(MK.blastRadius).toBe(MK.radius); // 연출 반경 = 접촉 판정 반경
     expect(ofType(evs, 'hit')).toHaveLength(0);
     expect(dealt(foes[0]!)).toBe(0);
     expect(foes[0]!.pos).toEqual({ x: 20, y: 7.5 });

@@ -290,19 +290,17 @@ export class MiteFx {
         this.smoke(pos, 0.3, 0.2 + Math.random() * 0.1, '#9aa0ad', 0.55, 0.5, 0.5, { x: Math.cos(a) * 0.25, y: Math.sin(a) * 0.25 });
       }
       this.sparks(pos, 6, 1.2, ['#ffd24a', '#c9ccd2'], 0.05, 0.4);
-      this.ring(pos, radius, color, 0.35, 0.3, true, 0.5);
+      this.ring(pos, Math.max(0.6, radius * 0.7), color, 0.35, 0.3, true, 0.5);
       return;
     }
     // 접촉 폭발: 불덩이 + 흰 번쩍 + 충격 링(팀 색) + 불꽃 + 연기
-    // 연출 크기는 판정 반경(radius = 데이터 blastRadius = 접촉 반지름)에 맞춘다: 링 최대 = radius, 불덩이·불꽃·연기도 비례
-    const r = radius;
-    const k = r / 1.2;
-    this.flash(pos, 0.45, 0.35 * k, '#fff6c8', 0.14, 2.2);
-    this.flash(pos, 0.45, 0.4 * k, '#ff9a2a', 0.34, 2.8);
-    this.ring(pos, r, color, 0.4, 0.2);
+    const r = Math.max(1.2, radius);
+    this.flash(pos, 0.45, 0.35, '#fff6c8', 0.14, 2.2);
+    this.flash(pos, 0.45, 0.4, '#ff9a2a', 0.34, 2.8);
+    this.ring(pos, r * 1.05, color, 0.4, 0.2);
     this.ring(pos, r * 0.7, '#ffffff', 0.28, 0.2, true, 0.8);
-    this.sparks(pos, 12, 3.2 * Math.max(0.5, k), ['#ffd24a', '#ff7a2a', '#ffffff'], 0.08, 0.55);
-    this.smoke(pos, 0.4, 0.38 * Math.max(0.5, k), '#5b6070', 0.7, 0.8, 0.55, { x: 0.1, y: -0.1 });
+    this.sparks(pos, 12, 3.2, ['#ffd24a', '#ff7a2a', '#ffffff'], 0.08, 0.55);
+    this.smoke(pos, 0.4, 0.38, '#5b6070', 0.7, 0.8, 0.55, { x: 0.1, y: -0.1 });
     this.shake(0.07, 0.16);
   }
 

@@ -1569,7 +1569,7 @@ export class Sim implements SimView {
 
   /**
    * 폭탄 한 틱(mines 배열 순서 = 결정적). 착지한 폭탄: 수명이 다 되면 피해 없이 소멸(mineBlast auto),
-   * 아니면 적 파이터·허수아비(소환물 제외, 몸 중심이 반지름 안)가 닿으면 즉시 폭발해 가장 가까운(같으면 units 순서가 앞선) 1명만 피해.
+   * 아니면 적 파이터·허수아비(소환물 제외, 몸 중심이 접촉 반지름 안)가 닿으면 즉시 폭발해 반경 blastRadius(+몸 반지름) 안의 모든 적(소환물 포함)이 피해.
    * 한 폭탄이 터져도 나머지는 그대로다(겹친 폭탄은 다음 틱에 각자 닿은 적에게 터진다)
    */
   /** 지난 틱 끝 위치(접촉 폭탄의 쓸기 판정용). 폭탄이 없으면 기록하지 않는다 */
@@ -1615,10 +1615,16 @@ export class Sim implements SimView {
       }
       this.events.push({ type: 'mineBlast', mineId: m.id, unitId: m.ownerId, pos: { ...m.pos }, auto: false, targetId: target.id, radius: mk.blastRadius });
       const owner = this.getUnit(m.ownerId);
-      if (!target.alive) continue; // 같은 틱 앞선 폭탄에 이미 쓰러졌다
+      // 접촉(트리거)되면 반경 blastRadius(대상 몸 반지름 포함) 안의 모든 적(소환물 포함)이 피해. 한 폭발에서 대상당 1번, 다른 폭탄은 연쇄 없음
       const dead = !owner || !owner.alive;
       if (dead) this.suppressCharge = true;
-      this.damage(target, getFighter('mite').attack.damage, m.ownerId, false);
+      const dmg = getFighter('mite').attack.damage;
+      for (const u of this.units) {
+        if (!isHittable(u) || u.team === m.team) continue;
+        if (dist(u.pos, m.pos) > mk.blastRadius + u.radius) continue;
+        this.damage(u, dmg, m.ownerId, false);
+        if (this.over) break;
+      }
       this.suppressCharge = false;
     }
   }
