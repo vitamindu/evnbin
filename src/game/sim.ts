@@ -2850,7 +2850,7 @@ export class Sim implements SimView {
     return best;
   }
 
-  /** 락온한 적에게 도약 시작(leapSec). 도약 중에는 맞을 수 있다(무적 아님). 도착하면 영역(placeCage) */
+  /** 락온한 적에게 도약 시작(leapSec). 도약 중에는 대상 지정 불가(공중 상태, isAirborne). 도착하면 영역(placeCage) */
   private startCageLeap(f: Fighter, spec: ShotSpec, target: Unit) {
     const c = spec.cage!;
     const from = { ...f.pos };

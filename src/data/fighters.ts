@@ -1330,7 +1330,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '동전 한 닢이면 충분해. 게임은 이제부터야.',
     palette: { primary: '#8a4dff', secondary: '#1c1b3a', accent: '#34e6d0', skin: '#e9b98f', dark: '#0d0c22' },
     hp: 4950, // 11레벨 9900(탱커 기준 10000 미만)
-    moveSpeed: 1.38, // 2.4.1: 2.3 → 1.38(×0.6)
+    moveSpeed: 2.07, // 2.4.1: 2.3 → 1.38(×0.6), 이후 ×1.5 → 2.07
     attack: {
       name: 'Pixel Burst',
       description: '가는 빛줄기 여섯 발을 차례로 쏴요. 멀리서도 좁게 모여 날아가요.',

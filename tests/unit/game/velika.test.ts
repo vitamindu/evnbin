@@ -1,3 +1,4 @@
+import { isHittable } from '../../../src/game/status';
 import { describe, expect, it } from 'vitest';
 import { getFighter, hasMobilitySkill, hasSkillButton } from '../../../src/data/fighters';
 import { EVOLUTION_ABILITY } from '../../../src/data/evolution';
@@ -485,6 +486,20 @@ describe('R 구속 영역', () => {
     expect(Math.abs(foe.pos.y - c.pos.y)).toBeLessThanOrEqual(edge + 1e-6);
     const end = runUntil(ctx.sim, () => ctx.sim.cages.length === 0, secToTicks(V.super.cage!.durationSec) + 10);
     expect(ofType(end, 'cageEnd')[0]!.reason).toBe('time');
+  });
+
+  it('R 시전부터 내려찍기(착지)까지는 대상 지정 불가·피해 면역, 착지하면 풀린다', () => {
+    const ctx = ready();
+    cast(ctx, { x: 2 / V.super.range, y: 0 });
+    expect(ctx.me.action?.kind).toBe('cageLeap');
+    expect(isHittable(ctx.me)).toBe(false);
+    const hp0 = ctx.me.hp;
+    // 도약 중에 적이 때려도(평타 판정이 닿는 거리) 피해가 없다
+    ctx.foes[0]!.pos = { x: ctx.me.pos.x + 0.8, y: ctx.me.pos.y };
+    runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30);
+    expect(ctx.me.hp).toBe(hp0);
+    expect(ctx.me.action?.kind).not.toBe('cageLeap');
+    expect(isHittable(ctx.me)).toBe(true);
   });
 
   it('대상이 죽으면 영역이 풀린다', () => {
