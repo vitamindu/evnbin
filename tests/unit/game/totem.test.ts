@@ -31,10 +31,10 @@ describe('TOTEM 스탯·분류', () => {
 });
 
 describe('TOTEM 기본 공격 Moss Slam: 일직선 관통 충격파', () => {
-  it('수치: 피해 1000(11레벨 2000), 사거리 4.0, 탄속 12, 관통, 맞히는 폭 0.9~1.1', () => {
+  it('수치: 피해 900(11레벨 1800), 사거리 4.0, 탄속 12, 관통, 맞히는 폭 0.9~1.1', () => {
     expect(A.kind).toBe('burst');
-    expect(A.damage).toBe(1000);
-    expect(A.damage * powerMult(11)).toBe(2000);
+    expect(A.damage).toBe(900);
+    expect(A.damage * powerMult(11)).toBe(1800);
     expect(A.range).toBe(4);
     expect(A.projectileSpeed).toBe(12);
     expect(A.pierce).toBe(true);
@@ -99,7 +99,7 @@ describe('TOTEM 기본 공격 Moss Slam: 일직선 관통 충격파', () => {
     expect(behind!.hp).toBe(behind!.maxHp);
   });
 
-  it('11레벨(power)이면 피해 2000', () => {
+  it('11레벨(power)이면 피해 1800', () => {
     const sim = new Sim({
       map: testMap(20, 11, [[3, 5, 'A'], [6, 5, 'd']]),
       seed: 1,
@@ -109,7 +109,7 @@ describe('TOTEM 기본 공격 Moss Slam: 일직선 관통 충격파', () => {
     const p = fighters(sim)[0]!;
     tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
     const hits = ofType(run(sim, 30), 'hit');
-    expect(hits[0]!.damage).toBe(2000);
+    expect(hits[0]!.damage).toBe(1800);
   });
 });
 

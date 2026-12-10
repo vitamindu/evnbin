@@ -176,7 +176,7 @@ describe('진화 ALEMBIC: 평타 폭발이 아군에게 평타 피해의 50% 회
   });
 });
 
-describe('진화 TUNER: 궁극기 적 피해 1000(11레벨), 평타 팀원 고정 700 회복', () => {
+describe('진화 TUNER: 궁극기 적 피해 800(11레벨), 평타 팀원 고정 550 회복', () => {
   const cfg = EVOLUTION_ABILITY.tuner;
   const hitAlly = (evolved: boolean, ax: number) => {
     const { sim, a, t, ally } = duel('tuner', evolved, 5.5, 25.5, { ally: true });
@@ -186,7 +186,7 @@ describe('진화 TUNER: 궁극기 적 피해 1000(11레벨), 평타 팀원 고�
     const ev = tick(sim, { [a.id]: attack({ x: 1, y: 0 }) });
     return { sim, a, t, ally: ally!, ev };
   };
-  it('부채꼴 안 팀원에게 고정 700(자신 제외), 배율 없음', () => {
+  it('부채꼴 안 팀원에게 고정 550(자신 제외), 배율 없음', () => {
     const r = hitAlly(true, 7.5);
     expect(ofType(r.ev, 'heal')).toEqual([{ type: 'heal', targetId: r.ally.id, amount: cfg.attackHeal, pos: expect.anything(), sourceId: r.a.id }]);
     expect(r.a.hp).toBe(r.a.maxHp - 3000);
@@ -215,12 +215,13 @@ describe('진화 TUNER: 궁극기 적 피해 1000(11레벨), 평타 팀원 고�
     const ev = [...tick(sim, { [a.id]: superIn({ x: 1, y: 0 }) }), ...run(sim, 40)];
     return { sim, a, t, ally: ally!, ev };
   };
-  it('궁극기: 부채꼴 안 적에게 한 번 500×레벨 → ×1.1, 아군 치유는 그대로', () => {
+  it('궁극기: 부채꼴 안 적에게 한 번 400×레벨 → ×1.1, 아군 치유는 그대로', () => {
     const r = wave(true, 11);
     const hits = ofType(r.ev, 'hit').filter((h) => h.targetId === r.t.id);
     expect(hits).toHaveLength(1);
     expect(hits[0]!.damage).toBe(Math.round(Math.round(cfg.superDamage * powerMult(11)) * EVOLUTION_DAMAGE_MULT));
-    expect(Math.round(cfg.superDamage * powerMult(11))).toBe(1000);
+    expect(Math.round(cfg.superDamage * powerMult(11))).toBe(800);
+    expect(cfg.attackHeal).toBe(550);
     expect(hits[0]!.isSuper).toBe(true);
     expect(ofType(r.ev, 'heal').some((h) => h.targetId === r.ally.id)).toBe(true);
   });
@@ -286,7 +287,7 @@ describe('진화 BASTION: 수풀에서 궁극기 충전·체력 회복·피해 �
   });
 });
 
-describe('진화 SPARK: 포탑 0.2초마다 500(11레벨), 궁극기 충전 +20%', () => {
+describe('진화 SPARK: 포탑 0.2초마다 300(11레벨), 궁극기 충전 +20%', () => {
   const cfg = EVOLUTION_ABILITY.spark;
   const T = getFighter('spark').super.turret!;
   const turret = (evolved: boolean, power = 1) => {
@@ -298,12 +299,12 @@ describe('진화 SPARK: 포탑 0.2초마다 500(11레벨), 궁극기 충전 +20%
     const ev = run(sim, secToTicks(T.spawnDelay) + secToTicks(3));
     return { sim, a, t, hits: ofType(ev, 'hit').filter((h) => h.targetId === t.id) };
   };
-  it('발사 간격 0.2초(6틱), 한 발 피해 11레벨 500 → ×1.1', () => {
+  it('발사 간격 0.2초(6틱), 한 발 피해 11레벨 300 → ×1.1', () => {
     const e = turret(true, 11);
     const n = turret(false, 11);
     expect(e.hits.length).toBeGreaterThan(n.hits.length * 2);
     expect(e.hits[0]!.damage).toBe(Math.round(Math.round(cfg.turretDamage * powerMult(11)) * EVOLUTION_DAMAGE_MULT));
-    expect(Math.round(cfg.turretDamage * powerMult(11))).toBe(500);
+    expect(Math.round(cfg.turretDamage * powerMult(11))).toBe(300);
     expect(n.hits[0]!.damage).toBe(Math.round(T.damage * powerMult(11)));
     const ticks = e.sim.tick; // 시간 간격: 연속 명중 사이는 6틱
     expect(ticks).toBeGreaterThan(0);

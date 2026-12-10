@@ -16,9 +16,9 @@ export const EVOLUTION_DAMAGE_MULT = 1.1;
 /** 파이터별 진화 능력 설명(공통 체력 +10%·피해 +10% 외의 고유 능력). UI가 보여 준다 */
 export const EVOLUTION_TEXT: Record<FighterId, string> = {
   rivet: '궁극기에 적중한 대상을 3초간 30% 둔화시킨다.',
-  volley: '이동속도 +13%, 사거리 +1칸.',
+  volley: '이동속도 +7%, 사거리 +1칸.',
   boulder: '체력이 50% 이하일 때 재장전 속도가 2배가 된다(몸이 약간 붉게 변한다).',
-  hinako: '평타가 적중하면 평타 0.7칸이 즉시 재장전된다.',
+  hinako: '평타가 적중하면 평타 0.5칸이 즉시 재장전된다.',
   fuse: '자신의 폭탄에 자기가 맞으면 1초간 공중부양해 이동한다(궁극기에 맞으면 더 멀리 날아간다).',
   shard: '평타가 최대 사거리에 닿으면 파편이 바깥쪽으로 회전하며 흩어진다.',
   grizzle: '궁극기를 사용하면 3초간 이동속도 +20%.',
@@ -28,11 +28,11 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   chainer: 'E 스킬 쿨타임이 5초가 된다.',
   karia: '대지 평타 피해 2배(원래 1.6배), 수풀 평타 은신 +0.5초, 물 평타 속박 +0.5초.',
   totem: '소환수 체력 +2000, 이동속도 +20%, 피해량 +20%.',
-  orbit: '15초마다 강력 로켓이 장전되고, 다음 평타가 강력 로켓이 된다(피격 범위 1.5배, 반경 1칸 이내 벽 파괴).',
+  orbit: '10초마다 강력 로켓이 장전되고, 다음 평타가 강력 로켓이 된다(피격 범위 1.5배, 반경 1칸 이내 벽 파괴).',
   alembic: '평타가 아군에게는 50%의 회복을 제공한다.',
-  tuner: '궁극기가 적에게 1000 피해를 주고, 평타가 팀원에게 적중하면 체력 700을 회복한다(자신 제외).',
+  tuner: '궁극기가 적에게 800 피해를 주고, 평타가 팀원에게 적중하면 체력 550을 회복한다(자신 제외).',
   bastion: '수풀에 있으면 궁극기 충전, 체력 회복, 피해가 +10%.',
-  spark: '포탑이 0.2초마다 500 피해를 주고, 궁극기 충전 속도 +20%.',
+  spark: '포탑이 0.2초마다 300 피해를 주고, 궁극기 충전 속도 +20%.',
   snare: '궁극기 덫의 폭발에 넉백 대신 2초 기절이 붙는다.',
   mite: '궁극기 머리가 폭발하면 그 자리에 육각형 모양으로 폭탄 여섯 개가 깔린다.',
   arcade: '궁극기 영역 안의 아군은 이동 속도 +25%.',
@@ -46,12 +46,12 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
 export const EVOLUTION_ABILITY = {
   /** RIVET: 궁극기에 맞은 대상(파이터)을 slowSec초 동안 slow(0~1) 비율로 둔화 */
   rivet: { slowSec: 3, slow: 0.3 },
-  /** VOLLEY: 이동속도 배율(1.13 = +13%), 기본 공격·궁극기 사거리 +rangeBonus칸 */
-  volley: { moveSpeedMult: 1.13, rangeBonus: 1 },
+  /** VOLLEY: 이동속도 배율(1.07 = +7%, 2.5.0: 1.13 → 1.07), 기본 공격·궁극기 사거리 +rangeBonus칸 */
+  volley: { moveSpeedMult: 1.07, rangeBonus: 1 },
   /** BOULDER: hp/maxHp가 hpRatio 이하(같으면 포함)일 때 재장전 속도 reloadMult배. 렌더는 boulderEnraged()로 붉게 */
   boulder: { hpRatio: 0.5, reloadMult: 2 },
   /** HINAKO: 평타 적중 한 번마다 탄창 reloadOnHit칸 즉시 재장전(최대치 이내) */
-  hinako: { reloadOnHit: 0.7 },
+  hinako: { reloadOnHit: 0.5 }, // 2.5.0: 0.7 → 0.5
   /**
    * FUSE: 자기 폭탄 폭발 범위에 자신이 들어 있으면 sec초 공중부양 이동(폭발 중심 반대 방향).
    * distance = 평타 폭탄, distanceSuper = 궁극기 폭탄(더 멀리)
@@ -84,15 +84,15 @@ export const EVOLUTION_ABILITY = {
    * ORBIT: loadSec초마다 강력 로켓이 장전된다(장전된 동안은 시간이 흐르지 않고, 쏘면 그 순간부터 다시 센다).
    * 다음 평타 로켓은 피격 반지름 ×hitRadiusMult, 끝나는 자리(적중·벽·사거리 끝) 반지름 wallBreakRadius칸의 부서지는 벽을 부순다
    */
-  orbit: { loadSec: 15, hitRadiusMult: 1.5, wallBreakRadius: 1 },
+  orbit: { loadSec: 10, hitRadiusMult: 1.5, wallBreakRadius: 1 }, // 2.5.0: loadSec 15 → 10
   /** ALEMBIC: 평타 폭발이 범위 안 아군(자신 제외) 파이터를 평타 피해(레벨·진화 배율 적용 뒤)의 healRatio만큼 회복 */
   alembic: { healRatio: 0.5 },
-  /** TUNER: 궁극기 치유파가 부채꼴 안 적에게 superDamage(1레벨 기본값. 11레벨 1000 = 500×2), 평타가 팀원(자신 제외)에게 닿으면 고정 attackHeal 회복 */
-  tuner: { superDamage: 500, attackHeal: 700 },
+  /** TUNER: 궁극기 치유파가 부채꼴 안 적에게 superDamage(1레벨 기본값. 11레벨 800 = 400×2; 2.5.0: 1000 → 800), 평타가 팀원(자신 제외)에게 닿으면 고정 attackHeal 회복 */
+  tuner: { superDamage: 400, attackHeal: 550 }, // 2.5.0: superDamage 500 → 400, attackHeal 700 → 550
   /** BASTION: 수풀(inBush)에 있는 동안 궁극기 충전량 ×chargeMult, 최대 체력의 regenPerSec/초 추가 회복(전투 중에도), 피해 ×damageMult */
   bastion: { chargeMult: 1.3, regenPerSec: 0.03, damageMult: 1.1 },
-  /** SPARK: 포탑 발사 간격 turretInterval초, 한 발 피해 turretDamage(1레벨 기본값. 11레벨 500 = 250×2), 궁극기 충전량 ×chargeMult */
-  spark: { turretInterval: 0.2, turretDamage: 250, chargeMult: 1.2 },
+  /** SPARK: 포탑 발사 간격 turretInterval초, 한 발 피해 turretDamage(1레벨 기본값. 11레벨 300 = 150×2; 2.5.0: 500 → 300), 궁극기 충전량 ×chargeMult */
+  spark: { turretInterval: 0.2, turretDamage: 150, chargeMult: 1.2 },
   /** SNARE: 궁극기 덫 폭발의 넉백이 사라지고 대신 stunSec초 기절 */
   snare: { stunSec: 2 },
   /** VELIKA: E2 돌진 기절 e2StunSec초(기본 0.75), 궁극기 영역에 갇힌 대상이 영역이 끝날 때까지 VELIKA의 모든 피해원에 대해 받는 추가 피해 비율(0.25 = +25%) */

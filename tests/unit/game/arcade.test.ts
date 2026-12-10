@@ -376,7 +376,7 @@ describe('ARCADE 궁극기: 오락실 기계', () => {
 
   it('effectiveMoveSpeed: arcadeSpeed 필드가 켜지면 ×1.25(다른 진화와 곱)', () => {
     expect(effectiveMoveSpeed({ fighterId: 'hinako', arcadeSpeed: true }, 2, 0)).toBeCloseTo(2.5, 9);
-    expect(effectiveMoveSpeed({ fighterId: 'volley', evolved: true, arcadeSpeed: true }, 2, 0)).toBeCloseTo(2 * 1.13 * 1.25, 9);
+    expect(effectiveMoveSpeed({ fighterId: 'volley', evolved: true, arcadeSpeed: true }, 2, 0)).toBeCloseTo(2 * 1.07 * 1.25, 9);
     expect(effectiveMoveSpeed({ fighterId: 'hinako' }, 2, 0)).toBe(2);
   });
 

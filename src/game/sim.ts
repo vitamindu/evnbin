@@ -178,6 +178,8 @@ export interface ShotSpec {
   fuse: number;
   /** lob: 땅에 떨어진 뒤 터지기까지(초) */
   lobFuse: number;
+  /** lob: 최소 던지는 거리(타일). 기본 LOB_MIN_DIST, 데이터 minAim이 있으면 그 값(FUSE 평타) */
+  lobMinDist: number;
   /** 투사체 반지름(없으면 기본) */
   projectileRadius?: number;
   /** leap: 폭탄·내려찍기 없이 이동만 */
@@ -254,6 +256,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       leapTime: s.leapTime ?? DEFAULT_LEAP_TIME,
       fuse: s.fuse ?? DEFAULT_FUSE,
       lobFuse: s.kind === 'lob' ? (s.fuse ?? 0) : 0,
+      lobMinDist: LOB_MIN_DIST,
       ...(s.projectileRadius ? { projectileRadius: s.projectileRadius } : {}),
       ...(s.shockwave ? { shockwave: s.shockwave } : {}),
       ...(s.puddle ? { puddle: s.puddle } : {}),
@@ -306,6 +309,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     leapTime: DEFAULT_LEAP_TIME,
     fuse: DEFAULT_FUSE,
     lobFuse: a.kind === 'lob' ? (a.fuse ?? 0) : 0,
+    lobMinDist: a.minAim ?? LOB_MIN_DIST,
     ...(a.chainSlam ? { chainSlam: { radius: a.chainSlam.radius, delayTicks: Math.max(1, secToTicks(a.chainSlam.delay)), chainDamage: a.chainSlam.chainDamage } } : {}),
   };
 }
@@ -3158,7 +3162,7 @@ export class Sim implements SimView {
   }
 
   private fireLob(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
-    const d = Math.max(LOB_MIN_DIST, spec.range * Math.max(0, Math.min(1, ratio)));
+    const d = Math.max(spec.lobMinDist, spec.range * Math.max(0, Math.min(1, ratio)));
     const cx = f.pos.x + Math.cos(dir) * d;
     const cy = f.pos.y + Math.sin(dir) * d;
     const px = -Math.sin(dir);

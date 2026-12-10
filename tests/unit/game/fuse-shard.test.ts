@@ -32,11 +32,21 @@ describe('FUSE', () => {
     expect((ys[0]! + ys[1]!) / 2).toBeCloseTo(5.5, 9);
   });
 
-  it(`조준이 짧아도 최소 ${LOB_MIN_DIST}타일, 자동 조준은 사거리 안 가장 가까운 적`, () => {
+  it(`평타는 조준이 짧아도 최소 ${FUSE.attack.minAim}타일(2.5.0: 1 → 0.2, 발치까지), 궁극기는 그대로 ${LOB_MIN_DIST}타일, 자동 조준은 사거리 안 가장 가까운 적`, () => {
+    expect(FUSE.attack.minAim).toBe(0.2);
+    expect(FUSE.attack.minAim!).toBeLessThan(LOB_MIN_DIST);
     const short = makeSim(testMap(20, 11, [[3, 5, 'A']]), [{ id: 'fuse' }]);
     const p = fighters(short)[0]!;
     tick(short, { [p.id]: attack({ x: 0.01, y: 0 }) });
-    expect(short.lobs[0]!.to.x).toBeCloseTo(3.5 + LOB_MIN_DIST, 9);
+    expect(short.lobs[0]!.to.x).toBeCloseTo(3.5 + 0.2, 9);
+    // 발치에서 정확히 0.1칸 조준(비율 0.1/사거리)해도 0.2칸까지는 나간다, 0.5칸 조준은 그 거리 그대로
+    const near = makeSim(testMap(20, 11, [[3, 5, 'A']]), [{ id: 'fuse' }]);
+    tick(near, { [fighters(near)[0]!.id]: attack({ x: 0.5 / FUSE.attack.range, y: 0 }) });
+    expect(near.lobs[0]!.to.x).toBeCloseTo(3.5 + 0.5, 9);
+    const sup = makeSim(testMap(20, 11, [[3, 5, 'A']]), [{ id: 'fuse' }]);
+    fighters(sup)[0]!.superCharge = 1;
+    tick(sup, { [fighters(sup)[0]!.id]: superIn({ x: 0.01, y: 0 }) });
+    expect(sup.lobs[0]!.to.x).toBeCloseTo(3.5 + LOB_MIN_DIST, 9);
 
     const auto = makeSim(testMap(20, 11, [[3, 5, 'A'], [6, 5, 'd']]), [{ id: 'fuse' }]);
     const q = fighters(auto)[0]!;

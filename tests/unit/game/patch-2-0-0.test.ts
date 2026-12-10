@@ -105,11 +105,11 @@ describe('2) 저격수(role sniper) 연발 금지', () => {
 });
 
 describe('3) GRIZZLE 궁극기 충전 +35% (맞는 충전 포함)', () => {
-  it('superChargePerHit 0.05 → 0.0675, 탱커 충전은 이 값 × TANK_SUPER_RATIO에서 파생', () => {
-    expect(getFighter('grizzle').attack.superChargePerHit).toBeCloseTo(0.05 * 1.35, 9);
+  it('superChargePerHit 0.05 → 0.0675(2.5.0에서 ×0.8 = 0.054), 탱커 충전은 이 값 × TANK_SUPER_RATIO에서 파생', () => {
+    expect(getFighter('grizzle').attack.superChargePerHit).toBeCloseTo(0.05 * 1.35 * 0.8, 9);
   });
 
-  it('맞았을 때 차는 양도 ×1.35 (0.0675 × 0.3)', () => {
+  it('맞았을 때 차는 양도 파생(2.5.0: 0.054 × 0.3)', () => {
     const sim = makeSim(testMap(14, 9, [[2, 4, 'A'], [4, 4, 'B']]), [{ id: 'grizzle', team: 0 }, { id: 'rivet', team: 1 }], { dummies: false });
     const [g, r] = fighters(sim) as [ReturnType<typeof fighters>[number], ReturnType<typeof fighters>[number]];
     g.pos = { x: 5.5, y: 4.5 };
@@ -118,7 +118,7 @@ describe('3) GRIZZLE 궁극기 충전 +35% (맞는 충전 포함)', () => {
     evs.push(...run(sim, 20));
     const hits = ofType(evs, 'hit').filter((h) => h.targetId === g.id);
     expect(hits.length).toBeGreaterThan(0);
-    expect(g.superCharge).toBeCloseTo(hits.length * 0.0675 * TANK_SUPER_RATIO, 9);
+    expect(g.superCharge).toBeCloseTo(hits.length * 0.054 * TANK_SUPER_RATIO, 9);
   });
 });
 
@@ -306,9 +306,9 @@ describe('9) SPARK', () => {
 
 describe('10) TUNER', () => {
   const TU = getFighter('tuner');
-  it('평타 11레벨 2050(data 1025), 충전 ×1.35', () => {
-    expect(TU.attack.damage).toBe(1025);
-    expect(TU.attack.damage * powerMult(11)).toBe(2050);
+  it('평타 11레벨 1950(data 975, 2.5.0에서 2050 → 1950), 충전 ×1.35', () => {
+    expect(TU.attack.damage).toBe(975);
+    expect(TU.attack.damage * powerMult(11)).toBe(1950);
     expect(TU.attack.superChargePerHit).toBeCloseTo(0.14 * 1.35, 9);
   });
 });

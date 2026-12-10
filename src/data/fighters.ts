@@ -101,6 +101,8 @@ export interface AttackDef {
   damageFar?: number;
   /** lob: 땅에 떨어진 뒤 터지기까지(초). 없으면 떨어지자마자 */
   fuse?: number;
+  /** lob 평타: 최소 던지는 거리(타일). 없으면 LOB_MIN_DIST(1). 조준을 짧게 해도 이만큼은 떨어진 곳에 던진다(2.5.0 FUSE 0.2) */
+  minAim?: number;
   /** 흡혈: 준 피해의 이 비율만큼 내 체력 회복(0~1) */
   lifesteal?: number;
   /** chain: 조준한 바닥 지점을 사슬로 내리친다. delay초 뒤 반지름 radius 안의 모든 적이 동시에 damage를 받는다 */
@@ -567,6 +569,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       superChargePerHit: 0.12,
       aoeRadius: 0.9,
       fuse: 0.25, // 패치 1.0.1: 0.5초 → 0.25초
+      minAim: 0.2, // 패치 2.5.0: 최소 던지는 거리 1칸 → 0.2칸(발치까지 던질 수 있다)
     },
     super: {
       name: 'Grand Finale',
@@ -594,7 +597,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '얼음 수정에서 태어난 아이. 닿는 것마다 산산조각 내요.',
     palette: { primary: '#5fd6ff', secondary: '#2a4a9a', accent: '#e6fbff', skin: '#bfefff', dark: '#173062' },
     hp: 2700,
-    moveSpeed: 2.35,
+    moveSpeed: 2.115, // 패치 2.5.0: -10%(2.35 → 2.115)
     attack: {
       name: 'Shatter Shot',
       description: '얼음 탄이 맞거나 끝까지 날아가면 파편으로 갈라져요.',
@@ -606,7 +609,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 5.2,
       projectileSpeed: 8.5,
       ammo: 3,
-      reload: 1.6,
+      reload: 1.76, // 패치 2.5.0: 충전 시간 +10%(1.6 → 1.76)
       superChargePerHit: 0.09, // 패치 1.0.1: 0.06 → 0.09(+50%)
       split: { count: 6, damage: 468, range: 2.2, speed: 8, radius: 0.27 }, // 패치 2.0.0: +20%(390 → 468). 패치 2.1.0: 파편 크기 ×1.5(0.18 → 0.27)
       projectileRadius: 0.27, // 패치 2.1.0: 평타 탄 크기 ×1.5(0.18 → 0.27)
@@ -649,7 +652,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 9,
       ammo: 3,
       reload: 1.3,
-      superChargePerHit: 0.0675, // 패치 2.0.0: 궁극기 충전 +35%(0.05 → 0.0675, 맞아서 차는 충전도 이 값에서 파생)
+      superChargePerHit: 0.054, // 패치 2.5.0: 궁극기 충전 -20%(0.0675 → 0.054). 패치 2.0.0: +35%(0.05 → 0.0675, 맞아서 차는 충전도 이 값에서 파생)
       lateralOffset: 0.25,
     },
     super: {
@@ -767,7 +770,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     palette: { primary: '#2d2d34', secondary: '#ff5a3c', accent: '#ffd23f', skin: '#f1c19c', dark: '#121216' },
     hp: 3600,
     moveSpeed: 2.55,
-    superChargePerSec: 0.05,
+    superChargePerSec: 0.045, // 패치 2.5.0: 자동 충전 -10%(0.05 → 0.045)
     attack: {
       name: 'Rapid Jab',
       description: '아주 가까이에서 빠르게 때리고, 준 피해의 일부만큼 체력을 회복한다.',
@@ -874,7 +877,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Royal Strike',
       description: '원형 왕실 무기를 휘둘러 참격을 날려요. 원소를 흡수했다면 효과가 붙어요.',
       kind: 'burst',
-      damage: 750, // 11레벨 1500(원소가 있으면 elementKit.elementQDamage)
+      damage: 675, // 11레벨 1350(패치 2.5.0: -10%, 750 → 675. 원소가 있으면 elementKit.elementQDamage)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -890,7 +893,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'End of the Realm',
       description: '충격파로 적을 벽까지 밀고, 벽 테두리를 따라 터뜨려요.',
       kind: 'shockwave',
-      damage: 1000, // 11레벨 2000 + 대상 최대 체력의 25%(레벨 배율 없음)
+      damage: 900, // 11레벨 1800 + 대상 최대 체력의 22.5%(레벨 배율 없음). 패치 2.5.0: -10%(1000 → 900, 25% → 22.5%)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -898,7 +901,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 5,
       breaksWalls: false,
       knockback: 0,
-      shockwave: { width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.5, maxHpDamage: 0.25 },
+      shockwave: { width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.5, maxHpDamage: 0.225 },
     },
     elementKit: {
       skillName: 'Royal Authority',
@@ -909,12 +912,12 @@ export const FIGHTERS: readonly FighterDef[] = [
       dashRange: 3,
       wDashRange: 2,
       dashSpeed: 15,
-      dashDamage: 625, // E 돌진 피해, 11레벨 1250(W 돌진은 피해 없음)
+      dashDamage: 562.5, // E 돌진 피해, 11레벨 1125(패치 2.5.0: -10%, 625 → 562.5. W 돌진은 피해 없음)
       aimConeDeg: 10,
       targetSearchRange: 3.45,
       absorbRange: 7,
       execWindow: 0.15,
-      elementQDamage: 1000, // 11레벨 2000
+      elementQDamage: 900, // 11레벨 1800(패치 2.5.0: -10%, 1000 → 900)
       water: { rootSec: 1, slowSec: 1, slow: 0.2 },
       grass: { stealthSec: 2 },
       earth: { hpBelow: 0.5, bonus: 0.6 },
@@ -935,7 +938,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Moss Slam',
       description: '앞으로 곧게 이끼 충격파를 내뱉어요. 폭이 좁고 적을 뚫고 지나가요.',
       kind: 'burst',
-      damage: 1000, // 11레벨 2000(패치 1.0.11: 2400 → 2000)
+      damage: 900, // 11레벨 1800(패치 2.5.0: -10%, 1000 → 900. 패치 1.0.11: 2400 → 2000)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -959,8 +962,8 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 5,
       breaksWalls: false,
       knockback: 0,
-      // 11레벨: 체력 4800, 내리치기 1000
-      summon: { hp: 2400, damage: 500, attackInterval: 1.1, reach: 0.9, speed: 2, duration: 10, radius: 0.46, spawnDist: 1.2, spawnDelay: 0.5 },
+      // 11레벨: 체력 4800, 내리치기 900(패치 2.5.0: -10%, 500 → 450)
+      summon: { hp: 2400, damage: 450, attackInterval: 1.1, reach: 0.9, speed: 2, duration: 10, radius: 0.46, spawnDist: 1.2, spawnDelay: 0.5 },
     },
   },
   {
@@ -1066,7 +1069,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Echo Wave',
       description: '앞쪽으로 넓게 퍼지는 음파를 쏴요. 부채꼴 안의 적이 한꺼번에 맞고, 아군은 다치지 않아요.',
       kind: 'melee',
-      damage: 1025, // 11레벨 2050 (패치 2.0.0: 1800 → 2050)
+      damage: 975, // 11레벨 1950 (패치 2.5.0: 2050 → 1950. 패치 2.0.0: 1800 → 2050)
       count: 1,
       spreadDeg: 120,
       burstInterval: 0,

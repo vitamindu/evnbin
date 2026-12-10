@@ -6,7 +6,7 @@ import { Predictor } from '../../../src/net/predict';
 import { quantizeMove } from '../../../src/net/wire';
 import { testMap } from '../game/helpers';
 
-/** 진화한 파이터의 이동속도(VOLLEY +13%, GRIZZLE 궁극기 뒤 +20%)를 클라이언트 예측이 서버와 똑같이 쓰는가 */
+/** 진화한 파이터의 이동속도(VOLLEY +7%, GRIZZLE 궁극기 뒤 +20%)를 클라이언트 예측이 서버와 똑같이 쓰는가 */
 function walk(fighter: 'volley' | 'grizzle' | 'rivet', evolved: boolean, boosted: boolean, ticks = 45, lag = 3) {
   const map = testMap(40, 9, [[3, 4, 'A'], [36, 4, 'Z']]);
   const server = new Sim({
@@ -47,10 +47,10 @@ describe('예측: 진화 이동속도', () => {
     expect(r.worst).toBeLessThan(1e-6);
     expect(r.predX).toBeCloseTo(r.serverX, 3);
   });
-  it('진화 VOLLEY는 미진화보다 정확히 13% 더 간다', () => {
+  it('진화 VOLLEY는 미진화보다 정확히 7% 더 간다', () => {
     const a = walk('volley', true, false);
     const b = walk('volley', false, false);
-    expect((a.serverX - a.startX) / (b.serverX - b.startX)).toBeCloseTo(1.13, 2);
+    expect((a.serverX - a.startX) / (b.serverX - b.startX)).toBeCloseTo(1.07, 2);
     expect(b.worst).toBeLessThan(1e-6);
   });
   it('GRIZZLE 증가 중(speedBoostUntilTick): 서버와 같은 속도로 예측한다', () => {

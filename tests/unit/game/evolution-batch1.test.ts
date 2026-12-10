@@ -80,7 +80,7 @@ describe('진화 RIVET: 궁극기 적중 시 3초 30% 둔화', () => {
   });
 });
 
-describe('진화 VOLLEY: 이동속도 +13%, 사거리 +1칸', () => {
+describe('진화 VOLLEY: 이동속도 +7%, 사거리 +1칸', () => {
   const def = getFighter('volley');
   it('effectiveRange / effectiveMoveSpeed 공용 함수', () => {
     const ev = { fighterId: 'volley' as const, evolved: true };
@@ -90,17 +90,17 @@ describe('진화 VOLLEY: 이동속도 +13%, 사거리 +1칸', () => {
     expect(effectiveRange(ev, { range: 3 })).toBe(4);
     expect(effectiveRange(no, def.attack.range)).toBe(def.attack.range);
     expect(effectiveRange({ fighterId: 'rivet', evolved: true }, 5)).toBe(5);
-    expect(effectiveMoveSpeed(ev, def.moveSpeed)).toBeCloseTo(def.moveSpeed * 1.13, 12);
+    expect(effectiveMoveSpeed(ev, def.moveSpeed)).toBeCloseTo(def.moveSpeed * 1.07, 12);
     expect(effectiveMoveSpeed(no, def.moveSpeed)).toBe(def.moveSpeed);
   });
 
-  it('이동: 진화하면 1.13배, 안 하면 그대로', () => {
+  it('이동: 진화하면 1.07배, 안 하면 그대로', () => {
     const e = solo('volley', true);
     const n = solo('volley', false);
     run(e.sim, 15, { [e.f.id]: { move: { x: 1, y: 0 } } });
     run(n.sim, 15, { [n.f.id]: { move: { x: 1, y: 0 } } });
     expect(n.f.pos.x - 5.5).toBeCloseTo((def.moveSpeed * 15) / 30, 9);
-    expect((e.f.pos.x - 5.5) / (n.f.pos.x - 5.5)).toBeCloseTo(1.13, 9);
+    expect((e.f.pos.x - 5.5) / (n.f.pos.x - 5.5)).toBeCloseTo(1.07, 9);
   });
 
   const flown = (evolved: boolean, super_: boolean): number => {
@@ -156,7 +156,7 @@ describe('진화 BOULDER: 체력 50% 이하에서 재장전 2배', () => {
   });
 });
 
-describe('진화 HINAKO: 평타 적중 시 0.7칸 즉시 재장전', () => {
+describe('진화 HINAKO: 평타 적중 시 0.5칸 즉시 재장전', () => {
   const add = EVOLUTION_ABILITY.hinako.reloadOnHit;
   const shootAndHit = (evolved: boolean) => {
     const { sim, a, t } = duel('hinako', evolved, 5.5, 9.5);
@@ -164,7 +164,7 @@ describe('진화 HINAKO: 평타 적중 시 0.7칸 즉시 재장전', () => {
     const ev = runUntil(sim, () => t.hp < t.maxHp, 60);
     return { sim, a, t, ev };
   };
-  it('진화함: 안 한 경우보다 정확히 0.7칸 더 찬다 + 사건', () => {
+  it('진화함: 안 한 경우보다 정확히 0.5칸 더 찬다 + 사건', () => {
     const e = shootAndHit(true);
     const n = shootAndHit(false);
     expect(e.a.ammo - n.a.ammo).toBeCloseTo(add, 9);
@@ -199,11 +199,11 @@ describe('진화 HINAKO: 평타 적중 시 0.7칸 즉시 재장전', () => {
 
 describe('진화 FUSE: 자기 폭탄에 자기가 맞으면 1초 공중부양', () => {
   const cfg = EVOLUTION_ABILITY.fuse;
-  // 폭탄은 몸에서 LOB_MIN_DIST(1)칸 앞에 떨어져 폭발 범위(평타 0.9, 궁극기 2.0)가 자기를 덮는다
+  // 폭탄은 몸에서 1칸 앞(조준 비율 1/5.6)에 떨어져 폭발 범위(평타 0.9, 궁극기 2.0)가 자기를 덮는다(2.5.0: 평타 최소 거리가 0.2로 줄어 일부러 1칸 조준)
   const bomb = (evolved: boolean, isSuper: boolean, x = 12.5, map = open) => {
     const { sim, f } = solo('fuse', evolved, x, 5.5, map);
     if (isSuper) f.superCharge = 1;
-    const ev = tick(sim, { [f.id]: isSuper ? superIn({ x: 0.01, y: 0 }) : attack({ x: 0.01, y: 0 }) });
+    const ev = tick(sim, { [f.id]: isSuper ? superIn({ x: 1 / 5.6, y: 0 }) : attack({ x: 1 / 5.6, y: 0 }) });
     const all = [...ev, ...runUntil(sim, () => f.action?.kind === 'leap', 80)];
     return { sim, f, ev: all };
   };
