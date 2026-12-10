@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bastionInBush, boulderEnraged, grizzleBoosted } from '../../game/evolution';
 import type { EntityId, Fighter, Projectile, SimEvent, Vec2 } from '../../game/types';
+import { EVOLUTION_ABILITY } from '../../data/evolution';
 
 /**
  * 진화(docs/14-evolution-spec.md) 표시 전용 이펙트. 전부 과하지 않게(작고 옅게).
@@ -34,6 +35,8 @@ interface UnitState {
   clones?: THREE.Material[];
   /** ORBIT 장전 표시(몸에 붙은 작은 빛) */
   ready?: THREE.Sprite;
+  /** ORBIT 강력 로켓 충전 게이지: 발밑 둘레 호(모두에게 보임). 충전 비율만큼 호가 차오르고, 장전되면 가득 + 주황 맥동 */
+  gauge?: { group: THREE.Group; arcGeo: THREE.RingGeometry; trackGeo: THREE.RingGeometry; arcMat: THREE.MeshBasicMaterial; trackMat: THREE.MeshBasicMaterial; k: number; ready: boolean };
   /** 입자 만들기 타이머 */
   boostT: number;
   bushT: number;
@@ -184,12 +187,67 @@ export class EvolveFx {
     st.bastion = u.alive && bastionInBush(u);
     this.setRage(st, root, u.alive && boulderEnraged(u));
     this.setReady(st, root, u.alive && !!u.evolved && u.fighterId === 'orbit' && !!u.heavyRocketReady);
+    this.syncGauge(st, root, u, tick);
+  }
+
+  /** 진화 ORBIT 강력 로켓 충전 게이지(발밑 호). 진화하지 않았거나 죽었으면 없다 */
+  private syncGauge(st: UnitState, root: THREE.Object3D, u: Fighter, tick: number) {
+    const on = u.alive && !!u.evolved && u.fighterId === 'orbit' && u.heavyRocketAtTick !== undefined;
+    if (!on) {
+      if (st.gauge) this.removeGauge(st);
+      return;
+    }
+    if (!st.gauge) {
+      const trackGeo = new THREE.RingGeometry(1.0, 1.07, 56).rotateX(-Math.PI / 2);
+      const arcGeo = new THREE.RingGeometry(1.0, 1.07, 56).rotateX(-Math.PI / 2);
+      const trackMat = new THREE.MeshBasicMaterial({ color: '#2a1d0c', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+      const arcMat = new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+      const group = new THREE.Group();
+      const track = new THREE.Mesh(trackGeo, trackMat);
+      const arc = new THREE.Mesh(arcGeo, arcMat);
+      group.position.y = 0.02;
+      track.renderOrder = -1;
+      arc.position.y = 0.004;
+      arc.renderOrder = -1;
+      group.name = 'orbit-gauge';
+      group.add(track, arc);
+      root.add(group);
+      st.gauge = { group, arcGeo, trackGeo, arcMat, trackMat, k: -1, ready: false };
+    }
+    const g = st.gauge;
+    const total = Math.max(1, EVOLUTION_ABILITY.orbit.loadSec * 30);
+    const ready = !!u.heavyRocketReady;
+    const k = ready ? 1 : Math.max(0, Math.min(1, 1 - ((u.heavyRocketAtTick ?? 0) - tick) / total));
+    g.ready = ready;
+    const q = Math.round(k * 100) / 100;
+    if (q !== g.k) {
+      g.k = q;
+      const segs = g.arcGeo.index!.count / 6;
+      g.arcGeo.setDrawRange(0, Math.max(0, Math.round(segs * q)) * 6);
+    }
+  }
+
+  private removeGauge(st: UnitState) {
+    const g = st.gauge;
+    if (!g) return;
+    g.group.removeFromParent();
+    g.arcGeo.dispose();
+    g.trackGeo.dispose();
+    g.arcMat.dispose();
+    g.trackMat.dispose();
+    st.gauge = undefined;
+  }
+
+  /** 테스트용: 진화 ORBIT 충전 게이지가 있는 유닛 수와 상태 */
+  gaugeStates(): { id: EntityId; k: number; ready: boolean }[] {
+    return [...this.units].filter(([, st]) => st.gauge).map(([id, st]) => ({ id, k: st.gauge!.k, ready: st.gauge!.ready }));
   }
 
   dropUnit(id: EntityId) {
     const st = this.units.get(id);
     if (!st) return;
     this.setRage(st, st.root as THREE.Object3D, false);
+    this.removeGauge(st);
     this.units.delete(id);
   }
 
@@ -492,6 +550,21 @@ export class EvolveFx {
         if (st.levT <= 0) {
           st.levT = 0.09;
           this.sprite(this.glowTex, x + (Math.random() - 0.5) * 0.8, root.position.y + 0.1, z + (Math.random() - 0.5) * 0.8, 0.22, 0.22, 0.5, (k, _s, m) => (m.opacity = 0.7 * (1 - k)), { color: EVOLVE_COLOR, additive: true });
+        }
+      }
+      if (st.gauge) {
+        const g = st.gauge;
+        if (g.ready) {
+          const pl = 0.5 + 0.5 * Math.sin(t * 8 + id);
+          g.arcMat.color.set('#ffd27a');
+          g.arcMat.opacity = 0.7 + 0.3 * pl;
+          g.group.scale.setScalar(1 + 0.05 * pl);
+          g.trackMat.opacity = 0.2;
+        } else {
+          g.arcMat.color.set('#ffb347');
+          g.arcMat.opacity = 0.75;
+          g.group.scale.setScalar(1);
+          g.trackMat.opacity = 0.35;
         }
       }
       if (st.ready) {

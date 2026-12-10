@@ -73,7 +73,7 @@
   - GRIZZLE 이동속도 증가(`grizzleBoosted`): 약간 주황색의 아주 작은 위쪽 화살표가 발밑에서 올라옴.
   - FISTER 착지(`fisterLand`): 바닥이 살짝 갈라지는 금 + 옅은 흙먼지 고리.
   - PRISM 강화 탄(`Projectile.bouncedBoost`): 팀 색을 밝게 섞은 빛이 탄을 감쌈(탄환 색 규칙 유지), `bounceBoost` 명중 시 작은 빛 고리.
-  - BOULDER 격노(`boulderEnraged`): 몸 재질을 복제해 약간 붉게. FUSE `levitate`: 연보라 반짝임. SHARD `shardScatter`: 소용돌이 조각. ORBIT: 장전(`heavyRocketReady`)되면 머리 옆 작은 빛, `Projectile.heavyRocket`은 1.5배 크기 + 빛, `heavyRocketBlast`는 큰 충격 고리. BASTION `bastionInBush`: 작은 녹색 +. RIVET 둔화(`slow`): 작은 아래쪽 화살표. HINAKO `evolveReload`: 작은 + 반짝임.
+  - BOULDER 격노(`boulderEnraged`): 몸 재질을 복제해 약간 붉게. FUSE `levitate`: 연보라 반짝임. SHARD `shardScatter`: 소용돌이 조각. ORBIT: **충전 게이지**(평타 버튼 둘레 `.heavy-ring` + 월드 발밑 호 `orbit-gauge`, `heavyRocketAtTick` 기준 `loadSec`=15초 중 경과 비율, 장전되면 가득 + 금색 맥동 + READY; 조준선 폭 1.5배; docs/08 §5), 장전(`heavyRocketReady`)되면 머리 옆 작은 빛, `Projectile.heavyRocket`은 1.5배 크기 + 빛, `heavyRocketBlast`는 큰 충격 고리. BASTION `bastionInBush`: 작은 녹색 +. RIVET 둔화(`slow`): 작은 아래쪽 화살표. HINAKO `evolveReload`: 작은 + 반짝임.
 - **조준·입력**: `src/ui/battle/input.ts`가 조준 사거리(`effectiveRange`, VOLLEY +1칸, 마우스 조준 포함)와 E 스킬 쿨다운 링(`effectiveSkillCooldown`, CHAINER는 5초 기준 링 `has-ring`, KARIA 링도 같은 함수)을 쓴다.
 - **예측**: `src/net/predict.ts` `Predictor`가 `effectiveMoveSpeed(f, base, tick)`을 쓴다(진화 여부는 생성자 5번째 인자, GRIZZLE 증가 끝 틱·서버 틱은 `reconcile(ack, server, tick)`로 받음). 둔화·지대 감속은 예전부터 예측하지 않는다(서버가 보정).
 - **가짜 계정·세션**(`?fakeonline`): 가짜 계정이 `evolveFighter`(공용 코인 5000개, 관리자 무료)와 `evolved`를 저장하고, 가짜 경기는 내 진화 여부를 명단에 싣는다.

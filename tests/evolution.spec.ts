@@ -217,3 +217,32 @@ test('battle: evolved FISTER crack, PRISM boosted shot glow, ORBIT heavy rocket 
   await waitTicks(page, 4);
   await shot(page, info, 'evo-fx-mix');
 });
+
+test('battle: evolved ORBIT shows the heavy rocket gauge (attack button ring + feet arc), not shown without evolution', async ({ page }, info) => {
+  await openEvolvedBattle(page, 'orbit');
+  await expect(page.locator('.stick-attack.is-heavy')).toHaveCount(1);
+  await expect.poll(() => countByName(page, 'orbit-gauge')).toBe(1);
+  await expect(page.locator('.stick-attack.is-heavy-ready')).toHaveCount(0);
+  await shot(page, info, 'evo-orbit-gauge-charging');
+  // 장전됨: 가득 찬 링 + READY, 발밑 호도 가득
+  await page.evaluate(() => {
+    const p = (window as QaWindow).__fgBattle!.player;
+    p.heavyRocketReady = true;
+  });
+  await expect(page.locator('.stick-attack.is-heavy-ready')).toHaveCount(1);
+  await expect(page.locator('.stick-attack .stick-ready')).toBeVisible();
+  const g = await page.evaluate(() => ((window as QaWindow).__fgBattle!.view as unknown as { evo: { gaugeStates(): { k: number; ready: boolean }[] } }).evo.gaugeStates());
+  expect(g).toHaveLength(1);
+  expect(g[0]!.ready).toBe(true);
+  expect(g[0]!.k).toBe(1);
+  await shot(page, info, 'evo-orbit-gauge-ready');
+  // 쓰면 0부터 다시
+  await page.keyboard.press('Space');
+  await expect(page.locator('.stick-attack.is-heavy-ready')).toHaveCount(0);
+});
+
+test('battle: non-evolved ORBIT has no heavy rocket gauge', async ({ page }) => {
+  await openEvolvedBattle(page, 'orbit', false);
+  await expect(page.locator('.stick-attack.is-heavy')).toHaveCount(0);
+  expect(await countByName(page, 'orbit-gauge')).toBe(0);
+});
