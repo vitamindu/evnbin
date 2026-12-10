@@ -418,40 +418,63 @@ export class VelikaFx {
     }
   }
 
-  /** 치명타: 별 모양 번쩍임(노랑·주황 가시 8개 + 중심 번쩍 + 링). 피해 숫자·CRIT 글자는 HUD가 그린다 */
-  critBurst(at: Vec2) {
-    const g = new THREE.Group();
-    g.position.set(at.x, 0.9, at.y);
+  /**
+   * W 선딜 경고(적·아군 모두에게 보임): 부채꼴 범위가 선딜 시간 동안 안쪽에서 차오르고 깜빡이며, 바깥 고리(outerFrom~range)는 더 진하고 경계선이 있다.
+   * 색은 보는 사람 기준 팀 색(아군 파랑 / 적 빨강). fireTick에 판정된다
+   */
+  sweepWarn(from: Vec2, dir: number, range: number, arcDeg: number, outerFrom: number, durSec: number, color: string) {
+    const half = THREE.MathUtils.degToRad(arcDeg) / 2;
+    const holder = new THREE.Group();
+    holder.position.set(from.x, 0.09, from.y);
+    holder.rotation.y = -dir;
     const mats: THREE.MeshBasicMaterial[] = [];
-    const spikes: THREE.Mesh[] = [];
-    for (let i = 0; i < 8; i++) {
-      const mat = this.basic(i % 2 ? ORANGE : GOLD, 0.95, true);
+    const geos: THREE.BufferGeometry[] = [];
+    const flatMesh = (geo: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial, y: number) => {
+      geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.y = y;
+      m.renderOrder = 3;
+      holder.add(m);
+      geos.push(geo);
       mats.push(mat);
-      const m = new THREE.Mesh(this.cone, mat);
-      const a = (i / 8) * Math.PI * 2;
-      const l = i % 2 ? 0.9 : 1.35;
-      m.userData.a = a;
-      m.userData.l = l;
-      m.scale.set(0.1, l, 0.1);
-      m.rotation.set(0, 0, 0);
-      // 카메라를 향한 평면(xy)에서 사방으로: 원뿔의 +y가 바깥을 향하도록 z축 회전
-      m.rotation.z = a - Math.PI / 2;
-      m.position.set(Math.cos(a) * l * 0.5, Math.sin(a) * l * 0.5, 0);
-      spikes.push(m);
-      g.add(m);
-    }
-    const coreMat = this.basic(WHITE, 0.95, true);
-    mats.push(coreMat);
-    const core = new THREE.Mesh(this.sphere, coreMat);
-    core.scale.setScalar(0.35);
-    g.add(core);
-    this.add(g, 0.35, (k) => {
-      const s = 0.5 + easeOut(k) * 0.9;
-      g.scale.setScalar(s);
-      for (const m of mats) m.opacity = 0.95 * (1 - k);
-    }, () => mats.forEach((m) => m.dispose()));
-    this.groundRing(at, 1.1, GOLD, 0.3, 0.2, 0.12);
-    this.shake(0.12, 0.2);
+      return m;
+    };
+    const base = flatMesh(new THREE.CircleGeometry(range, 40, -half, half * 2), this.basic(color, 0.16), 0);
+    const outer = flatMesh(new THREE.RingGeometry(outerFrom, range, 40, 1, -half, half * 2), this.basic(color, 0.3), 0.01);
+    const edge = flatMesh(new THREE.RingGeometry(outerFrom - 0.04, outerFrom + 0.04, 40, 1, -half, half * 2), this.basic('#ffffff', 0.9), 0.02);
+    const rim = flatMesh(new THREE.RingGeometry(range - 0.06, range, 40, 1, -half, half * 2), this.basic(color, 0.95), 0.02);
+    // 차오르는 채움: 반지름이 0에서 range까지 커지는 부채꼴
+    const fillMat = this.basic(color, 0.45);
+    const fillGeo = new THREE.CircleGeometry(1, 40, -half, half * 2).rotateX(-Math.PI / 2);
+    const fill = new THREE.Mesh(fillGeo, fillMat);
+    fill.position.y = 0.005;
+    holder.add(fill);
+    geos.push(fillGeo);
+    mats.push(fillMat);
+    void base;
+    this.add(holder, durSec + 0.05, (k) => {
+      const p = clamp01(k * (durSec + 0.05) / durSec);
+      fill.scale.setScalar(Math.max(0.01, range * p));
+      const blink = 0.55 + 0.45 * Math.sin(p * Math.PI * 7);
+      outer.material = outer.material as THREE.MeshBasicMaterial;
+      (outer.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.35 * blink * p;
+      (edge.material as THREE.MeshBasicMaterial).opacity = 0.9;
+      (rim.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.45 * p;
+      fillMat.opacity = 0.2 + 0.3 * p;
+      if (k > 0.9) for (const m of mats) m.opacity *= 1 - (k - 0.9) * 10;
+    }, () => {
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+    });
+  }
+
+  /** 강화 평타 발차기 적중: 대상 위치에 충격(Q1 하늘·흰 / Q2 노랑·주황 더 크게) */
+  kickHit(at: Vec2, strike: 1 | 2) {
+    const big = strike === 2;
+    this.groundRing(at, big ? 1.3 : 0.85, big ? GOLD : SKY_LIGHT, big ? 0.32 : 0.24, 0.2, 0.12);
+    this.groundRing(at, big ? 0.8 : 0.5, WHITE, 0.2, 0.2, 0.13, true);
+    this.sparks(at, big ? ORANGE : SKY_LIGHT, big ? 14 : 8, big ? 3 : 2.2, 0.3);
+    this.shake(big ? 0.12 : 0.05, big ? 0.2 : 0.1);
   }
 
   // ───────────── R 영역 ─────────────
@@ -530,7 +553,7 @@ export class VelikaFx {
     group.add(fill, band, inner, curtain, rim);
     const lockMat = new THREE.SpriteMaterial({ map: this.lockTex, transparent: true, depthTest: false });
     const lock = new THREE.Sprite(lockMat);
-    lock.scale.set(0.7, 0.7, 1);
+    lock.scale.set(0.4, 0.4, 1);
     lock.renderOrder = 20;
     this.scene.add(group, lock);
     // 등장: 가운데에서 8각형이 펼쳐지며 먼지 링
@@ -578,9 +601,9 @@ export class VelikaFx {
       const p = posOf(v.cage.targetId);
       if (p) {
         const bob = Math.sin(t * 4) * 0.05;
-        v.lock.position.set(p.x, 2.15 + bob, p.y);
+        v.lock.position.set(p.x, 2.05 + bob, p.y);
         v.lock.visible = true;
-        const s = 0.62 + 0.05 * Math.sin(t * 6);
+        const s = 0.36 + 0.03 * Math.sin(t * 6);
         v.lock.scale.set(s, s, 1);
       } else v.lock.visible = false;
     }
@@ -658,9 +681,13 @@ export class VelikaFx {
     attack.add(flat(new THREE.RingGeometry(1.57, 1.64, 40, 1, -THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(100)), mSkyLine, 0.05));
     reg('attack', attack);
     // 강화 평타: 70° 부채꼴(노란 빛)
+    // 강화 평타(발차기): 부채꼴 없음. 몸 가장자리 0.5칸 안의 가장 가까운 단일 적을 금색 링으로 강조
     const strike = new THREE.Group();
-    strike.add(fan(2.5, 70, mGold, 0.03));
-    strike.add(flat(new THREE.RingGeometry(2.42, 2.5, 36, 1, -THREE.MathUtils.degToRad(35), THREE.MathUtils.degToRad(70)), mGoldLine, 0.05));
+    const kRing = flat(new THREE.RingGeometry(0.82, 1, 40), mGoldLine, 0.07);
+    kRing.name = 'kRing';
+    const kFill = flat(new THREE.CircleGeometry(1, 40), mGold, 0.06);
+    kFill.name = 'kFill';
+    strike.add(kRing, kFill);
     reg('strike', strike);
     // E1: 길이 3 가는 직선 + 끝 표시(붙는 점)
     const e1 = new THREE.Group();
@@ -710,7 +737,7 @@ export class VelikaFx {
     const lockMat = new THREE.SpriteMaterial({ map: this.lockTex, transparent: true, depthTest: false });
     this.sharedMats.push(lockMat);
     const lock = new THREE.Sprite(lockMat);
-    lock.scale.set(0.75, 0.75, 1);
+    lock.scale.set(0.42, 0.42, 1);
     lock.renderOrder = 20;
     lock.name = 'lock';
     reg('lock', lock);
@@ -727,7 +754,20 @@ export class VelikaFx {
       o.rotation.y = -s.dir;
     };
     if (s.mode === 'attack') place(this.aimParts.attack!);
-    else if (s.mode === 'strike') place(this.aimParts.strike!);
+    else if (s.mode === 'strike') {
+      const g = this.aimParts.strike!;
+      g.visible = !!s.candidate;
+      const lock = this.aimParts.lock!;
+      lock.visible = !!s.candidate;
+      if (s.candidate) {
+        g.position.set(s.candidate.pos.x, 0.03, s.candidate.pos.y);
+        const r = s.candidate.radius + 0.25 + 0.05 * Math.sin(t * 9);
+        g.scale.setScalar(r);
+        lock.position.set(s.candidate.pos.x, 2.05, s.candidate.pos.y);
+        const sc = 0.4 + 0.04 * Math.sin(t * 9);
+        lock.scale.set(sc, sc, 1);
+      }
+    }
     else if (s.mode === 'e1') {
       const g = this.aimParts.e1!;
       place(g);
@@ -780,8 +820,8 @@ export class VelikaFx {
           o.position.set(s.candidate.pos.x, o.position.y, s.candidate.pos.y);
           o.scale.setScalar(r);
         }
-        lock.position.set(s.candidate.pos.x, 2.15, s.candidate.pos.y);
-        const sc = 0.72 + 0.06 * Math.sin(t * 8);
+        lock.position.set(s.candidate.pos.x, 2.05, s.candidate.pos.y);
+        const sc = 0.42 + 0.04 * Math.sin(t * 8);
         lock.scale.set(sc, sc, 1);
       }
     }

@@ -64,9 +64,6 @@ interface Pop {
   /** 조건부 추가 피해(치명타) 표시: 숫자 왼쪽 위 */
   crit: HTMLImageElement;
   hasCrit: boolean;
-  /** VELIKA Q2 치명타(큰 노랑/주황 숫자 + CRIT 글자) */
-  hasVcrit: boolean;
-  vcrit: HTMLElement;
   active: boolean;
   targetId: EntityId;
   pos: Vec2;
@@ -85,8 +82,6 @@ export class BattleHud {
   private readonly barLayer: HTMLElement;
   private readonly popLayer: HTMLElement;
   private readonly veil: HTMLElement;
-  private readonly critFlash: HTMLElement;
-  private flashFlip = false;
   private readonly respawn: HTMLElement;
   private readonly respawnNum: HTMLElement;
   private readonly bars = new Map<EntityId, UnitBar>();
@@ -111,19 +106,17 @@ export class BattleHud {
       crit.alt = '';
       crit.draggable = false;
       crit.hidden = true;
-      const vcrit = txt('CRIT', 'pop-vcrit');
-      const label = el('span', 'pop-label', [vcrit, crit, num]);
+      const label = el('span', 'pop-label', [crit, num]);
       const root = el('div', 'pop', [label]);
       root.hidden = true;
       this.popLayer.append(root);
-      this.pops.push({ root, label, num, crit, vcrit, hasVcrit: false, hasCrit: false, active: false, targetId: -1, pos: { x: 0, y: 0 }, height: 0, amount: 0, age: 0, sinceAdd: 0, jitter: 0, kind: '' });
+      this.pops.push({ root, label, num, crit, hasCrit: false, active: false, targetId: -1, pos: { x: 0, y: 0 }, height: 0, amount: 0, age: 0, sinceAdd: 0, jitter: 0, kind: '' });
     }
     this.veil = el('div', 'ko-veil');
     this.respawnNum = txt('3', 'respawn-num');
     this.respawn = el('div', 'respawn', [txt('쓰러졌어요!', 'respawn-title'), txt('부활까지', 'respawn-sub'), this.respawnNum]);
     this.respawn.hidden = true;
-    this.critFlash = el('div', 'crit-flash');
-    this.el = el('div', 'hud', [this.barLayer, this.popLayer, this.critFlash, this.veil, this.respawn]);
+    this.el = el('div', 'hud', [this.barLayer, this.popLayer, this.veil, this.respawn]);
   }
 
   bind(session: BattleLike) {
@@ -158,30 +151,19 @@ export class BattleHud {
         const dealt = e.sourceId === s.playerId;
         if (!taken && !dealt) continue;
         const kind = taken ? 'taken' : e.isSuper ? 'super' : 'dealt';
-        const src = s.state.getUnit(e.sourceId);
-        const vcrit = !!e.crit && src?.type === 'fighter' && src.fighterId === 'velika';
-        this.addPop(e.targetId, e.pos, e.damage, kind, !!e.crit && !vcrit, vcrit);
-        if (vcrit) this.flashCrit();
+        this.addPop(e.targetId, e.pos, e.damage, kind, !!e.crit);
       } else if (e.type === 'heal' && e.amount > 0 && (e.targetId === s.playerId || e.sourceId === s.playerId)) {
         this.addPop(e.targetId, e.pos, e.amount, 'heal');
       }
     }
   }
 
-  /** 치명타 화면 번쩍임(짧게) */
-  private flashCrit() {
-    this.flashFlip = !this.flashFlip;
-    this.critFlash.classList.toggle('is-a', this.flashFlip);
-    this.critFlash.classList.toggle('is-b', !this.flashFlip);
-  }
-
-  private addPop(targetId: EntityId, pos: Vec2, damage: number, kind: string, crit = false, vcrit = false) {
+  private addPop(targetId: EntityId, pos: Vec2, damage: number, kind: string, crit = false) {
     // 같은 대상에게 방금 뜬 숫자가 있으면 합친다(산탄 5발이 숫자 5개로 겹치지 않게)
     let p = this.pops.find((q) => q.active && q.targetId === targetId && q.kind === kind && q.sinceAdd < POP_MERGE);
     if (p) {
       p.amount += damage;
       if (crit) p.hasCrit = true;
-      if (vcrit) p.hasVcrit = true;
       p.sinceAdd = 0;
       p.age = Math.min(p.age, 0.06);
     } else {
@@ -193,7 +175,6 @@ export class BattleHud {
       p.height = u ? headOf(u) : HEAD_FIGHTER;
       p.amount = damage;
       p.hasCrit = crit;
-      p.hasVcrit = vcrit;
       p.age = 0;
       p.sinceAdd = 0;
       p.jitter = (Math.random() - 0.5) * 36;
@@ -204,7 +185,6 @@ export class BattleHud {
       p.root.hidden = false;
     }
     p.crit.hidden = !p.hasCrit;
-    p.root.classList.toggle('is-vcrit', p.hasVcrit);
     p.num.textContent = `${kind === 'heal' ? '+' : ''}${Math.round(p.amount)}`;
   }
 

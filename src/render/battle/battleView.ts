@@ -831,7 +831,6 @@ export class BattleView {
           const hitFx = this.skinFx(e.sourceId)?.hit;
           if (hitFx) this.fxHit(hitFx, this.shotColor(this.units.get(e.sourceId)?.unit), e.pos, e.isSuper);
           this.nfx3.guardFlash(e.targetId);
-          if (e.crit && this.units.get(e.sourceId)?.unit.type === 'fighter' && (this.units.get(e.sourceId)!.unit as Fighter).fighterId === 'velika') this.velika.critBurst(e.pos);
           const color = e.targetId === this.followId ? '#ff3658' : e.sourceId === this.followId ? '#ffe14d' : e.isSuper ? '#ff9d37' : '#ffffff';
           this.hitImpact(e.pos, color, e.targetId === this.followId ? 0.9 : e.sourceId === this.followId ? 0.82 : e.isSuper ? 0.65 : 0.5);
           break;
@@ -892,7 +891,8 @@ export class BattleView {
             this.jabs.set(e.unitId, { n, tick: this.simTick });
             this.nfx3.shieldJab({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, this.shotColor(u), n);
           } else if (mv && u?.type === 'fighter' && u.fighterId === 'velika') {
-            this.velika.slash({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, e.strike ?? 0, getFighter('velika').attack.outerFrom ?? 1.6);
+            this.velika.slash({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, 0, getFighter('velika').attack.outerFrom ?? 1.6);
+            (mv.model as FighterModel).swing?.('sweep');
           } else if (e.spreadDeg >= 360 && u?.type === 'fighter' && getFighter(u.fighterId).chainKit) {
             if (fx?.whirl) this.whirlImage(e.unitId, e.range, fx.whirl);
             else this.chainWhirl(e.unitId, e.range);
@@ -966,6 +966,18 @@ export class BattleView {
           const b = getFighter('orbit').super.barrage;
           const secs = e.delayTicks / 30 + ((b?.shots ?? 6) - 1) * (b?.interval ?? 0.25) + 0.2;
           this.nfx.barrageReticle(e.center, b?.scatter ?? 1.6, secs, this.shotColor(this.units.get(e.unitId)?.unit));
+          break;
+        }
+        case 'velikaSweepWarn': {
+          const owner = this.units.get(e.unitId)?.unit;
+          const col = owner && owner.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!;
+          this.velika.sweepWarn(e.from, e.dir, e.range, e.arc, e.outerFrom, Math.max(0.1, (e.fireTick - e.startTick) / 30), col);
+          break;
+        }
+        case 'velikaKick': {
+          (this.units.get(e.unitId)?.model as FighterModel | undefined)?.swing?.(e.strike === 2 ? 'kick2' : 'kick1');
+          const tv = this.units.get(e.targetId);
+          this.velika.kickHit(tv ? { x: tv.model.root.position.x, y: tv.model.root.position.z } : { x: 0, y: 0 }, e.strike);
           break;
         }
         case 'hookLaunch':
@@ -1111,6 +1123,11 @@ export class BattleView {
       v.model.root.position.set(x, h, y);
       v.model.root.rotation.y = yawOf(lerpAngle(v.facingPrev, v.facingCurr, Math.min(1, alpha * 1.5)));
       v.model.root.visible = !v.hidden;
+      if (v.unit.type === 'fighter' && 'setSweep' in v.model) {
+        const sw = v.unit.alive ? v.unit.sweep : undefined;
+        const wind = Math.max(1, (getFighter(v.unit.fighterId).attack.windupSec ?? 0.3) * 30);
+        v.model.setSweep?.(sw && tickF < sw.fireTick ? 1 - (sw.fireTick - tickF) / wind : null);
+      }
       if (v.unit.type === 'fighter' && 'setWallPose' in v.model) v.model.setWallPose?.((v.unit.hookAttachedUntilTick ?? 0) > this.simTick && v.unit.alive);
       v.model.update(t, dt);
     }
@@ -1659,7 +1676,18 @@ export class BattleView {
     let st: VelikaAimState | null = null;
     if (a.which === 'attack' && srcId === f.fighterId) {
       const strike = !!f.cageQ2 || ((f.empowerLeft ?? 0) > 0 && sim.tick < (f.empowerUntilTick ?? 0));
-      st = { ...base, mode: strike ? 'strike' : 'attack', range: strike ? kit.strike.kickRange : def.attack.range, spreadDeg: strike ? 0 : def.attack.spreadDeg };
+      let cand: { pos: Vec2; radius: number } | null = null;
+      if (strike) {
+        let bestGap = kit.strike.kickRange;
+        for (const e of enemies()) {
+          const gap = Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y) - f.radius - e.radius;
+          if (gap <= bestGap) {
+            bestGap = gap;
+            cand = e;
+          }
+        }
+      }
+      st = { ...base, mode: strike ? 'strike' : 'attack', range: strike ? kit.strike.kickRange : def.attack.range, spreadDeg: strike ? 0 : def.attack.spreadDeg, candidate: cand };
     } else if (a.which === 'skill') {
       if ((f.hookAttachedUntilTick ?? 0) > sim.tick) {
         const cone = THREE.MathUtils.degToRad(kit.aimConeDeg) + 1e-9;

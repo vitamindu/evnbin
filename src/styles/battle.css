@@ -1498,48 +1498,6 @@
     box-shadow: 0 2px 0 var(--ink), 0 0 16px #ffb02e;
   }
 }
-/* 치명타(VELIKA Q2) 피해 숫자: 큰 노랑/주황 + CRIT 글자 + 화면 번쩍임 */
-.pop.is-vcrit .pop-label {
-  flex-direction: column;
-  align-items: center;
-  color: #ffd23f;
-  font-size: 44px;
-  --o: 4px;
-  filter: drop-shadow(0 0 10px #ff8a1f);
-}
-.pop-vcrit {
-  display: none;
-  font-size: 22px;
-  letter-spacing: 3px;
-  color: #ff8a1f;
-  margin-bottom: -2px;
-  --o: 3px;
-}
-.pop.is-vcrit .pop-vcrit {
-  display: block;
-}
-.crit-flash {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(circle at 50% 50%, rgba(255, 210, 63, 0) 40%, rgba(255, 138, 31, 0.5) 100%);
-}
-.crit-flash.is-a {
-  animation: crit-flash-a 0.28s ease-out;
-}
-.crit-flash.is-b {
-  animation: crit-flash-b 0.28s ease-out;
-}
-@keyframes crit-flash-a {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-@keyframes crit-flash-b {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
 /* ───────────── 진화 ORBIT: 강력 로켓 충전 링(평타 버튼 둘레) ───────────── */
 .heavy-ring {
   display: none;
@@ -1613,4 +1571,9 @@
 }
 .stick-skill.is-hook.is-skill-ready .skill-ring .ring-fill {
   stroke: #d8f6ff;
+}
+
+/* VELIKA 강화 평타: 사거리 안에 대상이 없으면 평타 버튼을 살짝 흐리게 */
+.stick-attack.is-no-target .knob-face {
+  filter: saturate(0.55) brightness(0.85);
 }

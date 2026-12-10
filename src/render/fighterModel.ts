@@ -22,6 +22,10 @@ export interface FighterModel {
   attack(): void;
   /** VELIKA: 벽에 붙은 포즈(앞으로 기대어 팔을 짚고 한쪽 다리를 든다). 없는 모델은 무시 */
   setWallPose?(on: boolean): void;
+  /** VELIKA: 평타 선딜 진행(0~1, null이면 아님): 살짝 점프해 발을 뒤로 젖힌다 */
+  setSweep?(progress: number | null): void;
+  /** VELIKA: 발 동작. sweep = W 쓸어내림, kick1/kick2 = 강화 평타 발차기(2가 더 크고 강함) */
+  swing?(kind: 'sweep' | 'kick1' | 'kick2'): void;
   dispose(): void;
 }
 
@@ -1766,6 +1770,16 @@ function buildVelika(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
     elbow.position.set(0, -p.armLen * 0.45, 0);
     arm.add(elbow);
   }
+  // 발끝 칼날: 신발 앞으로 뻗은 얇은 날 + 하늘색 날 선(W 쓸어내림·발차기에 쓴다)
+  for (const leg of rig.legs) {
+    const shoe = leg.children[0] as THREE.Object3D;
+    const fb = part(g.add(new THREE.BoxGeometry(0.035, 0.05, 0.4)), toon('#c8d0da'));
+    fb.position.set(0, shoe.position.y + 0.02, shoe.position.z + 0.3);
+    leg.add(fb);
+    const fe = new THREE.Mesh(g.add(new THREE.BoxGeometry(0.014, 0.014, 0.38)), glowMat(g, glow));
+    fe.position.set(0, shoe.position.y + 0.05, shoe.position.z + 0.3);
+    leg.add(fe);
+  }
   // 무릎 관절 발광
   for (const leg of rig.legs) {
     const knee = new THREE.Mesh(g.add(new THREE.SphereGeometry(p.legR * 0.55, 8, 6)), glowMat(g, glow));
@@ -1846,6 +1860,8 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
   let wallK = 0;
   let wallTarget = 0;
   let swingT = -1;
+  let swingKind: 'sweep' | 'kick1' | 'kick2' = 'sweep';
+  let preK = -1;
   // SNARE: 기본 공격 때 등의 활을 손에 들고 시위를 당긴다(부채꼴 3발 = 0 / 0.133 / 0.267초에 한 발씩 놓는다)
   const baseL = rig.armL.rotation.clone();
   const baseR = rig.armR.rotation.clone();
@@ -1913,18 +1929,48 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
       if (def.id === 'velika') {
         rig.armL.rotation.z = baseL.z;
         rig.armR.rotation.z = baseR.z;
+        rig.legs[1]!.rotation.z = 0;
+        rig.legs[0]!.rotation.z = 0;
       }
-      // VELIKA: 팔 블레이드로 쓸어 베는 모션
-      if (def.id === 'velika' && swingT >= 0) {
-        swingT += dt;
-        const k = Math.min(1, swingT / 0.24);
-        const e = 1 - Math.pow(1 - k, 2);
-        rig.armR.rotation.set(-1.25, 0, THREE.MathUtils.lerp(-1.5, 1.0, e));
-        rig.armL.rotation.set(-0.9, 0, THREE.MathUtils.lerp(0.6, -0.4, e));
-        rig.body.rotation.y = THREE.MathUtils.lerp(-0.45, 0.4, e) * (1 - k * 0.5);
-        if (k >= 1) {
-          swingT = -1;
-          rig.body.rotation.y = 0;
+      // VELIKA: W 선딜(살짝 점프해 발을 젖힘) → 쓸어내림 / 강화 평타 발차기. 발의 칼날로 벤다
+      if (def.id === 'velika') {
+        if (preK >= 0) {
+          const up = Math.min(1, preK / 0.6);
+          rig.body.position.y += 0.3 * Math.sin(up * Math.PI * 0.5) * (1 - Math.max(0, preK - 0.85) * 2);
+          rig.body.rotation.x -= 0.25 * preK;
+          rig.legs[1]!.rotation.x = 0.9 * preK;
+          rig.legs[1]!.rotation.z = 0.8 * preK;
+          rig.legs[0]!.rotation.x = -0.3 * preK;
+          rig.armL.rotation.set(-0.6, 0, -0.9 * preK);
+          rig.armR.rotation.set(-0.6, 0, 0.9 * preK);
+        }
+        if (swingT >= 0) {
+          swingT += dt;
+          const dur = swingKind === 'kick2' ? 0.3 : swingKind === 'kick1' ? 0.22 : 0.22;
+          const k = Math.min(1, swingT / dur);
+          const e = 1 - Math.pow(1 - k, 2);
+          const arc = Math.sin(Math.PI * Math.min(1, k * 1.15));
+          if (swingKind === 'sweep') {
+            rig.legs[1]!.rotation.x = -1.35 * arc;
+            rig.legs[1]!.rotation.z = THREE.MathUtils.lerp(0.8, -1.0, e);
+            rig.body.position.y += 0.22 * (1 - k);
+            rig.body.rotation.y = THREE.MathUtils.lerp(0.45, -0.45, e) * (1 - k * 0.4);
+          } else {
+            const big = swingKind === 'kick2';
+            rig.legs[1]!.rotation.x = -(big ? 1.9 : 1.35) * arc;
+            rig.legs[1]!.rotation.z = 0;
+            rig.body.rotation.x -= (big ? 0.35 : 0.18) * arc;
+            if (big) {
+              rig.body.position.y += 0.25 * arc;
+              rig.body.rotation.y = THREE.MathUtils.lerp(-0.7, 0.2, e);
+            }
+            rig.armL.rotation.set(-0.5 * arc, 0, -0.6 * arc);
+            rig.armR.rotation.set(-0.5 * arc, 0, 0.6 * arc);
+          }
+          if (k >= 1) {
+            swingT = -1;
+            rig.body.rotation.y = 0;
+          }
         }
       }
       // 벽에 붙은 포즈
@@ -1959,11 +2005,18 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
     },
     attack() {
       if (rig.bow) drawT = 0;
-      else if (def.id === 'velika') swingT = 0;
+      else if (def.id === 'velika') return;
       else recoil = 1;
     },
     setWallPose(on) {
       wallTarget = on ? 1 : 0;
+    },
+    setSweep(progress) {
+      preK = progress === null ? -1 : Math.max(0, Math.min(1, progress));
+    },
+    swing(kind) {
+      swingKind = kind;
+      swingT = 0;
     },
     dispose() {
       g.dispose();

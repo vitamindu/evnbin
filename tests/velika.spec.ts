@@ -112,9 +112,28 @@ test('전투: E1·E2·평타·R 사용, 영역·치명타 표시 렌더(콘솔 �
   // 평타(부채꼴 베기)
   let mark = await eventMark(page);
   await page.keyboard.press('Space');
+  await waitForEvent(page, { type: 'velikaSweepWarn', unitId: '$player' }, mark);
+  await page.waitForTimeout(120);
+  await shot(page, testInfo, 'velika-sweep-warn.png');
   await waitForEvent(page, { type: 'melee', unitId: '$player' }, mark);
-  await page.waitForTimeout(80);
-  await shot(page, testInfo, 'velika-slash.png');
+  // W 경고 범위 표시(합성 사건): 선딜 부채꼴이 효과로 생긴다
+  const warned = await page.evaluate(() => {
+    const b = (window as QaWindow).__fgBattle!;
+    const v = b.view as unknown as { velika: { stats: { effects: number } } };
+    const before = v.velika.stats.effects;
+    b.view.applyEvents([{ type: 'velikaSweepWarn', unitId: b.playerId, from: { ...b.player.pos }, dir: 0, range: 2.5, arc: 100, outerFrom: 1.6, startTick: b.sim.tick, fireTick: b.sim.tick + 9 }] as never);
+    b.view.applyEvents([{ type: 'velikaSweepWarn', unitId: b.playerId + 999, from: { ...b.player.pos }, dir: 1, range: 2.5, arc: 100, outerFrom: 1.6, startTick: b.sim.tick, fireTick: b.sim.tick + 9 }] as never);
+    return v.velika.stats.effects - before;
+  });
+  expect(warned).toBeGreaterThanOrEqual(2);
+  // 발차기 사건(합성): 예외 없이 충격 이펙트
+  await page.evaluate(() => {
+    const b = (window as QaWindow).__fgBattle!;
+    const d = b.sim.units.find((u) => u.team !== b.player.team)!;
+    b.view.applyEvents([{ type: 'velikaKick', unitId: b.playerId, targetId: d.id, dir: 0, strike: 1 }, { type: 'velikaKick', unitId: b.playerId, targetId: d.id, dir: 0, strike: 2 }] as never);
+  });
+  await page.waitForTimeout(100);
+  await shot(page, testInfo, 'velika-kick.png');
   // E1(갈고리, 벽이 없으면 헛스윙) → E2는 벽에 못 붙으면 불가: 헛스윙 이벤트만 확인
   mark = await eventMark(page);
   await page.keyboard.press('KeyF');
@@ -145,13 +164,14 @@ test('전투: E1·E2·평타·R 사용, 영역·치명타 표시 렌더(콘솔 �
   await page.waitForTimeout(250);
   await shot(page, testInfo, 'velika-cage.png');
   expect(dummy).toBeTruthy();
-  // R 직후 평타 = Q2 치명타: 큰 숫자 + CRIT
+  // R 직후 평타 = Q2 치명타: KARIA와 같은 치명타 표시
   await expect(page.locator('.stick-attack.is-cage-q2')).toHaveCount(1);
   mark = await eventMark(page);
   await page.keyboard.press('Space');
   await waitForEvent(page, { type: 'hit', sourceId: '$player', crit: true }, mark, 20_000);
-  await expect(page.locator('.pop.is-vcrit .pop-vcrit').first()).toBeVisible();
-  await expect(page.locator('.pop.is-vcrit .pop-vcrit').first()).toHaveText('CRIT');
+  // 치명타 표시는 KARIA와 같은 기존 요소(pop-crit 이미지)
+  await expect(page.locator('.pop .pop-crit:not([hidden])').first()).toBeVisible();
+  await expect(page.locator('.pop-vcrit, .crit-flash')).toHaveCount(0);
   await shot(page, testInfo, 'velika-crit.png');
 });
 

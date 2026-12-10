@@ -128,7 +128,8 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 
 ## 8-2d. VELIKA 임시 모델·이펙트 (`fighterModel.ts` `buildVelika`, `src/render/battle/velikaFx.ts`)
 - **모델**: 회색 장갑 + 하늘색 발광선(눈·이마·코어·허리·관절) + 양팔 기계식 블레이드 + 등 날개. 발광선은 `glowMat`(조명 안 받는 재질)로 만든다. `attack()`은 `swingT`(쓸어 베기), 선택 메서드 `FighterModel.setWallPose(on)`는 벽에 붙은 포즈(`BattleView`가 `hookAttachedUntilTick`으로 켬). 새 포즈·모션은 `update()`에서 팔 z 회전을 기본값으로 되돌리는 줄을 같이 넣는다(안 그러면 이전 모션이 남는다).
-- **이펙트**: 사슬·잔상·베기·치명타·8각형 영역·조준 표시는 모두 `VelikaFx` 한 클래스(`updateChains`/`syncCages`/`updateCages`/`slash`/`critBurst`/`updateAim`). 사슬·영역은 **상태 기반**(Fighter·Cage 필드)이라 스냅샷을 놓쳐도 맞춰진다. `Sprite` 락 마크 텍스처는 캔버스로 직접 그린다. 자세한 내용은 `docs/16` §9-1.
+- **이펙트**: 사슬·잔상·발날 베기 궤적·W 선딜 범위(`sweepWarn`)·발차기 충격(`kickHit`)·8각형 영역·조준 표시는 모두 `VelikaFx` 한 클래스(`updateChains`/`syncCages`/`updateCages`/`slash`/`sweepWarn`/`kickHit`/`updateAim`). 사슬·영역은 **상태 기반**(Fighter·Cage 필드)이라 스냅샷을 놓쳐도 맞춰진다. `Sprite` 락 마크 텍스처는 캔버스로 직접 그린다. 자세한 내용은 `docs/16` §9-1.
+- **W/Q 모션(사용자 지시)**: 양 다리 끝에 회색 발날(+하늘색 발광 모서리). W는 0.3초 선딜 동안 몸이 살짝 떠 뒤로 기울고 한쪽 다리를 들며(`setSweep(progress)`, `Fighter.sweep`로 판정), 판정 순간 발날로 아래로 쓸어내린다(`swing('sweep')`). 팔 휘두름은 없다. Q1/Q2는 대상 쪽을 보며 발차기(`swing('kick1'|'kick2')`, Q2가 더 크고 깡충 뜀). 치명타 표시는 KARIA와 같은 `pop-crit` 이미지 하나로 통일(VELIKA 전용 표시 없음).
 
 ## 8-2c. SNARE 임시 모델·이펙트 (`fighterModel.ts` `buildSnare`, `src/render/battle/snareFx.ts`)
 - **임시 도형 모델**: 녹색 몸 + 머리 뒤 깃털 5장(주황·녹·흰) + 주황 얼굴 칠 + 등에 눕혀 멘 큰 활·화살통. `Rig.bow`(`BowRig`: 등의 활/손에 든 활/`setPull`)가 있으면 `attack()`이 반동 대신 `SNARE_DRAW` 시간표로 활을 바꿔 들고 시위를 당긴다(부채꼴 3발 0/0.133/0.267초에 한 발씩 놓음). 다른 파이터에도 `rig.bow`를 쓰면 같은 방식으로 쓸 수 있다.

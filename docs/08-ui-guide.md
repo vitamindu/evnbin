@@ -57,8 +57,9 @@
 
 ### 전투 스킬 버튼 (VELIKA, `sticks.ts`·`input.ts`)
 - E 버튼(`.is-hook`, 하늘색): 갈고리 아이콘 + 7초 쿨다운 링 + 단계 태그(`E1` 준비 / `…` 비행·끌림 / `E2 남은초` 벽에 붙음 + 노란 점등 / 쿨다운 남은 초). 평타 버튼 둘레: 강화 평타 5초 남은 시간 링(`.empower-ring`) + 남은 횟수 점(`.empower-dot`, 최대 2) + `Q1`/`Q2` 태그(`.stick-q`), R 직후에는 `.is-cage-q2`(Q2 노랑 맥동·테두리 빛). `AimStickView.setEmpower`·`setSkillIcon`.
-- 조준 표시: 평타 100° 부채꼴 + 1.6칸 외곽 고리 구분선 / 강화 평타 70° / E1 직선 3 / E2 직선 2(+적 있으면 4까지 점선) / R 드래그 지점 원(락온 반경 2.0) + 락온 후보 강조·락 마크. 전용 도형은 `VelikaFx.aimGroup`(BattleView `aimShapes`가 아님) — `tests/aim-coverage.spec.ts`가 VELIKA는 이쪽을 읽는다.
-- 치명타 표시(VELIKA Q2): 피해 숫자 `.pop.is-vcrit`(큰 노랑·주황 + `CRIT` 글자) + `.crit-flash`(화면 가장자리 번쩍임). KARIA의 `hit.crit`(붉은 폭발 이미지)과는 공격자 id로 구분한다.
+- 조준 표시: 평타 100° 부채꼴 + 1.6칸 외곽 고리 구분선 / 강화 평타(Q1/Q2) = 부채꼴 없이 몸 가장자리 0.5칸 안 **가장 가까운 적 1명**만 링+락 마크로 강조(없으면 표시 없음, 공격 버튼이 살짝 어두워짐 `.is-no-target`) / E1 직선 3 / E2 직선 2(+적 있으면 4까지 점선) / R 드래그 지점 원(락온 반경 2.0) + 락온 후보 강조·락 마크. 전용 도형은 `VelikaFx.aimGroup`(BattleView `aimShapes`가 아님) — `tests/aim-coverage.spec.ts`가 VELIKA는 이쪽을 읽는다.
+- 치명타 표시: 공격자와 상관없이 `hit.crit`이면 기존 `effects/crit.webp`(`.pop-crit`) 하나만 쓴다(KARIA·VELIKA 공통, VELIKA 전용 표시 삭제). R 락 마크(자물쇠)는 이전의 약 57% 크기.
+- W 선딜 범위(`velikaSweepWarn`): 0.3초 동안 아군·적 모두에게 부채꼴 + 외곽 고리 구분선이 보이고 안쪽부터 차오르며 깜빡인다. 보는 사람 기준 아군=파랑, 적=빨강.
 - 진화 ORBIT 강력 로켓 게이지: 평타 버튼 둘레 `.heavy-ring`(충전 비율로 차오름, 장전되면 가득 + 밝은 금색 맥동 + `READY` 태그 `.stick-ready`), 월드에서는 발밑 호(`evolveFx.ts`의 `orbit-gauge`, 본인·아군·적 모두 보임, 장전 시 주황 맥동). 진화하지 않은 ORBIT에는 없다. 조준선은 장전 시 폭 1.5배.
 
 ## 6. 테스트를 위한 약속

@@ -157,6 +157,19 @@ export class BattleInput {
       const timeK = kit && left > 0 ? Math.max(0, (p.empowerUntilTick ?? 0) - tick) / Math.max(1, kit.strike.windowSec * 30) : 0;
       const label = p.cageQ2 ? 'Q2' : left > 0 ? (left >= (kit?.strike.uses ?? 2) ? 'Q1' : 'Q2') : '';
       this.attackStick.setEmpower(timeK, left, label, !!kit && !!p.cageQ2);
+      // 강화 평타는 몸 가장자리 kickRange 안에 적이 없으면 불발: 버튼을 살짝 흐리게(대상 없음)
+      let noTarget = false;
+      if (kit && (left > 0 || p.cageQ2)) {
+        noTarget = true;
+        for (const u of s.state.units) {
+          if (u.team === p.team || !u.alive) continue;
+          if (Math.hypot(u.pos.x - p.pos.x, u.pos.y - p.pos.y) - p.radius - u.radius <= kit.strike.kickRange) {
+            noTarget = false;
+            break;
+          }
+        }
+      }
+      this.attackStick.el.classList.toggle('is-no-target', noTarget);
     }
     // 진화 ORBIT: 평타 버튼 둘레 강력 로켓 충전 링(차오름 → 장전되면 가득 + READY)
     {
