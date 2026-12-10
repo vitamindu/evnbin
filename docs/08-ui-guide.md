@@ -55,6 +55,12 @@
 - KARIA 스킬 조준(`AimSpec.which: 'skill'`): 7타일 원형 목표 + ±10° 얇은 선 2개. 적이 ±10°·3.45타일 안에 잡히면(E) 원을 숨기고 그 적을 금색 외곽선·발밑 고리로 강조, 아니면(W) 원 위에 그 칸의 원소 문양, 바닥이면 빨간 ×(취소). Q 조준은 3×1.35, R 조준은 3.5×5 직사각형.
 - 공을 들고 있으면 스킬 버튼은 숨긴다(CHAINER와 같음).
 
+### 전투 스킬 버튼 (VELIKA, `sticks.ts`·`input.ts`)
+- E 버튼(`.is-hook`, 하늘색): 갈고리 아이콘 + 7초 쿨다운 링 + 단계 태그(`E1` 준비 / `…` 비행·끌림 / `E2 남은초` 벽에 붙음 + 노란 점등 / 쿨다운 남은 초). 평타 버튼 둘레: 강화 평타 5초 남은 시간 링(`.empower-ring`) + 남은 횟수 점(`.empower-dot`, 최대 2) + `Q1`/`Q2` 태그(`.stick-q`), R 직후에는 `.is-cage-q2`(Q2 노랑 맥동·테두리 빛). `AimStickView.setEmpower`·`setSkillIcon`.
+- 조준 표시: 평타 100° 부채꼴 + 1.6칸 외곽 고리 구분선 / 강화 평타 70° / E1 직선 3 / E2 직선 2(+적 있으면 4까지 점선) / R 드래그 지점 원(락온 반경 2.0) + 락온 후보 강조·락 마크. 전용 도형은 `VelikaFx.aimGroup`(BattleView `aimShapes`가 아님) — `tests/aim-coverage.spec.ts`가 VELIKA는 이쪽을 읽는다.
+- 치명타 표시(VELIKA Q2): 피해 숫자 `.pop.is-vcrit`(큰 노랑·주황 + `CRIT` 글자) + `.crit-flash`(화면 가장자리 번쩍임). KARIA의 `hit.crit`(붉은 폭발 이미지)과는 공격자 id로 구분한다.
+- 진화 ORBIT 강력 로켓 게이지: 평타 버튼 둘레 `.heavy-ring`(충전 비율로 차오름, 장전되면 가득 + 밝은 금색 맥동 + `READY` 태그 `.stick-ready`), 월드에서는 발밑 호(`evolveFx.ts`의 `orbit-gauge`, 본인·아군·적 모두 보임, 장전 시 주황 맥동). 진화하지 않은 ORBIT에는 없다. 조준선은 장전 시 폭 1.5배.
+
 ## 6. 테스트를 위한 약속
 - E2E는 **클래스 이름과 `data-*` 속성**을 쓴다(`data-fighter`, `data-item`, `data-btn`, `data-mode`, `.fcard`, `.shop-card`, `.btn-play` …). 이름을 바꾸면 테스트도 같이 고친다. 새 요소에는 의미 있는 클래스·`data-*`를 붙인다.
 - 애니메이션 중 탭은 무시될 수 있다. 테스트는 `getAnimations().finished`를 기다린다.

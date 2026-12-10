@@ -1,6 +1,7 @@
 import { el } from '../../core/dom';
 import type { Element } from '../../data/fighters';
 import { iconEl } from '../widgets';
+import type { IconName } from '../icons';
 
 /**
  * 전투 조작부의 보이는 부분(조이스틱·버튼). 입력 판정은 `input.ts`가 하고, 여기서는 그리기만 한다.
@@ -52,6 +53,19 @@ export class AimStickView {
   private state: StickState = 'idle';
   private charge = -1;
   private ready: boolean | null = null;
+  /** VELIKA 강화 평타: 평타 버튼 둘레 남은 시간 링 + 남은 횟수 점 + Q 태그 */
+  private empowerFill: SVGCircleElement | null = null;
+  private empowerDots: HTMLElement[] = [];
+  private qTag: HTMLElement | null = null;
+  /** 진화 ORBIT 강력 로켓 충전 링 */
+  private heavyFill: SVGCircleElement | null = null;
+  private heavyK = -1;
+  private heavyReady: boolean | null = null;
+  private heavyOn: boolean | null = null;
+  private empowerK = -1;
+  private empowerState = '';
+  private skillIcon: HTMLElement | null = null;
+  private skillIconName: IconName = 'chain';
 
   constructor(kind: 'attack' | 'super' | 'skill') {
     const faceKids: HTMLElement[] = [iconEl(kind === 'skill' ? 'chain' : kind, 'ico knob-ico'), el('i', 'knob-x')];
@@ -59,6 +73,7 @@ export class AimStickView {
       this.elSlot = el('span', 'knob-el');
       faceKids.push(this.elSlot);
     }
+    if (kind === 'skill') this.skillIcon = faceKids[0]!;
     const face = el('div', 'knob-face', faceKids);
     this.knob = el('div', 'stick-knob', [face]);
     const parts: HTMLElement[] = [el('div', 'stick-base')];
@@ -82,10 +97,78 @@ export class AimStickView {
       this.ringFill = ring.querySelector('.ring-fill');
       parts.push(ring);
     }
+    if (kind === 'attack') {
+      const ring = el('div', 'empower-ring');
+      ring.innerHTML =
+        `<svg viewBox="0 0 128 128" aria-hidden="true">` +
+        `<circle class="ring-track" cx="64" cy="64" r="${RING_R + 6}"/>` +
+        `<circle class="ring-fill" cx="64" cy="64" r="${RING_R + 6}" stroke-dasharray="${(2 * Math.PI * (RING_R + 6)).toFixed(2)}" stroke-dashoffset="0"/>` +
+        `</svg>`;
+      this.empowerFill = ring.querySelector('.ring-fill');
+      this.empowerDots = [el('i', 'empower-dot'), el('i', 'empower-dot')];
+      this.qTag = el('span', 'stick-q');
+      const hr = el('div', 'heavy-ring');
+      hr.innerHTML =
+        `<svg viewBox="0 0 128 128" aria-hidden="true">` +
+        `<circle class="ring-track" cx="64" cy="64" r="${RING_R + 6}"/>` +
+        `<circle class="ring-fill" cx="64" cy="64" r="${RING_R + 6}" stroke-dasharray="${(2 * Math.PI * (RING_R + 6)).toFixed(2)}" stroke-dashoffset="${(2 * Math.PI * (RING_R + 6)).toFixed(2)}"/>` +
+        `</svg>`;
+      this.heavyFill = hr.querySelector('.ring-fill');
+      parts.push(ring, hr, el('div', 'empower-dots', this.empowerDots), this.qTag, el('span', 'stick-ready', ['READY']));
+    }
     parts.push(this.knob);
     this.tag = kind === 'skill' || kind === 'super' ? el('span', 'stick-tag', [kind === 'skill' ? 'E' : '']) : null;
     if (this.tag) parts.push(this.tag);
     this.el = el('div', `stick stick-${kind}`, parts);
+  }
+
+  /**
+   * VELIKA 강화 평타 표시. timeK = 남은 시간 비율(1 → 0), left = 남은 횟수(0이면 꺼짐), label = 'Q1'/'Q2'/''(비어 있으면 숨김).
+   * cageQ2면 R 직후 Q2 점등(is-cage-q2)
+   */
+  setEmpower(timeK: number, left: number, label: string, cageQ2: boolean) {
+    const on = left > 0 || cageQ2;
+    const state = `${on}|${left}|${label}|${cageQ2}`;
+    if (state !== this.empowerState) {
+      this.empowerState = state;
+      this.el.classList.toggle('is-empower', left > 0);
+      this.el.classList.toggle('is-cage-q2', cageQ2);
+      this.empowerDots.forEach((d, i) => d.classList.toggle('is-on', i < left));
+      if (this.qTag) this.qTag.textContent = on ? label : '';
+    }
+    const q = Math.round(Math.min(1, Math.max(0, timeK)) * 100) / 100;
+    if (q !== this.empowerK && this.empowerFill) {
+      this.empowerK = q;
+      this.empowerFill.style.strokeDashoffset = (2 * Math.PI * (RING_R + 6) * (1 - q)).toFixed(2);
+    }
+  }
+
+  /**
+   * 진화 ORBIT 강력 로켓 충전 링. on=false면 숨김. k = 충전 비율 0~1, ready = 장전됨(가득 찬 밝은 링 + READY 맥동)
+   */
+  setHeavy(on: boolean, k: number, ready: boolean) {
+    if (on !== this.heavyOn) {
+      this.heavyOn = on;
+      this.el.classList.toggle('is-heavy', on);
+    }
+    if (ready !== this.heavyReady) {
+      this.heavyReady = ready;
+      this.el.classList.toggle('is-heavy-ready', ready);
+    }
+    const q = Math.round(Math.min(1, Math.max(0, k)) * 100) / 100;
+    if (q !== this.heavyK && this.heavyFill) {
+      this.heavyK = q;
+      this.heavyFill.style.strokeDashoffset = (2 * Math.PI * (RING_R + 6) * (1 - q)).toFixed(2);
+    }
+  }
+
+  /** 스킬 버튼 아이콘(기본 사슬, VELIKA는 갈고리) */
+  setSkillIcon(name: IconName) {
+    if (!this.skillIcon || name === this.skillIconName) return;
+    this.skillIconName = name;
+    const next = iconEl(name, 'ico knob-ico');
+    this.skillIcon.replaceWith(next);
+    this.skillIcon = next;
   }
 
   setTag(text: string) {

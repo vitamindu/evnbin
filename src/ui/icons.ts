@@ -38,6 +38,12 @@ export const ICONS = {
     `<path d="M19 29l-5 5a8 8 0 0 1-11-11l8-8a8 8 0 0 1 11 0M29 19l5-5a8 8 0 0 1 11 11l-8 8a8 8 0 0 1-11 0M17 31l14-14" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round"/>` +
       `<path d="M19 29l-5 5a8 8 0 0 1-11-11l8-8a8 8 0 0 1 11 0M29 19l5-5a8 8 0 0 1 11 11l-8 8a8 8 0 0 1-11 0M17 31l14-14" fill="none" stroke="#e4e8f0" stroke-width="4" stroke-linecap="round"/>`,
   ),
+  /** 닻 갈고리(VELIKA E): 고리 달린 하늘색 갈고리 */
+  hook: svg(
+    `<path d="M24 8v24M12 26c0 8 5 13 12 13s12-5 12-13M12 26l-4 5M36 26l4 5" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<path d="M24 8v24M12 26c0 8 5 13 12 13s12-5 12-13M12 26l-4 5M36 26l4 5" fill="none" stroke="#bfefff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<circle cx="24" cy="8" r="4.5" fill="#6fd6ff" ${S}/>`,
+  ),
   modeBall: svg(
     `<circle cx="24" cy="24" r="18" fill="#ffffff" ${S}/>` +
       `<path d="M24 14l7 5-3 8h-8l-3-8z" fill="#2b2f6b" ${S}/>` +

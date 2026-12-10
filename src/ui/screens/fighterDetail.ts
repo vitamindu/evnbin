@@ -284,6 +284,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     abilities.replaceChildren(
       abilityCard('기본 공격', a.name, a.description, 'ab-attack'),
       abilityCard('궁극기', f.super.name, f.super.description, 'ab-super'),
+      ...(f.hookKit ? [abilityCard('스킬 E', f.hookKit.skillName, f.hookKit.skillDescription, 'ab-skill')] : []),
     );
     renderSelect();
     renderLevel();

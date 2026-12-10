@@ -1,5 +1,6 @@
 import type { BattleLike } from '../../battle/types';
 import { getFighter, hasSkillButton } from '../../data/fighters';
+import { EVOLUTION_ABILITY } from '../../data/evolution';
 import { effectiveRange, effectiveSkillCooldown } from '../../game/evolution';
 import type { Vec2 } from '../../game/types';
 import type { UiMetrics } from './metrics';
@@ -143,9 +144,41 @@ export class BattleInput {
     const skillBtn = hasSkillButton(getFighter(p.fighterId)) && s.state.ball?.carrierId !== s.playerId;
     this.skillStick.el.hidden = !skillBtn;
     const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
-    this.skillStick.setElementKit(skillBtn && !chainer);
-    this.skillStick.setRing(chainer);
-    if (skillBtn && !chainer) {
+    const hooker = skillBtn && !!getFighter(p.fighterId).hookKit;
+    this.skillStick.setElementKit(skillBtn && !chainer && !hooker);
+    this.skillStick.setRing(chainer || hooker);
+    this.skillStick.setSkillIcon(hooker ? 'hook' : 'chain');
+    this.skillStick.el.classList.toggle('is-hook', hooker);
+    // VELIKA 강화 평타 표시(평타 버튼 둘레): 남은 시간 링 + 남은 횟수 점 + Q1/Q2. R 직후 Q2는 점등
+    {
+      const kit = getFighter(p.fighterId).hookKit;
+      const tick = s.state.tick;
+      const left = kit && (p.empowerLeft ?? 0) > 0 && tick < (p.empowerUntilTick ?? 0) ? p.empowerLeft ?? 0 : 0;
+      const timeK = kit && left > 0 ? Math.max(0, (p.empowerUntilTick ?? 0) - tick) / Math.max(1, kit.strike.windowSec * 30) : 0;
+      const label = p.cageQ2 ? 'Q2' : left > 0 ? (left >= (kit?.strike.uses ?? 2) ? 'Q1' : 'Q2') : '';
+      this.attackStick.setEmpower(timeK, left, label, !!kit && !!p.cageQ2);
+    }
+    // 진화 ORBIT: 평타 버튼 둘레 강력 로켓 충전 링(차오름 → 장전되면 가득 + READY)
+    {
+      const heavy = p.fighterId === 'orbit' && !!p.evolved && p.heavyRocketAtTick !== undefined && p.alive;
+      const total = Math.max(1, EVOLUTION_ABILITY.orbit.loadSec * 30);
+      const k = p.heavyRocketReady ? 1 : 1 - ((p.heavyRocketAtTick ?? 0) - s.state.tick) / total;
+      this.attackStick.setHeavy(heavy, k, heavy && !!p.heavyRocketReady);
+    }
+    if (hooker) {
+      // VELIKA E: 쿨다운 링 + 단계 태그(E1 준비 / 벽에 붙음 E2 남은 초 / 쿨다운 남은 초)
+      const kit = getFighter(p.fighterId).hookKit!;
+      const tick = s.state.tick;
+      const attached = Math.max(0, (p.hookAttachedUntilTick ?? 0) - tick);
+      const flying = p.action?.kind === 'hookFlight' || p.action?.kind === 'pull';
+      const remaining = Math.max(0, (p.hookReadyTick ?? 0) - tick);
+      const cd = Math.max(1, kit.skillCooldown * 30);
+      this.skillStick.setCooldownProgress(attached > 0 || flying || remaining <= 0 ? 1 : 1 - Math.min(1, remaining / cd));
+      this.skillStick.setTag(attached > 0 ? `E2 ${(attached / 30).toFixed(1)}` : flying ? '…' : remaining > 0 ? `${(remaining / 30).toFixed(1)}` : 'E1');
+      this.skillStick.el.classList.toggle('is-cooldown', attached <= 0 && !flying && remaining > 0);
+      this.skillStick.setWReady(attached > 0);
+    }
+    if (skillBtn && !chainer && !hooker) {
       // KARIA: 가운데 원소 아이콘 + 쿨타임 링(남은 초는 숫자 태그). W를 쓰면 5초 동안 "E n"(E만 가능), 못 쓰고 지나면 2초 쿨타임
       const kit = getFighter(p.fighterId).elementKit;
       const total = Math.max(1, effectiveSkillCooldown(p, kit?.skillCooldown ?? 7) * 30);
@@ -371,7 +404,7 @@ export class BattleInput {
       const range = passiveAim ? skillKit?.passiveRadius : t.which === 'skill' ? (skillPhase === 'w' ? skillKit?.wRange : skillPhase === 'chain' ? skillKit?.chainRange : skillKit?.dashRange) : evoRange;
       const kindOverride = passiveAim ? 'melee' : t.which === 'skill' ? (skillPhase === 'w' ? 'melee' : skillPhase === 'chain' ? 'chain' : 'dash') : undefined;
       // KARIA 스킬(W·E 한 버튼)은 전용 조준 표시(7타일 원 + ±10° 선 / E 대상 강조)를 쓴다
-      const queenSkill = t.which === 'skill' && !!getFighter(s.player.fighterId).elementKit;
+      const queenSkill = t.which === 'skill' && (!!getFighter(s.player.fighterId).elementKit || !!getFighter(s.player.fighterId).hookKit);
       s.view.setAim((manual || ballCarrier) && !t.cancel && !t.dead ? { unitId: s.playerId, which: queenSkill ? 'skill' : t.which === 'super' ? 'super' : 'attack', aim: s.view.screenToWorld(t.aim), ...(sourceId ? { superSourceId: sourceId } : {}), ...(range ? { range } : {}), ...(kindOverride ? { kindOverride } : {}) } : null);
     }
   }

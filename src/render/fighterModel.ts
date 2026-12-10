@@ -20,6 +20,8 @@ export interface FighterModel {
   setMoving(moving: boolean): void;
   /** 공격 반동 */
   attack(): void;
+  /** VELIKA: 벽에 붙은 포즈(앞으로 기대어 팔을 짚고 한쪽 다리를 든다). 없는 모델은 무시 */
+  setWallPose?(on: boolean): void;
   dispose(): void;
 }
 
@@ -1667,6 +1669,114 @@ function buildSnare(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
+/** VELIKA: 인공 암살 병기(여성형). 회색 장갑 + 하늘색 발광선(눈·관절·허리), 양팔 아래로 뻗은 기계식 블레이드 */
+function buildVelika(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.46, torsoH: 0.5, torsoD: 0.32, headR: 0.3, headLift: 0.8,
+    legR: 0.1, legLen: 0.3, legX: 0.13, armR: 0.075, armLen: 0.32, shoeH: 0.12,
+  };
+  const steel = c.primary;
+  const dark = c.secondary;
+  const glow = c.accent;
+  const rig = buildHumanoid(root, g, p, { top: steel, legs: dark, shoes: mix(dark, '#000000', 0.35), skin: c.skin, hands: dark });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  const torsoTop = torsoY + p.torsoH / 2;
+  // 눈: 하늘색으로 빛나는 가는 가로 눈(흰자·눈동자 없음)
+  for (const sx of [-1, 1]) {
+    const x = sx * 0.34 * r;
+    const y = 0.04 * r;
+    const eye = new THREE.Mesh(g.add(new THREE.SphereGeometry(r * 0.2, 12, 8)), glowMat(g, glow));
+    eye.scale.set(1.0, 0.38, 0.4);
+    eye.position.set(x, y, onSphere(r * 0.95, x, y));
+    eye.lookAt(x * 3, y * 3, onSphere(r * 0.95, x, y) * 3);
+    rig.head.add(eye);
+  }
+  // 머리: 회색 투구 캡(윗부분) + 뒤로 뻗은 두 가닥 센서 안테나 + 이마 하늘색 선
+  const cap = part(g.add(new THREE.SphereGeometry(r * 1.06, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.46)), toon(dark));
+  cap.position.y = r * 0.04;
+  rig.head.add(cap);
+  const brow = part(g.add(new THREE.TorusGeometry(r * 1.02, r * 0.03, 6, 28)), glowMat(g, glow), { outline: false });
+  brow.rotation.x = Math.PI / 2 - 0.2;
+  brow.position.y = r * 0.38;
+  rig.head.add(brow);
+  for (const sx of [-1, 1]) {
+    const ant = part(g.add(new THREE.CapsuleGeometry(r * 0.05, r * 1.1, 4, 8)), toon(steel), { outline: false });
+    ant.position.set(sx * r * 0.62, r * 0.35, -r * 0.7);
+    ant.rotation.set(-1.15, 0, sx * -0.35);
+    rig.head.add(ant);
+    const tip = new THREE.Mesh(g.add(new THREE.SphereGeometry(r * 0.07, 8, 6)), glowMat(g, glow));
+    tip.position.set(sx * r * 0.85, r * 0.0, -r * 1.3);
+    rig.head.add(tip);
+  }
+  // 가슴: 하늘색 코어 + 갈빗대 선, 허리 발광 띠, 어깨 장갑
+  const core = new THREE.Mesh(g.add(new THREE.SphereGeometry(0.06, 12, 8)), glowMat(g, glow));
+  core.scale.z = 0.45;
+  core.position.set(0, torsoY + 0.07, p.torsoD / 2 + 0.005);
+  rig.body.add(core);
+  for (const dy of [-0.06, -0.12]) {
+    const rib = new THREE.Mesh(g.add(new THREE.BoxGeometry(p.torsoW * 0.78, 0.012, 0.01)), glowMat(g, glow, 0.9));
+    rib.position.set(0, torsoY + dy, p.torsoD / 2 + 0.004);
+    rig.body.add(rib);
+  }
+  const waist = new THREE.Mesh(g.add(new THREE.TorusGeometry(p.torsoW * 0.5, 0.018, 6, 24)), glowMat(g, glow));
+  waist.rotation.x = Math.PI / 2;
+  waist.scale.set(1, p.torsoD / p.torsoW + 0.1, 1);
+  waist.position.y = torsoY - p.torsoH * 0.38;
+  rig.body.add(waist);
+  const skirt = part(g.add(new RoundedBoxGeometry(p.torsoW * 1.12, 0.1, p.torsoD * 1.25, 2, 0.04)), toon(dark), { outline: false });
+  skirt.position.y = torsoY - p.torsoH * 0.5;
+  rig.body.add(skirt);
+  for (const sx of [-1, 1]) {
+    const pad = part(g.add(new THREE.SphereGeometry(0.1, 12, 8)), toon(steel));
+    pad.scale.set(1.0, 0.7, 1.0);
+    pad.position.set(sx * (p.torsoW / 2 + 0.05), torsoTop - 0.03, 0);
+    rig.body.add(pad);
+  }
+  // 등: 작은 추진 날개 2장(뒤로 비스듬히)
+  for (const sx of [-1, 1]) {
+    const fin = part(g.add(new THREE.BoxGeometry(0.05, 0.3, 0.12)), toon(dark));
+    fin.position.set(sx * 0.14, torsoY + 0.02, -p.torsoD / 2 - 0.08);
+    fin.rotation.set(0.4, 0, sx * -0.35);
+    rig.body.add(fin);
+  }
+  // 양팔 기계식 블레이드: 팔뚝에서 손 너머로 뻗은 얇은 칼날 + 하늘색 날 선, 팔목 발광 고리, 팔꿈치 관절
+  const bladeGeo = g.add(new THREE.BoxGeometry(0.035, 0.5, 0.11));
+  const edgeGeo = g.add(new THREE.BoxGeometry(0.012, 0.46, 0.012));
+  const tipGeo = g.add(new THREE.ConeGeometry(0.055, 0.14, 4));
+  for (const arm of [rig.armL, rig.armR]) {
+    const sx = arm === rig.armL ? -1 : 1;
+    const blade = part(bladeGeo, toon('#c8d0da'));
+    blade.position.set(sx * 0.03, -(p.armLen + 0.34), 0.03);
+    arm.add(blade);
+    const tip = part(tipGeo, toon('#c8d0da'), { outline: false });
+    tip.rotation.x = Math.PI;
+    tip.scale.set(0.5, 1, 1.0);
+    tip.position.set(sx * 0.03, -(p.armLen + 0.34 + 0.32), 0.03);
+    arm.add(tip);
+    const edge = new THREE.Mesh(edgeGeo, glowMat(g, glow));
+    edge.position.set(sx * 0.03 + sx * 0.02, -(p.armLen + 0.34), 0.09);
+    arm.add(edge);
+    const wrist = new THREE.Mesh(g.add(new THREE.TorusGeometry(p.armR * 1.2, p.armR * 0.28, 6, 14)), glowMat(g, glow));
+    wrist.rotation.x = Math.PI / 2;
+    wrist.position.set(0, -(p.armLen + p.armR * 0.2), 0);
+    arm.add(wrist);
+    const elbow = new THREE.Mesh(g.add(new THREE.SphereGeometry(p.armR * 0.7, 8, 6)), glowMat(g, glow));
+    elbow.position.set(0, -p.armLen * 0.45, 0);
+    arm.add(elbow);
+  }
+  // 무릎 관절 발광
+  for (const leg of rig.legs) {
+    const knee = new THREE.Mesh(g.add(new THREE.SphereGeometry(p.legR * 0.55, 8, 6)), glowMat(g, glow));
+    knee.position.set(0, -0.1, p.legR * 0.7);
+    leg.add(knee);
+  }
+  rig.armR.rotation.set(-0.15, 0, 0.18);
+  rig.armL.rotation.set(-0.15, 0, -0.18);
+  return rig;
+}
+
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -1687,6 +1797,7 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   bastion: buildBastion,
   spark: buildSpark,
   snare: buildSnare,
+  velika: buildVelika,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */
@@ -1732,6 +1843,9 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
   let walk = 0;
   let walkPhase = 0;
   let recoil = 0;
+  let wallK = 0;
+  let wallTarget = 0;
+  let swingT = -1;
   // SNARE: 기본 공격 때 등의 활을 손에 들고 시위를 당긴다(부채꼴 3발 = 0 / 0.133 / 0.267초에 한 발씩 놓는다)
   const baseL = rig.armL.rotation.clone();
   const baseR = rig.armR.rotation.clone();
@@ -1796,6 +1910,35 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
         }
       }
 
+      if (def.id === 'velika') {
+        rig.armL.rotation.z = baseL.z;
+        rig.armR.rotation.z = baseR.z;
+      }
+      // VELIKA: 팔 블레이드로 쓸어 베는 모션
+      if (def.id === 'velika' && swingT >= 0) {
+        swingT += dt;
+        const k = Math.min(1, swingT / 0.24);
+        const e = 1 - Math.pow(1 - k, 2);
+        rig.armR.rotation.set(-1.25, 0, THREE.MathUtils.lerp(-1.5, 1.0, e));
+        rig.armL.rotation.set(-0.9, 0, THREE.MathUtils.lerp(0.6, -0.4, e));
+        rig.body.rotation.y = THREE.MathUtils.lerp(-0.45, 0.4, e) * (1 - k * 0.5);
+        if (k >= 1) {
+          swingT = -1;
+          rig.body.rotation.y = 0;
+        }
+      }
+      // 벽에 붙은 포즈
+      wallK += (wallTarget - wallK) * Math.min(1, dt * 14);
+      if (wallK > 0.01) {
+        rig.body.rotation.x += 0.5 * wallK;
+        rig.armL.rotation.x = THREE.MathUtils.lerp(rig.armL.rotation.x, -1.9, wallK);
+        rig.armR.rotation.x = THREE.MathUtils.lerp(rig.armR.rotation.x, -1.9, wallK);
+        rig.armL.rotation.z = -0.35 * wallK;
+        rig.armR.rotation.z = 0.35 * wallK;
+        rig.legs[1]!.rotation.x = -1.0 * wallK;
+        rig.legs[0]!.rotation.x = 0.15 * wallK;
+      }
+
       if (celebrateT >= 0) {
         celebrateT += dt;
         const d = 0.7;
@@ -1816,7 +1959,11 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
     },
     attack() {
       if (rig.bow) drawT = 0;
+      else if (def.id === 'velika') swingT = 0;
       else recoil = 1;
+    },
+    setWallPose(on) {
+      wallTarget = on ? 1 : 0;
     },
     dispose() {
       g.dispose();

@@ -43,6 +43,26 @@ async function shapeInfo(page: Page, id: FighterId, which: 'attack' | 'super'): 
         });
         out.push({ key, meshes, reach, half, kind: g.userData.kind });
       }
+      // VELIKA는 전용 조준 표시(VelikaFx.aimGroup): 보이는 부모 사슬 아래의 보이는 메시를 센다
+      if (!out.length && i === 'velika') {
+        const root = (window as QaWindow).__fgBattle!.view as unknown as { velika: { aimGroup: { visible: boolean; children: unknown[] } } };
+        let meshes = 0;
+        let reach = 0;
+        let half = 0;
+        const walk = (o: unknown) => {
+          const n = o as { isMesh?: boolean; visible: boolean; children: unknown[]; geometry: { computeBoundingBox: () => void; boundingBox: { max: { x: number; y: number } } | null; attributes: { position?: { count: number } } } };
+          if (!n.visible) return;
+          if (n.isMesh && n.geometry.attributes.position?.count) {
+            n.geometry.computeBoundingBox();
+            meshes++;
+            reach = Math.max(reach, n.geometry.boundingBox!.max.x);
+            half = Math.max(half, n.geometry.boundingBox!.max.y);
+          }
+          for (const c of n.children) walk(c);
+        };
+        walk(root.velika.aimGroup);
+        if (meshes) out.push({ key: `${i}|${w}`, meshes, reach, half, kind: 'velika' });
+      }
       return out;
     },
     [id, which] as const,

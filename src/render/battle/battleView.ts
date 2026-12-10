@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../config';
 import { getFighter } from '../../data/fighters';
+import { EVOLUTION_ABILITY } from '../../data/evolution';
 import { getSkin, type SkinEffects } from '../../data/skins';
 import { ThunderFx } from './thunderFx';
 import { EmberFx } from './emberFx';
@@ -16,9 +17,10 @@ import { ELEMENT_COLOR, KariaFx } from './kariaFx';
 import { NewFighterFx, type FirePool, type LobFx } from './newFighterFx';
 import { NewFighterFx3 } from './newFighterFx3';
 import { SnareFx } from './snareFx';
+import { VelikaFx, type VelikaAimState } from './velikaFx';
 import { EvolveFx } from './evolveFx';
 import { nextPrev } from './tickInterp';
-import { Sim, absorbElement } from '../../game/sim';
+import { Sim, absorbElement, probeHook } from '../../game/sim';
 import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, LOB_MIN_DIST, ZONE_MIN_DIST } from '../../game/rules';
 
 /**
@@ -180,6 +182,8 @@ export class BattleView {
   private readonly nfx3: NewFighterFx3;
   /** SNARE 화살·덫 이펙트 */
   private readonly snare: SnareFx;
+  /** VELIKA 갈고리·잔상·베기·치명타·구속 영역·조준 표시 */
+  private readonly velika: VelikaFx;
   /** SNARE 화살 탄 id → 팀 색(끝나는 자리 이펙트에 쓴다) */
   private readonly arrowShots = new Map<EntityId, string>();
   /** 덫 id → 소유 팀(폭발 사건이 올 때는 덫이 이미 목록에서 지워져서 따로 기억한다) */
@@ -297,6 +301,8 @@ export class BattleView {
     this.nfx3 = new NewFighterFx3(this.scene);
     this.nfx3.flipped = this.flipped;
     this.snare = new SnareFx(this.scene);
+    this.velika = new VelikaFx(this.scene, (a, d) => this.shakeCamera(a, d));
+    this.aimRoot.add(this.velika.aimGroup);
     this.evo = new EvolveFx(this.scene, (id) => { const r = this.units.get(id)?.model.root.position; return r ? { x: r.x, y: r.z } : undefined; }, (a, d) => this.shakeCamera(a, d));
     this.thunder = new ThunderFx(this.scene);
     this.ember = new EmberFx(this.scene);
@@ -561,6 +567,8 @@ export class BattleView {
     const placedNow = freshTraps.filter((t) => t.state === 'armed' && sim.tick <= t.revealUntilTick && t.placedTick >= sim.tick - 2);
     if (placedNow.length) this.snare.trapPlaced(placedNow.map((t) => t.pos));
 
+    this.velika.syncCages(sim.cages ?? [], myTeam, SHOT_COLOR.ally!, SHOT_COLOR.enemy!);
+
     const lobSeen = new Set<EntityId>();
     for (const l of sim.lobs) {
       lobSeen.add(l.id);
@@ -823,6 +831,7 @@ export class BattleView {
           const hitFx = this.skinFx(e.sourceId)?.hit;
           if (hitFx) this.fxHit(hitFx, this.shotColor(this.units.get(e.sourceId)?.unit), e.pos, e.isSuper);
           this.nfx3.guardFlash(e.targetId);
+          if (e.crit && this.units.get(e.sourceId)?.unit.type === 'fighter' && (this.units.get(e.sourceId)!.unit as Fighter).fighterId === 'velika') this.velika.critBurst(e.pos);
           const color = e.targetId === this.followId ? '#ff3658' : e.sourceId === this.followId ? '#ffe14d' : e.isSuper ? '#ff9d37' : '#ffffff';
           this.hitImpact(e.pos, color, e.targetId === this.followId ? 0.9 : e.sourceId === this.followId ? 0.82 : e.isSuper ? 0.65 : 0.5);
           break;
@@ -882,6 +891,8 @@ export class BattleView {
             const n = j && this.simTick - j.tick <= 12 ? (j.n + 1) % 3 : 0;
             this.jabs.set(e.unitId, { n, tick: this.simTick });
             this.nfx3.shieldJab({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, this.shotColor(u), n);
+          } else if (mv && u?.type === 'fighter' && u.fighterId === 'velika') {
+            this.velika.slash({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, e.strike ?? 0, getFighter('velika').attack.outerFrom ?? 1.6);
           } else if (e.spreadDeg >= 360 && u?.type === 'fighter' && getFighter(u.fighterId).chainKit) {
             if (fx?.whirl) this.whirlImage(e.unitId, e.range, fx.whirl);
             else this.chainWhirl(e.unitId, e.range);
@@ -957,6 +968,24 @@ export class BattleView {
           this.nfx.barrageReticle(e.center, b?.scatter ?? 1.6, secs, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
         }
+        case 'hookLaunch':
+          this.velika.hookLaunch(e.from, Math.atan2(e.to.y - e.from.y, e.to.x - e.from.x));
+          break;
+        case 'hookAttach':
+          this.velika.hookAttach(e.pos);
+          break;
+        case 'hookPull':
+          this.velika.hookPull(e.from, e.to);
+          break;
+        case 'hookEnd':
+          if (e.reason === 'interrupt') this.velika.chainSnap(e.unitId);
+          break;
+        case 'velikaDash':
+          this.velika.velikaDash(e.from, e.to, e.locked);
+          break;
+        case 'cageLeap':
+          this.velika.cageLeap(e.from, e.to);
+          break;
         case 'trapPlaced':
           // 설치 먼지는 덫이 처음 스냅샷에 나타날 때(공개 구간이면 적에게도) 그린다: snapshot 참고
           break;
@@ -1074,7 +1103,7 @@ export class BattleView {
       }
       let h = 0;
       const act = v.unit.type === 'fighter' ? v.unit.action : null;
-      if (act?.kind === 'leap') {
+      if (act?.kind === 'leap' || act?.kind === 'cageLeap') {
         const k = Math.min(1, Math.max(0, (tickF - act.startTick) / Math.max(1, act.endTick - act.startTick)));
         const dist = Math.hypot(act.to.x - act.from.x, act.to.y - act.from.y);
         h = 4 * (0.8 + dist * 0.18) * k * (1 - k);
@@ -1082,7 +1111,15 @@ export class BattleView {
       v.model.root.position.set(x, h, y);
       v.model.root.rotation.y = yawOf(lerpAngle(v.facingPrev, v.facingCurr, Math.min(1, alpha * 1.5)));
       v.model.root.visible = !v.hidden;
+      if (v.unit.type === 'fighter' && 'setWallPose' in v.model) v.model.setWallPose?.((v.unit.hookAttachedUntilTick ?? 0) > this.simTick && v.unit.alive);
       v.model.update(t, dt);
+    }
+    {
+      const vf: { id: EntityId; fighter: Fighter; pos: Vec2; hidden: boolean }[] = [];
+      for (const v of this.units.values()) if (v.unit.type === 'fighter' && v.unit.fighterId === 'velika') vf.push({ id: v.unit.id, fighter: v.unit, pos: { x: v.model.root.position.x, y: v.model.root.position.z }, hidden: v.hidden });
+      this.velika.updateChains(vf, this.simTick, tickF, t);
+      this.velika.updateCages(this.simTick, t, dt, (id) => { const r = this.units.get(id); return r && !r.hidden ? { x: r.model.root.position.x, y: r.model.root.position.z } : undefined; });
+      this.velika.frameEffects(dt);
     }
     for (const s of this.shots.values()) {
       s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), s.lift ?? 0.6, lerp(s.prev.y, s.curr.y, alpha));
@@ -1520,6 +1557,7 @@ export class BattleView {
     for (const o of this.aimShapes.values()) o.visible = false;
     this.ballAimGroup.visible = false;
     this.karia.updateAim(null);
+    this.velika.updateAim(null, 0);
     const a = this.aim;
     if (!a) return;
     const v = this.units.get(a.unitId) ?? me;
@@ -1549,12 +1587,15 @@ export class BattleView {
       this.ballAimGroup.visible = true;
       return;
     }
+    if (this.velikaAim(v, a)) return;
     if (a.which === 'skill') {
       this.updateQueenAim(v, a);
       return;
     }
     const shape = this.aimShape(a.which === 'super' && a.superSourceId ? a.superSourceId : v.unit.fighterId, a.which, a.range, a.kindOverride);
     shape.visible = true;
+    // 진화 ORBIT: 강력 로켓이 장전돼 있으면 탄 폭이 1.5배(조준선도 같이 굵어진다)
+    if (v.unit.fighterId === 'orbit' && a.which === 'attack') shape.scale.z = v.unit.evolved && v.unit.heavyRocketReady ? EVOLUTION_ABILITY.orbit.hitRadiusMult : 1;
     const p = v.model.root.position;
     const dir = Math.atan2(a.aim.y, a.aim.x);
     const k = Math.min(1, Math.hypot(a.aim.x, a.aim.y));
@@ -1585,6 +1626,73 @@ export class BattleView {
       shape.position.set(p.x, 0.03, p.z);
       shape.rotation.y = -dir;
     }
+  }
+
+  /**
+   * VELIKA 조준 표시(docs/16 §9): 평타 100° 부채꼴 + 1.6칸 고리 / 강화 평타 70° / E1 직선 3 / E2 직선 2(+적 있으면 4 점선) / R 드래그 지점 원.
+   * 읽기 전용이며 판정은 sim이 한다. 처리했으면 true
+   */
+  private velikaAim(v: UnitVisual, a: AimSpec): boolean {
+    const f = v.unit as Fighter;
+    const srcId = a.which === 'super' ? (a.superSourceId ?? f.fighterId) : f.fighterId;
+    if (srcId !== 'velika') return false;
+    const sim = this.lastSim;
+    if (!sim) return false;
+    const def = getFighter('velika');
+    const kit = def.hookKit!;
+    const p = v.model.root.position;
+    const pos = { x: p.x, y: p.z };
+    const dir = Math.atan2(a.aim.y, a.aim.x);
+    const k = Math.min(1, Math.hypot(a.aim.x, a.aim.y));
+    const t = performance.now() / 1000;
+    const enemies = (): { pos: Vec2; radius: number }[] => {
+      const out: { pos: Vec2; radius: number }[] = [];
+      for (const u of sim.units) {
+        if (u.team === f.team || !u.alive || u.type === 'dummy' && (u.behavior === 'golem' || isSentry(u))) continue;
+        const uv = this.units.get(u.id);
+        if (uv?.hidden) continue;
+        out.push({ pos: uv ? { x: uv.model.root.position.x, y: uv.model.root.position.z } : u.pos, radius: u.radius });
+      }
+      return out;
+    };
+    const base = { pos, dir, k, range: 0, spreadDeg: 0 };
+    let st: VelikaAimState | null = null;
+    if (a.which === 'attack' && srcId === f.fighterId) {
+      const strike = !!f.cageQ2 || ((f.empowerLeft ?? 0) > 0 && sim.tick < (f.empowerUntilTick ?? 0));
+      st = { ...base, mode: strike ? 'strike' : 'attack', range: def.attack.range, spreadDeg: strike ? kit.strike.spreadDeg : def.attack.spreadDeg };
+    } else if (a.which === 'skill') {
+      if ((f.hookAttachedUntilTick ?? 0) > sim.tick) {
+        const cone = THREE.MathUtils.degToRad(kit.aimConeDeg) + 1e-9;
+        const locked = enemies().some((e) => {
+          const d = Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y);
+          if (d > kit.aimSearchRange) return false;
+          let da = Math.atan2(e.pos.y - pos.y, e.pos.x - pos.x) - dir;
+          da = Math.atan2(Math.sin(da), Math.cos(da));
+          return Math.abs(da) <= cone;
+        });
+        st = { ...base, mode: 'e2', locked, range: locked ? kit.dashRangeLocked : kit.dashRange };
+      } else {
+        const probe = probeHook(this.grid, f.pos, dir, kit.hookRange, f.radius);
+        st = { ...base, mode: 'e1', range: kit.hookRange, hookPoint: probe.hit ? probe.point : null };
+      }
+    } else if (a.which === 'super') {
+      const c = getFighter('velika').super.cage!;
+      const reach = def.super.range * k;
+      const pt = { x: pos.x + Math.cos(dir) * reach, y: pos.y + Math.sin(dir) * reach };
+      let best: { pos: Vec2; radius: number } | null = null;
+      let bestD = Infinity;
+      for (const e of enemies()) {
+        if (Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y) - e.radius > def.super.range) continue;
+        const d = Math.hypot(e.pos.x - pt.x, e.pos.y - pt.y);
+        if (d > c.lockRadius || d >= bestD) continue;
+        best = e;
+        bestD = d;
+      }
+      st = { ...base, mode: 'super', range: def.super.range, candidate: best };
+    }
+    if (!st) return false;
+    this.velika.updateAim(st, t);
+    return true;
   }
 
   /**
@@ -2043,6 +2151,7 @@ export class BattleView {
     this.nfx.dispose();
     this.nfx3.dispose();
     this.snare.dispose();
+    this.velika.dispose();
     this.evo.dispose();
     this.thunder.dispose();
     this.ember.dispose();

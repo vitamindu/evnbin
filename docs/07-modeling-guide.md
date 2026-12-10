@@ -126,6 +126,10 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - **함정**: `Object3D.lookAt`은 월드 행렬을 써서, 아직 장면에 안 붙은 객체에서는 `updateWorldMatrix(true, false)`를 먼저 부르지 않으면 방향이 틀어진다(번개 줄기가 안 보였던 원인).
 - **정지 화면 확인**(`tests/new-fighters3.spec.ts`): 느린 화면에서는 프레임 하나가 0.2초를 넘기기도 해서 짧은 이펙트가 안 잡힌다. `armFreeze` 프레임 수를 1로 하거나 `nfx3.frame`의 dt를 줄여 먹인다.
 
+## 8-2d. VELIKA 임시 모델·이펙트 (`fighterModel.ts` `buildVelika`, `src/render/battle/velikaFx.ts`)
+- **모델**: 회색 장갑 + 하늘색 발광선(눈·이마·코어·허리·관절) + 양팔 기계식 블레이드 + 등 날개. 발광선은 `glowMat`(조명 안 받는 재질)로 만든다. `attack()`은 `swingT`(쓸어 베기), 선택 메서드 `FighterModel.setWallPose(on)`는 벽에 붙은 포즈(`BattleView`가 `hookAttachedUntilTick`으로 켬). 새 포즈·모션은 `update()`에서 팔 z 회전을 기본값으로 되돌리는 줄을 같이 넣는다(안 그러면 이전 모션이 남는다).
+- **이펙트**: 사슬·잔상·베기·치명타·8각형 영역·조준 표시는 모두 `VelikaFx` 한 클래스(`updateChains`/`syncCages`/`updateCages`/`slash`/`critBurst`/`updateAim`). 사슬·영역은 **상태 기반**(Fighter·Cage 필드)이라 스냅샷을 놓쳐도 맞춰진다. `Sprite` 락 마크 텍스처는 캔버스로 직접 그린다. 자세한 내용은 `docs/16` §9-1.
+
 ## 8-2c. SNARE 임시 모델·이펙트 (`fighterModel.ts` `buildSnare`, `src/render/battle/snareFx.ts`)
 - **임시 도형 모델**: 녹색 몸 + 머리 뒤 깃털 5장(주황·녹·흰) + 주황 얼굴 칠 + 등에 눕혀 멘 큰 활·화살통. `Rig.bow`(`BowRig`: 등의 활/손에 든 활/`setPull`)가 있으면 `attack()`이 반동 대신 `SNARE_DRAW` 시간표로 활을 바꿔 들고 시위를 당긴다(부채꼴 3발 0/0.133/0.267초에 한 발씩 놓음). 다른 파이터에도 `rig.bow`를 쓰면 같은 방식으로 쓸 수 있다.
 - **함정**: 등에 멘 활은 활 평면이 등과 나란해야 한다(처음에 평면을 y-z로 세웠더니 활 끝이 몸 앞으로 튀어나왔다). 짧은 팔(armLen 0.3)로는 활을 멀리 뻗을 수 없어 활을 쥔 손 위치(`handL`)에 맞춰 매 프레임 위치를 계산한다.
