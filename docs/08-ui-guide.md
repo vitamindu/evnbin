@@ -46,7 +46,7 @@
 - `AttackKind`/`SuperKind`마다 `aimShape`의 `switch (kind)`에 **반드시 한 줄(case)** 이 있어야 한다. 새 kind를 `src/data/fighters.ts`에 추가하면 `aimShape`도 같이 고친다. (`zone`이 빠져 SHARD 궁극기만 범위가 안 보인 적이 있다. 이번 패치에서 고침.)
 - 모양 표: `spread`·`melee` = 부채꼴(`spreadDeg`) · `burst`/`dash` = 직선(길이 `range`, 폭은 `projectileRadius`×2, 없으면 0.35, dash 0.9) · `shockwave` = 폭×거리 직사각형 · `chain`·`steal` = 가는 직선 · `radial` = 내 주변 원 · `lob` = 지점 원(`aoeRadius`, 웅덩이 반지름 링 포함) · `zone` = 지점 원(`zone.radius`) · `leap` = 지점 작은 원 · `summon` = 소환 위치 원 + 길 · `barrage` = 흩어짐 원 + 낙하 점 · `wave` = TUNER 치유파: 데이터 각도(120°)·사거리 7의 큰 초록 부채꼴 · `burst`+`burstFan`(SNARE) = 방향선 3개(-22.5°/0°/+22.5°) · `trap`(SNARE) = 조준 지점(최대 6.0) 중심 정삼각형 꼭짓점 3곳의 덫 크기 점 · `guard` = **즉발이라 조준 모양 없음** · `turret` = 설치 위치(앞 `spawnDist`) 원 + 그 자리 중심의 사거리 옅은 링. 
 - **즉발 궁극기**(`guard`, BASTION 방패): 조준이 필요 없으므로 입력 계층(`src/ui/battle/input.ts` `onDown`)이 궁극기 버튼을 **누르는 순간** 바로 발동한다(스틱·조준 표시 없음). 새 즉발 종류를 만들면 `onDown`의 조건과 `tests/aim-coverage.spec.ts`의 `INSTANT` 집합에 추가한다.
-- 지점 조준(`lob`·`zone`·`barrage`·`leap`)은 sim과 같은 최소 거리(`LOB_MIN_DIST`·`ZONE_MIN_DIST` = 1타일)를 쓴다.
+- 지점 조준(`lob`·`zone`·`barrage`·`leap`)은 sim과 같은 최소 거리를 쓴다: 던지기(lob·MITE 폭탄·ORBIT 포격) `LOB_MIN_DIST` = 0.2타일(패치 2.5.0), 지대 `ZONE_MIN_DIST` = 1타일, CHAINER 사슬 `CHAIN_SLAM_MIN_DIST` = 1타일(`aimShape`가 `userData.srcKind`·`slam`으로 구분).
 - 방어선: switch에서 아무것도 못 그렸으면(미등록 kind) 사거리 직선이라도 그린다. 그래도 새 kind는 모양을 직접 정의한다.
 - 테스트 `tests/aim-coverage.spec.ts`가 **모든 파이터의 기본 공격·궁극기**에 대해 `setAim`으로 조준을 켜고 `aimRoot`에 보이는 메시(크기 > 0)가 생기는지 검사한다(즉발 궁극기 `INSTANT`는 반대로 모양이 없어야 한다). 새 파이터를 넣으면 목록은 `FIGHTERS`에서 자동으로 따라온다.
 
@@ -63,7 +63,7 @@
 - 진화 ORBIT 강력 로켓 게이지: 평타 버튼 둘레 `.heavy-ring`(충전 비율로 차오름, 장전되면 가득 + 밝은 금색 맥동 + `READY` 태그 `.stick-ready`), 월드에서는 발밑 호(`evolveFx.ts`의 `orbit-gauge`, 본인·아군·적 모두 보임, 장전 시 주황 맥동). 진화하지 않은 ORBIT에는 없다. 조준선은 장전 시 폭 1.5배.
 
 ### 전투 버튼·표시 (MITE·ARCADE)
-- 조준 표시: MITE 평타 = 던지는 지점(스틱 비율 × 사거리, 최소 1칸)에 정삼각형(한 변 0.8) 꼭짓점 3곳의 접촉 원(반지름 0.5) + 폭탄 자리 점(`aimShape`의 `mine`). MITE 궁극기는 **즉발**(`INSTANT_SUPER = guard·head`): 버튼을 누르는 순간 던지므로 조준 표시가 없다(`tests/aim-coverage.spec.ts`의 `INSTANT`에 `super:head`). ARCADE 평타 = 폭 0.26·길이 7.5 직선, 궁극기 = 지점(스틱 비율 × 5칸) 기계 자리 + 반경 3 보라 원(`cabinet`).
+- 조준 표시: MITE 평타 = 던지는 지점(스틱 비율 × 사거리, 최소 0.2칸)에 정삼각형(한 변 1.0, 패치 2.5.0) 꼭짓점 3곳의 접촉 원(반지름 0.5) + 폭탄 자리 점(`aimShape`의 `mine`). MITE 궁극기는 **즉발**(`INSTANT_SUPER = guard·head`): 버튼을 누르는 순간 던지므로 조준 표시가 없다(`tests/aim-coverage.spec.ts`의 `INSTANT`에 `super:head`). ARCADE 평타 = 폭 0.26·길이 7.5 직선, 궁극기 = 지점(스틱 비율 × 5칸) 기계 자리 + 반경 3 보라 원(`cabinet`).
 - MITE 머리 없음: `Fighter.headless`인 동안 궁극기 버튼은 `.is-headless`(흑백으로 흐림 + 태그 `머리 없음`)이고 눌러도 흔들리며 발동하지 않는다(게이지는 계속 찬다. CHAINER가 복사한 머리는 본체가 `headless`가 아니므로 해당 없음).
 - 소환물 체력 막대: 머리(`behavior 'head'`, 이름 `머리`, 높이 1.0)·기계(`cabinet`, 이름 `기계`, 높이 1.95)도 골렘·포탑처럼 소환자 팀 기준 아군 초록/적 빨강 이름표와 체력 막대(`hud.ts`의 `summonName`·`headOf`).
 - 기계 영역: 바닥 반경 2.5 보라 원은 팀과 상관없이 모두에게 보인다. 영역 안 아군은 살짝 보라색, 진화하면 아군 몸 둘레에 위로 오르는 작은 화살표.

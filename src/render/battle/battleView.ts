@@ -23,7 +23,7 @@ import { VelikaFx, type VelikaAimState } from './velikaFx';
 import { EvolveFx } from './evolveFx';
 import { nextPrev } from './tickInterp';
 import { Sim, absorbElement, probeHook } from '../../game/sim';
-import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, LOB_MIN_DIST, ZONE_MIN_DIST } from '../../game/rules';
+import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, CHAIN_SLAM_MIN_DIST, LOB_MIN_DIST, ZONE_MIN_DIST } from '../../game/rules';
 
 /**
  * 전투 화면의 3D 표현. Lead 담당.
@@ -1610,7 +1610,7 @@ export class BattleView {
         // BASTION 방패·MITE 머리: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
         break;
       case 'mine': {
-        // MITE 폭탄: 던지는 지점(스틱 비율 × 사거리, 최소 1칸) 중심의 정n각형 꼭짓점에 접촉 원(반지름 = 데이터 mine.radius) + 폭탄 자리 점.
+        // MITE 폭탄: 던지는 지점(스틱 비율 × 사거리, 최소 LOB_MIN_DIST 0.2칸) 중심의 정n각형 꼭짓점에 접촉 원(반지름 = 데이터 mine.radius) + 폭탄 자리 점.
         // 꼭짓점 하나가 조준 방향(+x). sim의 polygonSpots와 같은 외접 반지름(한 변 / (2 sin(π/n)))이라 미리보기와 착지 위치가 같다
         const mk = 'mine' in d && d.mine ? d.mine : null;
         const n = mk?.sides ?? 3;
@@ -1704,6 +1704,7 @@ export class BattleView {
     obj = group;
     obj.position.y = 0.03;
     obj.userData.kind = kind === 'barrage' || kind === 'zone' ? 'lob' : kind;
+    obj.userData.srcKind = kind;
     obj.userData.range = kind === 'trap' && 'trap' in d && d.trap ? Math.min(d.trap.maxAimRange, range) : kind === 'cabinet' && 'cabinet' in d && d.cabinet ? Math.min(d.cabinet.maxAimRange, range) : range;
     this.aimRoot.add(obj);
     this.aimShapes.set(key, obj);
@@ -1758,13 +1759,13 @@ export class BattleView {
     const k = Math.min(1, Math.hypot(a.aim.x, a.aim.y));
     if (shape.userData.kind === 'lob' || shape.userData.kind === 'leap') {
       const r = shape.userData.range as number;
-      // 최소 거리는 sim과 같다(lob·포격 LOB_MIN_DIST, 지대 ZONE_MIN_DIST): 스틱을 살짝만 끌어도 표시가 내 발밑에 겹치지 않는다
-      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max((((a.which === 'attack' ? getFighter(v.unit.fighterId).attack.minAim : undefined) ?? Math.min(LOB_MIN_DIST, ZONE_MIN_DIST))) / r, k);
+      // 최소 거리는 sim과 같다(던지기·포격 LOB_MIN_DIST 0.2, 사슬 CHAIN_SLAM_MIN_DIST, 지대 ZONE_MIN_DIST): 스틱을 살짝만 끌어도 표시가 내 발밑에 겹치지 않는다
+      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max((shape.userData.slam ? CHAIN_SLAM_MIN_DIST : shape.userData.srcKind === 'zone' ? ZONE_MIN_DIST : LOB_MIN_DIST) / r, k);
       shape.position.set(p.x + Math.cos(dir) * r * kk, 0.03, p.z + Math.sin(dir) * r * kk);
       shape.rotation.y = 0;
       if (shape.userData.slam) {
-        // 조준 지점 원을 기준(원점)으로, 내 위치에서 양손 사슬이 모이는 모양. 최소 거리는 sim의 LOB_MIN_DIST와 같다
-        const d = Math.max(LOB_MIN_DIST, r * kk);
+        // 조준 지점 원을 기준(원점)으로, 내 위치에서 양손 사슬이 모이는 모양. 최소 거리는 sim의 CHAIN_SLAM_MIN_DIST와 같다
+        const d = Math.max(CHAIN_SLAM_MIN_DIST, r * kk);
         const sx = -Math.cos(dir) * d;
         const sz = -Math.sin(dir) * d;
         const px = -Math.sin(dir);
@@ -1775,7 +1776,7 @@ export class BattleView {
         });
       }
     } else if (shape.userData.kind === 'mine' || shape.userData.kind === 'cabinet') {
-      // MITE 폭탄 세트 중심(최소 1칸 = sim의 LOB_MIN_DIST)·ARCADE 기계 자리(최소 거리 없음): 스틱 길이 비율 × 사거리
+      // MITE 폭탄 세트 중심(최소 = sim의 LOB_MIN_DIST)·ARCADE 기계 자리(최소 거리 없음): 스틱 길이 비율 × 사거리
       const r = shape.userData.range as number;
       const dd = shape.userData.kind === 'mine' ? Math.max(LOB_MIN_DIST, r * k) : r * k;
       shape.position.set(p.x + Math.cos(dir) * dd, 0.03, p.z + Math.sin(dir) * dd);

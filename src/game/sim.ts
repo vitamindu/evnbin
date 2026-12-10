@@ -41,7 +41,10 @@ import {
   CRYSTAL_SPAWN_SCATTER,
   CRYSTAL_WIN_COUNT,
   LOB_FLIGHT_TICKS,
+  CHAIN_SLAM_MIN_DIST,
   LOB_MIN_DIST,
+  MINE_SWEEP_MAX,
+  MINE_TOUCH_EPS,
   CHAIN_HAND_SPREAD,
   CHAIN_HALF_WIDTH,
   CHAIN_SWEEP_TICKS,
@@ -178,8 +181,6 @@ export interface ShotSpec {
   fuse: number;
   /** lob: 땅에 떨어진 뒤 터지기까지(초) */
   lobFuse: number;
-  /** lob: 최소 던지는 거리(타일). 기본 LOB_MIN_DIST, 데이터 minAim이 있으면 그 값(FUSE 평타) */
-  lobMinDist: number;
   /** 투사체 반지름(없으면 기본) */
   projectileRadius?: number;
   /** leap: 폭탄·내려찍기 없이 이동만 */
@@ -256,7 +257,6 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       leapTime: s.leapTime ?? DEFAULT_LEAP_TIME,
       fuse: s.fuse ?? DEFAULT_FUSE,
       lobFuse: s.kind === 'lob' ? (s.fuse ?? 0) : 0,
-      lobMinDist: LOB_MIN_DIST,
       ...(s.projectileRadius ? { projectileRadius: s.projectileRadius } : {}),
       ...(s.shockwave ? { shockwave: s.shockwave } : {}),
       ...(s.puddle ? { puddle: s.puddle } : {}),
@@ -309,7 +309,6 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     leapTime: DEFAULT_LEAP_TIME,
     fuse: DEFAULT_FUSE,
     lobFuse: a.kind === 'lob' ? (a.fuse ?? 0) : 0,
-    lobMinDist: a.minAim ?? LOB_MIN_DIST,
     ...(a.chainSlam ? { chainSlam: { radius: a.chainSlam.radius, delayTicks: Math.max(1, secToTicks(a.chainSlam.delay)), chainDamage: a.chainSlam.chainDamage } } : {}),
   };
 }
@@ -499,6 +498,7 @@ export class Sim implements SimView {
     this.events = [];
     this.broken = [];
     this.knockAcc.clear();
+    this.recordMinePrev();
     // 파이터 볼 킥오프 대기: 모두(탄·지대 포함) 멈춘다
     if ((this.match.kickoffTicks ?? 0) > 0) {
       this.stepKickoff();
@@ -1572,6 +1572,14 @@ export class Sim implements SimView {
    * 아니면 적 파이터·허수아비(소환물 제외, 몸 중심이 반지름 안)가 닿으면 즉시 폭발해 가장 가까운(같으면 units 순서가 앞선) 1명만 피해.
    * 한 폭탄이 터져도 나머지는 그대로다(겹친 폭탄은 다음 틱에 각자 닿은 적에게 터진다)
    */
+  /** 지난 틱 끝 위치(접촉 폭탄의 쓸기 판정용). 폭탄이 없으면 기록하지 않는다 */
+  private minePrev = new Map<EntityId, Vec2>();
+  private recordMinePrev() {
+    this.minePrev.clear();
+    if (!this.mines.length) return;
+    for (const u of this.units) if (u.alive) this.minePrev.set(u.id, { x: u.pos.x, y: u.pos.y });
+  }
+
   private stepMines() {
     if (!this.mines.length) return;
     const mk = getFighter('mite').attack.mine!;
@@ -1587,7 +1595,11 @@ export class Sim implements SimView {
       for (const u of this.units) {
         if (!isHittable(u) || u.team === m.team || this.isSummon(u)) continue;
         const d = dist(u.pos, m.pos);
-        if (d <= m.radius && d < bestD) {
+        // 쓸기 판정: 이번 틱에 지나온 선분(순간이동 같은 긴 이동은 제외)도 접촉으로 본다.
+        // 한 변이 지름과 같은 폭탄 둘이 딱 접해도 그 접점으로 새지 못한다(접점은 ≤ 반지름이라 포함, 부동소수 여유 MINE_TOUCH_EPS)
+        const prev = this.minePrev.get(u.id);
+        const swept = !!prev && dist(prev, u.pos) <= MINE_SWEEP_MAX && segmentCircle(prev, u.pos, m.pos, m.radius + MINE_TOUCH_EPS);
+        if ((d <= m.radius + MINE_TOUCH_EPS || swept) && d < bestD) {
           best = u;
           bestD = d;
         }
@@ -3135,13 +3147,13 @@ export class Sim implements SimView {
    * 비행 시간은 데이터 탄속(없으면 LOB_FLIGHT_TICKS). 궁극기 넉백은 폭발 중심에서 밀어낸다.
    */
   /**
-   * Chainer Q: 조준한 바닥 지점(사거리 안, 최소 LOB_MIN_DIST)을 사슬로 내리친다.
+   * Chainer Q: 조준한 바닥 지점(사거리 안, 최소 CHAIN_SLAM_MIN_DIST)을 사슬로 내리친다.
    * 날아가는 탄이 아니라 지점 판정: delayTicks 뒤 반지름 안의 모든 적이 같은 틱에 피해를 받는다(stepLobs).
    */
   private fireChainSlam(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
     const slam = spec.chainSlam;
     if (!slam) return;
-    const d = Math.max(LOB_MIN_DIST, spec.range * Math.max(0, Math.min(1, ratio)));
+    const d = Math.max(CHAIN_SLAM_MIN_DIST, spec.range * Math.max(0, Math.min(1, ratio)));
     const to = this.clampToMap({ x: f.pos.x + Math.cos(dir) * d, y: f.pos.y + Math.sin(dir) * d });
     this.lobs.push({
       id: this.nextId++,
@@ -3162,7 +3174,7 @@ export class Sim implements SimView {
   }
 
   private fireLob(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
-    const d = Math.max(spec.lobMinDist, spec.range * Math.max(0, Math.min(1, ratio)));
+    const d = Math.max(LOB_MIN_DIST, spec.range * Math.max(0, Math.min(1, ratio)));
     const cx = f.pos.x + Math.cos(dir) * d;
     const cy = f.pos.y + Math.sin(dir) * d;
     const px = -Math.sin(dir);

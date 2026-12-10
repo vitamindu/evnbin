@@ -101,8 +101,6 @@ export interface AttackDef {
   damageFar?: number;
   /** lob: 땅에 떨어진 뒤 터지기까지(초). 없으면 떨어지자마자 */
   fuse?: number;
-  /** lob 평타: 최소 던지는 거리(타일). 없으면 LOB_MIN_DIST(1). 조준을 짧게 해도 이만큼은 떨어진 곳에 던진다(2.5.0 FUSE 0.2) */
-  minAim?: number;
   /** 흡혈: 준 피해의 이 비율만큼 내 체력 회복(0~1) */
   lifesteal?: number;
   /** chain: 조준한 바닥 지점을 사슬로 내리친다. delay초 뒤 반지름 radius 안의 모든 적이 동시에 damage를 받는다 */
@@ -569,7 +567,6 @@ export const FIGHTERS: readonly FighterDef[] = [
       superChargePerHit: 0.12,
       aoeRadius: 0.9,
       fuse: 0.25, // 패치 1.0.1: 0.5초 → 0.25초
-      minAim: 0.2, // 패치 2.5.0: 최소 던지는 거리 1칸 → 0.2칸(발치까지 던질 수 있다)
     },
     super: {
       name: 'Grand Finale',
@@ -1305,8 +1302,8 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 2.0,
       superChargePerHit: 0.1,
-      // 2.4.1: 반지름 1.0 → 0.5, 유지 5 → 3초, 비행 0.3 → 0.9초. 한 변 1.6 → 0.8: 접촉이 중심 거리 ≤ 반지름이므로 한 변 ≤ 2×0.5 = 1.0이어야 틈이 없고, 0.8이면 삼각형 중심(0.46)까지 모두 덮여 몸(크기 무관)이 못 지나간다
-      mine: { sides: 3, spacing: 0.8, radius: 0.5, lifeSec: 3, flightSec: 0.9, blastRadius: 1.2 },
+      // 2.5.0: 한 변 0.8 → 1.0(= 반지름×2, 접촉 원이 딱 접함. 접점 틈은 sim의 쓸기 판정·MINE_TOUCH_EPS가 막는다). 2.4.1: 반지름 1.0 → 0.5, 유지 5 → 3초, 비행 0.3 → 0.9초. 한 변 1.6 → 0.8: 접촉이 중심 거리 ≤ 반지름이므로 한 변 ≤ 2×0.5 = 1.0이어야 틈이 없고, 0.8이면 삼각형 중심(0.46)까지 모두 덮여 몸(크기 무관)이 못 지나간다
+      mine: { sides: 3, spacing: 1.0, radius: 0.5, lifeSec: 3, flightSec: 0.9, blastRadius: 1.2 },
     },
     super: {
       name: 'Time Bomb Head',

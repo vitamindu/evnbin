@@ -114,8 +114,13 @@ export const EPS = 1e-9;
 // ── lob · 파편 · 지대 ──
 /** 데이터에 탄속이 없는(0) lob의 비행 시간 */
 export const LOB_FLIGHT_TICKS = secToTicks(0.5);
-/** lob 최소 던지는 거리(조준을 짧게 해도 이만큼) */
-export const LOB_MIN_DIST = 1;
+/** 던지기(lob 평타·궁극기, MITE 폭탄 세트, ORBIT 포격) 최소 던지는 거리(조준을 짧게 해도 이만큼). 패치 2.5.0: 1 → 0.2(발치까지) */
+export const LOB_MIN_DIST = 0.2;
+/** MITE 접촉 폭탄: 접촉은 중심 거리 ≤ 반지름 + 이 여유(접점도 닿은 것, 부동소수 오차 흡수). 한 틱에 이만큼(타일)보다 길게 움직인 것(순간이동 등)은 쓸기 판정에서 뺀다 */
+export const MINE_TOUCH_EPS = 1e-6;
+export const MINE_SWEEP_MAX = 1;
+/** CHAINER Q 사슬 내리치기 최소 거리(던지기가 아니라 바닥 내리치기라 던지기 값과 별개) */
+export const CHAIN_SLAM_MIN_DIST = 1;
 
 /** Chainer Q: 두 사슬이 나오는 양손의 벌어진 정도(중심에서 한쪽으로, 타일), 사슬의 굵기(피해 판정 반너비), 사슬이 뻗어 닿는 데 걸리는 틱 */
 export const CHAIN_HAND_SPREAD = 0.8;

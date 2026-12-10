@@ -42,7 +42,7 @@ test('VELIKA W 예고 부채꼴은 시전자를 따라다닌다(방향은 고정
   await shot(page, testInfo, 'velika-w-warn-after.png');
 });
 
-test('MITE 폭탄: 한 변 0.8, 접촉 반지름 0.5, 비행 27틱, 유지 3초', async ({ page }, testInfo) => {
+test('MITE 폭탄: 한 변 1.0, 접촉 반지름 0.5, 비행 27틱, 유지 3초', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await openBattle(page, 'mite');
   const { spot } = idleDummyWithSpot();
@@ -62,7 +62,7 @@ test('MITE 폭탄: 한 변 0.8, 접촉 반지름 0.5, 비행 27틱, 유지 3초'
     expect(x.fl).toBe(27);
     expect(x.life).toBe(90);
   }
-  expect(Math.hypot(m[0]!.x - m[1]!.x, m[0]!.y - m[1]!.y)).toBeCloseTo(0.8, 2);
+  expect(Math.hypot(m[0]!.x - m[1]!.x, m[0]!.y - m[1]!.y)).toBeCloseTo(1.0, 2);
   await page.waitForTimeout(100);
   await shot(page, testInfo, 'mite-3bombs.png');
 });
