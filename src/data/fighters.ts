@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -26,7 +26,7 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer';
+export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
@@ -49,7 +49,8 @@ export type SuperKind =
   | 'barrage' // 조준한 지점 주변에 지연 뒤 여러 발이 연달아 떨어지는 상공 포격(ORBIT)
   | 'wave' // 조준 방향 부채꼴로 퍼지는 초록 치유파: 벽을 무시하고 관통하며 아군(자신 포함)만 치유, 적에겐 효과 없음(TUNER)
   | 'guard' // 이동 없이 방패 상태만: 일정 시간 받는 피해 감소(BASTION)
-  | 'turret'; // 자동 포탑 설치: 가장 가까운 적을 조준 사격하는 소환물(SPARK)
+  | 'turret' // 자동 포탑 설치: 가장 가까운 적을 조준 사격하는 소환물(SPARK)
+  | 'trap'; // 숨은 덫 3개 설치: 적이 밟으면 깜빡인 뒤 폭발(SNARE)
 
 export interface AttackDef {
   name: string;
@@ -81,6 +82,11 @@ export interface AttackDef {
   split?: { count: number; damage: number; range: number; speed: number; radius?: number };
   /** burst: 탄이 좌우로 번갈아 나가는 옆 간격(타일). 0이면 한 줄 */
   lateralOffset?: number;
+  /**
+   * burst: true면 spreadDeg를 발 순서대로 균등 분할해 각 발의 방향으로 쓴다(SNARE): 첫 발은 조준 방향에서 -spreadDeg/2(화면 반시계, 왼쪽),
+   * 마지막 발은 +spreadDeg/2(오른쪽). 방향은 발사 시작 순간에 고정된다. 없으면 모든 발이 같은 방향
+   */
+  burstFan?: boolean;
   /** 벽에 닿으면 튕겨 나가는 횟수(튕겨도 남은 사거리만큼만 날아간다). 0이면 벽에서 사라짐 */
   bounces?: number;
   /** 튕길 때마다 남은 비행 거리에 더하는 타일 수(PRISM 기본 공격) */
@@ -153,6 +159,12 @@ export interface SuperDef {
   guard?: { reduce: number; durationSec: number };
   /** turret(SPARK): 자동 포탑. hp·damage는 1레벨 기본값. 수명 없음(부서질 때까지), 시전자당 1개(다시 설치하면 이전 것을 교체) */
   turret?: { hp: number; damage: number; interval: number; range: number; shotSpeed: number; shotRadius: number; radius: number; spawnDist: number; spawnDelay: number };
+  /**
+   * trap(SNARE): 조준 지점(최대 maxAimRange칸) 둘레에 정삼각형(한 변 spacing)으로 덫 count개를 깐다. 덫은 반지름 radius,
+   * armSec초 뒤 가동. 적이 밟으면 blinkSec 간격으로 blinkCount번 깜빡인 뒤(총 blinkCount×blinkSec초) 반지름 blastRadius 폭발:
+   * 범위 안 모든 적에게 damage(1레벨 기본값) + 바깥으로 knockback. 폭발 때 적 1명당 궁극기 chargePerEnemy 충전
+   */
+  trap?: { count: number; spacing: number; radius: number; armSec: number; blinkCount: number; blinkSec: number; blastRadius: number; damage: number; knockback: number; maxAimRange: number; chargePerEnemy: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** dash(BOULDER): true면 물 타일을 만나도 멈추지 않는다. 끝난 자리가 물이면 가장 가까운 이동 가능한 타일 중심으로 순간이동 */
@@ -1070,6 +1082,47 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 0,
       // 패치 2.0.0 11레벨: 포탑 체력 5000, 0.5초마다 500
       turret: { hp: 2500, damage: 250, interval: 0.5, range: 5.2, shotSpeed: 11, shotRadius: 0.2, radius: 0.4, spawnDist: 1.4, spawnDelay: 0.5 },
+    },
+  },
+  {
+    id: 'snare',
+    model: { type: 'primitive' },
+    name: 'SNARE',
+    role: 'hunter',
+    roleLabel: '사냥꾼형',
+    group: 'dealer',
+    tagline: '정글의 길을 아는 사냥꾼. 밟는 순간 이미 늦었다.',
+    palette: { primary: '#3f7d3a', secondary: '#7a4a2a', accent: '#ff7a3c', skin: '#c58a5a', dark: '#1f2d1a' },
+    hp: 2600, // 11레벨 5200
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Jungle Volley',
+      description: '활로 부채꼴 세 발을 왼쪽, 가운데, 오른쪽 순서로 차례로 쏴요. 화살은 처음 맞은 적에서 멈춰요. 가까울수록 많이 맞아요.',
+      kind: 'burst',
+      damage: 625, // 11레벨 1250 × 3발
+      count: 3,
+      spreadDeg: 45,
+      burstInterval: 0.12,
+      burstFan: true,
+      range: 6.5,
+      projectileSpeed: 12,
+      ammo: 3,
+      reload: 1.8,
+      superChargePerHit: 0.08,
+    },
+    super: {
+      name: 'Hidden Snare Field',
+      description: '조준한 곳에 삼각형으로 숨은 덫 3개를 깔아요. 적에게는 보이지 않아요. 적이 밟으면 세 번 깜빡인 뒤 터져서 범위 안의 모든 적에게 피해를 주고 밀쳐 내요. 새로 깔면 이전 덫은 사라져요.',
+      kind: 'trap',
+      damage: 800, // 11레벨 1600(덫 하나의 폭발 1회, 대상마다)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 6,
+      breaksWalls: false,
+      knockback: 1.25,
+      trap: { count: 3, spacing: 1.6, radius: 0.6, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.5, damage: 800, knockback: 1.25, maxAimRange: 6, chargePerEnemy: 0.05 },
     },
   },
 ];

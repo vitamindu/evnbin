@@ -33,10 +33,11 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   tuner: '궁극기가 적에게 1000 피해를 주고, 평타가 팀원에게 적중하면 체력 700을 회복한다(자신 제외).',
   bastion: '수풀에 있으면 궁극기 충전, 체력 회복, 피해가 +10%.',
   spark: '포탑이 0.2초마다 500 피해를 주고, 궁극기 충전 속도 +20%.',
+  snare: '궁극기 덫의 폭발에 넉백 대신 2초 기절이 붙는다.',
 };
 
 /**
- * 진화 고유 능력 수치(2~4단계: 18명). 피해·시간·거리는 1레벨 기본값 기준이고 비율·시간·거리는 그대로다.
+ * 진화 고유 능력 수치(2~4단계: 19명). 피해·시간·거리는 1레벨 기본값 기준이고 비율·시간·거리는 그대로다.
  * 구현 해석은 docs/14-evolution-spec.md §3. 진화한 파이터(Fighter.evolved)에게만 적용한다.
  */
 export const EVOLUTION_ABILITY = {
@@ -89,6 +90,8 @@ export const EVOLUTION_ABILITY = {
   bastion: { chargeMult: 1.3, regenPerSec: 0.03, damageMult: 1.1 },
   /** SPARK: 포탑 발사 간격 turretInterval초, 한 발 피해 turretDamage(1레벨 기본값. 11레벨 500 = 250×2), 궁극기 충전량 ×chargeMult */
   spark: { turretInterval: 0.2, turretDamage: 250, chargeMult: 1.2 },
+  /** SNARE: 궁극기 덫 폭발의 넉백이 사라지고 대신 stunSec초 기절 */
+  snare: { stunSec: 2 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

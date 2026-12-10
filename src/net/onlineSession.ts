@@ -223,6 +223,7 @@ export class OnlineSession implements BattleLike {
       shockwaves: snap.shockwaves ?? [],
       crystals: snap.crystals ?? [],
       zones: snap.zones ?? [],
+      traps: snap.traps ?? [],
       ball: snap.ball ?? null,
       match: snap.match,
       events: snap.events,

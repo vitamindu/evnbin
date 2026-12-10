@@ -202,6 +202,7 @@ function fakeModule(): AccountModule {
         tuner: { trophies: 0, power: 1 },
         bastion: { trophies: 0, power: 1 },
         spark: { trophies: 0, power: 1 },
+        snare: { trophies: 0, power: 1 },
       },
     };
   };

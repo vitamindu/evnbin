@@ -98,6 +98,7 @@ import {
   type MatchMode,
   type Crystal,
   type Zone,
+  type Trap,
   type MatchState,
 } from './types';
 import { angleOf, clampLen, dist, fromAngle, len } from './vec';
@@ -195,6 +196,10 @@ export interface ShotSpec {
   guard?: NonNullable<SuperDef['guard']>;
   /** turret(SPARK) */
   turret?: NonNullable<SuperDef['turret']>;
+  /** trap(SNARE) */
+  trap?: NonNullable<SuperDef['trap']>;
+  /** burst: 발 순서대로 부채꼴 방향(SNARE 기본 공격) */
+  burstFan?: boolean;
   /** 기본 공격 연쇄(SPARK) */
   chain?: NonNullable<AttackDef['chain']>;
   /** 튕길 때마다 남은 비행 거리에 더하는 타일(PRISM 기본 공격) */
@@ -241,6 +246,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.wave ? { wave: s.wave } : {}),
       ...(s.guard ? { guard: s.guard } : {}),
       ...(s.turret ? { turret: s.turret } : {}),
+      ...(s.trap ? { trap: s.trap } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
       ...(s.waterWalk ? { waterWalk: true } : {}),
       ...(superSourceId ? { superSourceId } : {}),
@@ -269,6 +275,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     damageFar: a.damageFar,
     ...(a.puddle ? { puddle: a.puddle } : {}),
     ...(a.chain ? { chain: a.chain } : {}),
+    ...(a.burstFan ? { burstFan: true } : {}),
     ...(a.bounceRange ? { bounceRange: a.bounceRange } : {}),
     ...(a.bounceRangeMax !== undefined ? { bounceRangeMax: a.bounceRangeMax } : {}),
     ...(a.minShotInterval ? { minShotInterval: a.minShotInterval } : {}),
@@ -323,6 +330,8 @@ export class Sim implements SimView {
   ball: Ball | null = null;
   /** 지대(서리 지대 등). 규칙은 Gameplay 담당 */
   zones: Zone[] = [];
+  /** 덫(SNARE 궁극기). 규칙은 Gameplay 담당 */
+  traps: Trap[] = [];
   match: MatchState = { mode: 'training', score: [0, 0], targetScore: 0, ticksLeft: -1, winner: null };
   readonly grid: Grid;
   readonly rng: Rng;
@@ -464,6 +473,7 @@ export class Sim implements SimView {
     for (const u of this.units) if (u.alive) this.stepKnockback(u);
     for (const u of this.units) if (u.alive && u.type === 'fighter') this.stepFighter(u, over ? undefined : inputs.get(u.id));
     if (!over) for (const u of this.units) if (u.alive && u.type === 'dummy') this.stepDummy(u);
+    if (!over) this.stepTraps();
     this.stepShockwaves();
     this.stepProjectiles();
     this.stepLobs();
@@ -952,6 +962,12 @@ export class Sim implements SimView {
     // 속박 중에는 이동기(돌진·점프)를 쓸 수 없다. 탄·게이지도 쓰지 않는다
     if (this.isRooted(f) && (spec.kind === 'dash' || spec.kind === 'leap')) return;
     const { dir, ratio } = spec.kind === 'leap' ? resolveLeapAim(this, f, aim, spec.slam ? spec.range : undefined) : spec.kind === 'guard' ? { dir: f.facing, ratio: 1 } : resolveAim(this, f, aim, spec.range);
+    // SNARE 궁극기: 놓을 수 있는 덫 자리가 하나도 없으면 취소(게이지·복사 유지)
+    let trapSpots: Vec2[] = [];
+    if (isSuper && spec.kind === 'trap') {
+      trapSpots = this.planTraps(f, spec, dir, ratio);
+      if (!trapSpots.length) return;
+    }
     if (isSuper) {
       f.superCharge = 0;
       if (f.evolved && f.fighterId === 'grizzle' && !superSourceId) {
@@ -1046,6 +1062,9 @@ export class Sim implements SimView {
         break;
       case 'turret':
         this.castTurret(f, spec, dir);
+        break;
+      case 'trap':
+        this.placeTraps(f, spec, trapSpots);
         break;
     }
     this.heavyNext = false;
@@ -1238,6 +1257,120 @@ export class Sim implements SimView {
       hitIds: [],
     });
     this.events.push({ type: 'attack', unitId: d.id, isSuper: true, dir });
+  }
+
+  // ───────────── SNARE 궁극기: 숨은 덫 ─────────────
+
+  /**
+   * 덫 자리 계산(상태를 바꾸지 않는다). 조준 지점 = 시전자에서 dir 방향 range×ratio(최대 maxAimRange)만큼, 벽에 막히면 벽 앞까지.
+   * 그 점을 중심으로 정삼각형(한 변 spacing, 꼭짓점 하나가 조준 방향=시전자에서 먼 쪽) 꼭짓점 3개 중
+   * 맵 밖·이동 불가 타일(벽·물)이거나 중심에서 시야가 막힌 점은 건너뛴다. 하나도 없으면 빈 배열(궁극기 취소)
+   */
+  private planTraps(f: Fighter, spec: ShotSpec, dir: number, ratio: number): Vec2[] {
+    const t = spec.trap;
+    if (!t) return [];
+    const aimDist = Math.min(t.maxAimRange, spec.range) * Math.max(0, Math.min(1, ratio));
+    const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * aimDist, y: f.pos.y + Math.sin(dir) * aimDist });
+    const sw = sweepCircle(this.grid, f.pos, want, 0.05);
+    const center = sw.hit ? sw.point : want;
+    const R = t.spacing / Math.sqrt(3);
+    const spots: Vec2[] = [];
+    for (let k = 0; k < t.count; k++) {
+      const a = dir + (k * Math.PI * 2) / t.count;
+      const p = { x: center.x + Math.cos(a) * R, y: center.y + Math.sin(a) * R };
+      if (p.x < 0 || p.y < 0 || p.x >= this.grid.width || p.y >= this.grid.height) continue;
+      if (this.grid.blocksMovement(Math.floor(p.x), Math.floor(p.y))) continue;
+      if (!hasLineOfSight(this.grid, center, p)) continue;
+      spots.push(p);
+    }
+    return spots;
+  }
+
+  /** 덫 설치: 이 소유자의 이전 덫을 모두 지우고 spots에 새 덫을 놓는다(가동은 armSec 뒤) */
+  private placeTraps(f: Fighter, spec: ShotSpec, spots: Vec2[]) {
+    const t = spec.trap;
+    if (!t || !spots.length) return;
+    this.traps = this.traps.filter((x) => x.ownerId !== f.id);
+    const ids: EntityId[] = [];
+    let cx = 0;
+    let cy = 0;
+    for (const p of spots) {
+      const id = this.nextId++;
+      ids.push(id);
+      cx += p.x;
+      cy += p.y;
+      this.traps.push({
+        id,
+        type: 'trap',
+        ownerId: f.id,
+        team: f.team,
+        pos: { ...p },
+        radius: t.radius,
+        armTick: this.tick + Math.max(1, secToTicks(t.armSec)),
+        state: 'armed',
+        ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}),
+      });
+    }
+    this.events.push({ type: 'trapPlaced', unitId: f.id, trapIds: ids, pos: { x: cx / spots.length, y: cy / spots.length } });
+  }
+
+  /**
+   * 덫 한 틱(결정적 순서: traps 배열 → units 배열). 가동된 덫을 적 파이터·연습장 더미(소환물 제외)가 밟으면 blinking
+   * (활성화 틱에 깜빡임 1회째, 이후 blinkSec마다 2, 3회째), blinkCount×blinkSec 뒤 폭발. 같은 틱에 폭발이 여럿이면 배열 순서대로 처리한다
+   */
+  private stepTraps() {
+    if (!this.traps.length) return;
+    const T = getFighter('snare').super.trap!;
+    const blinkTicks = Math.max(1, secToTicks(T.blinkSec));
+    const blasts: Trap[] = [];
+    for (const t of this.traps) {
+      if (t.state === 'armed') {
+        if (this.tick < t.armTick) continue;
+        const stepper = this.units.find((u) => isHittable(u) && u.team !== t.team && !this.isSummon(u) && dist(u.pos, t.pos) <= t.radius);
+        if (!stepper) continue;
+        t.state = 'blinking';
+        t.blinkStartTick = this.tick;
+        t.blinkUntilTick = this.tick + blinkTicks * T.blinkCount;
+        this.events.push({ type: 'trapBlink', trapId: t.id, pos: { ...t.pos }, step: 1 });
+        continue;
+      }
+      const since = this.tick - (t.blinkStartTick ?? this.tick);
+      if (this.tick >= (t.blinkUntilTick ?? 0)) blasts.push(t);
+      else if (since > 0 && since % blinkTicks === 0) this.events.push({ type: 'trapBlink', trapId: t.id, pos: { ...t.pos }, step: since / blinkTicks + 1 });
+    }
+    if (!blasts.length) return;
+    this.traps = this.traps.filter((t) => !blasts.includes(t));
+    for (const t of blasts) this.blastTrap(t, T);
+  }
+
+  /** 덫 폭발: 반지름 blastRadius(대상 몸 반지름 포함) 안 모든 적에게 피해, 넉백(진화 SNARE는 넉백 대신 기절). 폭발한 덫은 이미 목록에서 빠졌다 */
+  private blastTrap(t: Trap, T: NonNullable<SuperDef['trap']>) {
+    this.events.push({ type: 'trapBlast', trapId: t.id, pos: { ...t.pos }, radius: T.blastRadius });
+    const owner = this.getUnit(t.ownerId);
+    const stun = owner?.type === 'fighter' && owner.evolved === true && owner.fighterId === 'snare' && !t.superSourceId;
+    let hits = 0;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === t.team) continue;
+      if (dist(u.pos, t.pos) > T.blastRadius + u.radius) continue;
+      this.suppressCharge = true;
+      this.damage(u, T.damage, t.ownerId, true, t.superSourceId);
+      this.suppressCharge = false;
+      if (!this.isSummon(u)) hits++;
+      if (this.over || !u.alive) continue;
+      if (stun) {
+        const untilTick = this.tick + secToTicks(EVOLUTION_ABILITY.snare.stunSec);
+        u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, untilTick);
+        if (u.type === 'fighter') {
+          u.action = null;
+          u.moving = false;
+        }
+        this.events.push({ type: 'stun', unitId: u.id, untilTick });
+      } else {
+        this.applyKnockback(u, u.pos.x - t.pos.x, u.pos.y - t.pos.y, T.knockback, 0);
+      }
+    }
+    // 폭발이 적을 맞히면 소량 충전(적 1명당). 복사 궁극기(CHAINER)는 충전하지 않는다
+    if (hits > 0 && owner?.type === 'fighter' && owner.alive && !t.superSourceId) this.addSuperCharge(owner, T.chargePerEnemy * hits);
   }
 
   // ───────────── TOTEM 궁극기: 이끼 골렘 소환 ─────────────
@@ -1936,7 +2069,11 @@ export class Sim implements SimView {
       // 한 발짜리 연사(저격 등)는 옆으로 띄우지 않는다
       const side = spec.lateralOffset && spec.count > 1 ? (index % 2 === 0 ? 1 : -1) * spec.lateralOffset : 0;
       if (spec.kind === 'melee') this.doMelee(f, spec, act.dir);
-      else this.spawnShot(f, spec, act.dir, side);
+      else if (spec.burstFan && spec.count > 1) {
+        // 부채꼴 순차 발사(SNARE): 발 순서대로 -spread/2 ... +spread/2. 기준 방향 act.dir은 발사 시작 순간에 고정돼 있다
+        const k = index / (spec.count - 1) - 0.5;
+        this.spawnShot(f, spec, act.dir + k * ((spec.spreadDeg * Math.PI) / 180), side);
+      } else this.spawnShot(f, spec, act.dir, side);
       act.remaining--;
       act.nextTick += interval;
       this.markCombat(f);

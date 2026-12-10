@@ -180,6 +180,8 @@ export class Match {
       shockwaves: this.sim.shockwaves,
       crystals: this.sim.crystals ?? [],
       zones: this.sim.zones ?? [],
+      // SNARE 덫: 덫이 있을 때만 싣는다(없으면 필드 자체가 없다). 팀별 걸러내기는 다음 단계
+      ...(this.sim.traps.length ? { traps: this.sim.traps } : {}),
       ball: this.sim.ball ?? null,
       match: this.sim.match,
     };

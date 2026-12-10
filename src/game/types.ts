@@ -323,6 +323,12 @@ export type SimEvent =
   | { type: 'summon'; unitId: EntityId; golemId: EntityId; pos: Vec2; replaced: boolean }
   /** ORBIT 궁극기: 포격 시작(center 주변 scatter 안에 shots발이 delay 뒤부터 떨어진다) */
   | { type: 'barrage'; unitId: EntityId; center: Vec2; shots: number; delayTicks: number }
+  /** SNARE 궁극기: 덫 설치(trapIds = 새 덫들, pos = 삼각형 중심). 적 팀에게 보이면 안 되는 사건이다(소유 팀에게만 보낸다) */
+  | { type: 'trapPlaced'; unitId: EntityId; trapIds: EntityId[]; pos: Vec2 }
+  /** SNARE 덫: 적이 밟은 뒤의 깜빡임(step 1~3, 활성화 순간 1, 0.2초 간격으로 2, 3). 모두에게 보인다 */
+  | { type: 'trapBlink'; trapId: EntityId; pos: Vec2; step: number }
+  /** SNARE 덫 폭발(radius = 폭발 반지름). 이 틱에 덫은 목록에서 삭제된다. 피해는 일반 hit 사건(isSuper), 진화 시 stun 사건으로 온다 */
+  | { type: 'trapBlast'; trapId: EntityId; pos: Vec2; radius: number }
   | { type: 'noAmmo'; unitId: EntityId }
   /** 진화 RIVET: 궁극기에 맞은 파이터에게 둔화가 걸렸다(amount 0~1, untilTick까지) */
   | { type: 'slow'; unitId: EntityId; untilTick: number; amount: number }
@@ -391,6 +397,30 @@ export interface Zone {
 }
 
 /**
+ * 덫(SNARE 궁극기). 소유자당 최대 3개. 적에게는 깜빡이는 동안(blinking)만 보여야 한다(서버가 팀별로 걸러 보낼 값).
+ * 가동 전·가동된(armed) 덫은 소유 팀에게만 옅은 은신 표시로 보인다. 폭발하면 목록에서 삭제된다(재가동 없음).
+ */
+export interface Trap {
+  id: EntityId;
+  type: 'trap';
+  ownerId: EntityId;
+  team: Team;
+  pos: Vec2;
+  /** 밟는 판정 반지름(파이터 몸 중심이 덫 중심에서 이 안이면 밟음) */
+  radius: number;
+  /** 이 틱부터 가동(그 전에는 밟아도 무반응) */
+  armTick: number;
+  /** armed = 대기(가동 전 포함, armTick으로 구분), blinking = 밟혀서 깜빡이는 중 */
+  state: 'armed' | 'blinking';
+  /** blinking일 때만: 밟힌 틱(깜빡임 1회째 시작) */
+  blinkStartTick?: number;
+  /** blinking일 때만: 폭발 틱 */
+  blinkUntilTick?: number;
+  /** CHAINER가 복사한 SNARE 궁극기로 깐 덫이면 'snare' */
+  superSourceId?: FighterId;
+}
+
+/**
  * 파이터 볼: 공 하나. 누군가 들고 있으면(carrierId) 그 사람과 같이 움직이고, 아니면 굴러간다(vel, 마찰로 멈춤, 벽에 튕김).
  */
 export interface Ball {
@@ -444,6 +474,8 @@ export interface SimView {
   readonly crystals: readonly Crystal[];
   /** 지대(서리 지대 등). 없으면 빈 배열 */
   readonly zones: readonly Zone[];
+  /** 덫(SNARE). 없으면 빈 배열. 온라인 클라이언트에서는 서버가 걸러 준 것만 있다(적 팀은 깜빡이는 덫만) */
+  readonly traps: readonly Trap[];
   /** 파이터 볼의 공(다른 모드는 null) */
   readonly ball: Ball | null;
   getUnit(id: EntityId): Unit | undefined;

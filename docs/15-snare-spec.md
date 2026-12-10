@@ -1,6 +1,6 @@
 # 15 SNARE 명세서 (정글 전사 사냥꾼 · 로드맵 7번)
 
-**상태: 명세 확정본(사용자 스케치·결정 반영). 구현 전(착수 허락 대기).** 이 문서가 구현 계약서다.
+**상태: 1단계(엔진·데이터·테스트·봇) 구현됨.** 렌더·UI·서버 팀별 스냅샷 필터·문서(패치 노트)·버전 2.2.0은 다음 단계. 이 문서가 구현 계약서다.
 이 프로젝트의 오리지널 파이터다(`CLAUDE.md`: 다른 게임의 이름·외형·기술·고유 명칭을 복제하지 않는다. 부채꼴 순차 사격·지연 함정이라는 일반 메커니즘만 쓴다).
 수치는 **11레벨 기준**으로 적고, `src/data/fighters.ts`에는 **÷2(1레벨 기본값)** 를 넣는다(`CLAUDE.md`). 거리는 타일, 시간은 초(30틱/초).
 
@@ -67,6 +67,16 @@
 - `placeTraps(f, aimPos)`: 후보 3점 중 **벽·맵 밖은 건너뛰고** 나머지만 설치(최소 1개는 놓일 때만 궁극기 사용, 0개면 취소·충전 유지). 새로 놓을 때 이전 덫은 놓인 개수와 상관없이 전부 제거.
 - 기본 공격은 `burst` + `burstFan` 확장. `Role`: `'hunter'`, `SuperKind`: `'trap'`, `SuperDef.trap?: { count, spacing, radius, armSec, blinkCount, blinkSec, blastRadius, damage, knockback, maxAimRange }`.
 - 봇: 기본 공격은 사거리 안 적에게 쏘고(근중거리 유지), 궁극기는 적이 **통로·수풀 입구 근처**에 있을 때 그 앞쪽(적 진행 방향 1~2칸 앞)에 설치.
+
+## 5-1. 1단계 구현 기록(엔진 계약, 렌더·서버가 읽어야 하는 것)
+**공개 타입·함수·필드**(`src/game/types.ts`·`sim.ts`·`data`)
+- `Trap { id, type:'trap', ownerId, team, pos, radius(0.6), armTick, state:'armed'|'blinking', blinkStartTick?, blinkUntilTick?, superSourceId? }`. `Sim.traps`/`SimView.traps`(없으면 빈 배열). 가동 여부는 `tick >= armTick`로 읽는다(가동 전도 `state: 'armed'`). 폭발한 덫은 목록에서 즉시 삭제된다. `superSourceId: 'snare'`는 CHAINER가 복사해 깐 덫.
+- 새 사건 3개: `trapPlaced { unitId, trapIds, pos(삼각형 중심) }`(**적 팀에게 보내면 안 됨**), `trapBlink { trapId, pos, step 1~3 }`(모두에게; 밟힌 틱 step 1, +6틱 step 2, +12틱 step 3), `trapBlast { trapId, pos, radius(1.5) }`(모두에게; +18틱, 이 틱에 덫 삭제). 피해는 일반 `hit`(sourceId=소유자, isSuper), 진화 시 `stun`.
+- 데이터: `AttackDef.burstFan`, `SuperDef.trap { count, spacing, radius, armSec, blinkCount, blinkSec, blastRadius, damage, knockback, maxAimRange, chargePerEnemy }`, `Role 'hunter'`, `SuperKind 'trap'`, `EVOLUTION_ABILITY.snare`, `EVOLUTION_TEXT.snare`.
+- 엔진 함수(private): `planTraps`(자리 계산, 취소 판단), `placeTraps`, `stepTraps`, `blastTrap`. 봇: `KEEP_RANGE_FAN`, `TRAP_LEAD`(내부 `nearChoke`).
+- **스냅샷(서버)**: 지금은 `Snapshot.traps`(옵션)에 **모든 덫을 팀 필터 없이** 싣는다(덫이 하나도 없으면 필드 자체를 안 보낸다 → 클라이언트는 없으면 빈 배열). 다음 단계에서 `server/match.ts`가 클라이언트 팀별로 걸러야 한다: 적 팀 = `state === 'blinking'`만, 아군·소유자 = 전부. `trapPlaced`도 소유 팀에게만. (`snapshots.ts`의 `NetSimView.traps`, `onlineSession`의 buffered `traps`는 통과만 한다.)
+- **렌더가 필요한 것**: 덫 위치·반지름 0.6·state/armTick(옅은 은신 원은 소유 팀만), 깜빡임 3번(`trapBlink`)·폭발 이펙트(`trapBlast` radius), 화살은 일반 `Projectile`(탄 색 규칙), 부채꼴 조준선 3개(45도, `burstFan`)·궁극기 삼각형 점 3개 미리보기(중심 = 조준 지점 최대 6.0, 꼭짓점 반지름 `spacing/√3`, 꼭짓점 하나는 조준 방향), 기절 표시는 기존 `stun` 사건. `ROLE_ICON`(`hunter`)·모델 빌더(`BUILDERS.snare`)는 아직 없다(`BUILDERS`는 Partial이라 기본 모델로 대체됨).
+- **해석·가정**: 깜빡임 1회째는 밟힌 틱에 시작(0.2초 구간 3개 = 0.6초), 폭발은 +18틱 · 연사 간격 0.12초는 틱에 맞춰 0·4·8틱(3.6틱 올림) · 벽 앞에서 막힌 조준 지점과 중심 시야가 막힌 꼭짓점은 건너뜀 · 소환물(골렘·포탑)은 덫을 못 밟지만 폭발에는 맞는다(피해만, 포탑은 밀리지 않음) · 폭발이 적을 맞히면 충전은 소환물을 뺀 적 1명당 0.05(소유자가 죽었거나 CHAINER 복사면 없음) · 이동 2.4로 곧장 달리면 피하고 3틱(0.1초) 늦으면 맞는다.
 
 ## 6. 렌더·UI(`src/render/`, `src/ui/`)
 - **임시 도형 모델**(`docs/07` 방식): 녹색 몸 + 깃털 머리 장식 + 주황 얼굴 칠 + 등에 큰 활. 정식 glb·스킨은 나중.

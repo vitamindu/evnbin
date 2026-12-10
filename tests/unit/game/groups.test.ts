@@ -31,15 +31,15 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     expect(hasMobilitySkill(f('tuner'))).toBe(false);
   });
 
-  it('분류별 목록(파이터 18명): 탱커 3, 딜러 9, 인파이터 1, 서포터 1, 암살자 4', () => {
+  it('분류별 목록(파이터 19명): 탱커 3, 딜러 10, 인파이터 1, 서포터 1, 암살자 4', () => {
     const by = (g: string) => FIGHTERS.filter((f) => f.group === g).map((f) => f.id);
     expect(by('tank')).toEqual(['boulder', 'grizzle', 'bastion']);
-    expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark']);
+    expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare']);
     expect(by('fighter')).toEqual(['rivet']);
     expect(by('support')).toEqual(['tuner']);
     expect(by('assassin')).toEqual(['reaper', 'fister', 'chainer', 'karia']);
-    expect(FIGHTERS).toHaveLength(18);
-    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(18);
+    expect(FIGHTERS).toHaveLength(19);
+    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(19);
   });
 
   it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·CHAINER·KARIA)', () => {

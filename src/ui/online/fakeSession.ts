@@ -93,6 +93,9 @@ export class FakeOnlineSession implements BattleLike {
       get zones() {
         return sim.zones;
       },
+      get traps() {
+        return sim.traps;
+      },
       get ball() {
         return sim.ball;
       },

@@ -7,7 +7,7 @@
  *  - lob: startTick ≤ 틱 < endTick 인 것.
  *  - 가장 최근 snap보다 뒤를 물으면 조금만(maxExtrapolate 틱) 앞질러 그린다.
  */
-import type { Ball, EntityId, Lob, MatchState, Projectile, Shockwave, SimEvent, SimView, Unit, Vec2 , Crystal, Zone } from '../game/types';
+import type { Ball, EntityId, Lob, MatchState, Projectile, Shockwave, SimEvent, SimView, Unit, Vec2 , Crystal, Zone, Trap } from '../game/types';
 import { TICK_DT } from '../game/types';
 
 export interface BufferedSnap {
@@ -21,6 +21,8 @@ export interface BufferedSnap {
   crystals?: readonly Crystal[];
   /** 바닥 장판(움직이지 않는다) */
   zones?: readonly Zone[];
+  /** SNARE 덫(움직이지 않는다) */
+  traps?: readonly Trap[];
   /** 파이터 볼의 공 */
   ball?: Ball | null;
   match: MatchState;
@@ -41,6 +43,7 @@ export class NetSimView implements SimView {
     readonly zones: Zone[] = [],
     readonly ball: Ball | null = null,
     readonly shockwaves: Shockwave[] = [],
+    readonly traps: Trap[] = [],
   ) {
     for (const u of units) this.byId.set(u.id, u);
   }
@@ -162,6 +165,7 @@ function fromSnap(s: BufferedSnap, tick: number): NetSimView {
     (s.zones ?? []).map((z) => ({ ...z })),
     s.ball ? { ...s.ball, pos: { ...s.ball.pos } } : null,
     (s.shockwaves ?? []).map(copyWave),
+    (s.traps ?? []).map((t) => ({ ...t })),
   );
 }
 
@@ -242,7 +246,7 @@ function interpolate(a: BufferedSnap, b: BufferedSnap, t: number): NetSimView {
     if (l.startTick <= t && t < l.endTick) lobs.push({ ...l });
   }
 
-  return new NetSimView(t, units, projectiles, lobs, a.match, (b.crystals ?? []).map((c) => ({ ...c })), (b.zones ?? []).map((z) => ({ ...z })), lerpBall(a.ball ?? null, b.ball ?? null, t - a.tick, span), lerpWaves(a, b, t, span));
+  return new NetSimView(t, units, projectiles, lobs, a.match, (b.crystals ?? []).map((c) => ({ ...c })), (b.zones ?? []).map((z) => ({ ...z })), lerpBall(a.ball ?? null, b.ball ?? null, t - a.tick, span), lerpWaves(a, b, t, span), (b.traps ?? []).map((x) => ({ ...x })));
 }
 
 function extrapolate(prev: BufferedSnap | null, last: BufferedSnap, t: number): NetSimView {

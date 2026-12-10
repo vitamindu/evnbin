@@ -4,7 +4,7 @@ import { isHittable } from './status';
 import { isVisibleTo } from './visibility';
 import type { Sim } from './sim';
 import { TICK_DT, type Aim, type EntityId, type Fighter, type FighterInput, type Unit, type Vec2 } from './types';
-import { circleBlocked, hasLineOfSight } from './world';
+import { Tile, circleBlocked, hasLineOfSight } from './world';
 import { BALL_RADIUS } from './rules';
 
 /**
@@ -22,6 +22,7 @@ import { BALL_RADIUS } from './rules';
  * - 궁극기: 게이지가 차면 쓸모 있을 때 쓴다. leap은 체력이 낮고 적이 가까울 때 적 반대쪽으로(내려찍기 leap은 사거리 안의 표적 위로),
  *   dash는 표적 쪽으로, 나머지(산탄·연사 등)는 궁극기 사거리 안의 표적 쪽으로.
  *   치유 공명파(TUNER)는 사거리 안 아군(자신 포함)이 체력 PULSE_HP 미만일 때(적이 안 보여도) 아군 쪽으로, 방패(BASTION)는 적이 가까이 왔을 때, 포탑(SPARK)은 적이 포탑 사거리 근처에 시야가 트였을 때 쓴다.
+ *   덫(SNARE)은 적이 통로·수풀 입구 근처에 시야가 트여 있을 때 적 진행 방향 TRAP_LEAD칸 앞에 깐다(기본 공격은 근중거리 KEEP_RANGE_FAN 유지).
  * - 후퇴: 체력이 RETREAT_HP 미만이면 출발 지점으로 돌아가 회복(RECOVERED_HP까지). 그동안은 가까운 적만 쏜다.
  * - 파이터 볼: 공이 놓여 있으면 팀마다 공에 가장 가까운 봇 하나가 주우러 간다(나머지는 평소대로 싸운다).
  *   공을 들면 상대 골대로 가서 BALL_SHOOT_DIST 안에서 길이 트이면 차고(게이지가 차 있으면 강슛), 적이 BALL_PRESSURE_DIST 안이면 앞으로 차 낸다.
@@ -78,6 +79,12 @@ export const ESCORT_DIST = 2.5;
 export const BALL_SHOOT_DIST = 6;
 /** 공을 든 봇: 적이 이 거리 안이면 앞(상대 골대 쪽)으로 차 낸다 */
 export const BALL_PRESSURE_DIST = 1.8;
+
+// ── SNARE ──
+/** 부채꼴 순차 사격(burstFan)은 가까울수록 강하다: 유지 거리를 기본 공격 사거리의 이 비율로 */
+export const KEEP_RANGE_FAN = 0.5;
+/** 덫: 적 진행 방향 이만큼(타일) 앞에 깐다 */
+export const TRAP_LEAD = 1.5;
 
 /** 웨이포인트에 이만큼 가까우면 다음으로 */
 const WAYPOINT_REACHED = 1.5;
@@ -308,6 +315,24 @@ function waveAim(sim: Sim, f: Fighter): Vec2 | null | undefined {
   return f.hp / f.maxHp < PULSE_HP ? null : undefined;
 }
 
+/** pos 주변(3×3 타일)에 통로(마주 보는 두 벽 사이의 한 칸)나 수풀 입구(수풀과 맞닿은 바닥)가 있는가 */
+function nearChoke(sim: Sim, pos: Vec2): boolean {
+  const g = sim.grid;
+  const cx = Math.floor(pos.x);
+  const cy = Math.floor(pos.y);
+  for (let ty = cy - 1; ty <= cy + 1; ty++) {
+    for (let tx = cx - 1; tx <= cx + 1; tx++) {
+      if (g.blocksMovement(tx, ty)) continue;
+      if (g.get(tx, ty) === Tile.Bush) continue;
+      const bush = g.get(tx - 1, ty) === Tile.Bush || g.get(tx + 1, ty) === Tile.Bush || g.get(tx, ty - 1) === Tile.Bush || g.get(tx, ty + 1) === Tile.Bush;
+      const sideways = g.blocksProjectile(tx - 1, ty) && g.blocksProjectile(tx + 1, ty);
+      const lengthways = g.blocksProjectile(tx, ty - 1) && g.blocksProjectile(tx, ty + 1);
+      if (bush || sideways || lengthways) return true;
+    }
+  }
+  return false;
+}
+
 /** 궁극기를 지금 쓸 만한가. 쓸 만하면 조준값(null = 자동 조준), 아니면 undefined */
 function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, retreating: boolean): Aim | undefined {
   const def = getFighter(f.fighterId);
@@ -333,6 +358,14 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
     case 'guard':
       // 방패(BASTION): 적이 가까이(기본 공격 사거리 + 2) 있으면 펼친다
       return d <= def.attack.range + 2 ? null : undefined;
+    case 'trap': {
+      // 숨은 덫(SNARE): 적이 통로·수풀 입구 근처에 있으면 진행 방향 1~2칸 앞에 깐다
+      const t = s.trap;
+      if (!t || retreating || !los || d > t.maxAimRange + TRAP_LEAD || !nearChoke(sim, target.pos)) return undefined;
+      const lead = { x: Math.cos(target.facing), y: Math.sin(target.facing) };
+      const at = { x: target.pos.x + lead.x * TRAP_LEAD, y: target.pos.y + lead.y * TRAP_LEAD };
+      return jitteredAim(sim, f.pos, at, dist(f.pos, at) / s.range);
+    }
     case 'turret':
       // 자동 포탑(SPARK): 적이 포탑 사거리 근처에 있고 시야가 트였으면 그쪽으로 세운다
       return !retreating && los && s.turret && d <= s.turret.range + 1 ? jitteredAim(sim, f.pos, target.pos) : undefined;
@@ -489,7 +522,7 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     want = dirTo(f.pos, crystalGoal);
   } else if (target) {
     const to = dirTo(f.pos, target.pos);
-    const keep = range * KEEP_RANGE;
+    const keep = range * (def.attack.burstFan ? KEEP_RANGE_FAN : KEEP_RANGE);
     let radial = 0;
     if (!los || d > keep + RANGE_BAND) radial = 1;
     else if (d < keep - RANGE_BAND) radial = -1;
