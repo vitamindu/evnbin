@@ -13,6 +13,7 @@ import type { ClientMsg, MatchResult, MatchRosterEntry, MatchStartInfo, PlayerSt
 import { rosterSpawns } from '../src/net/roster';
 import { fromWireAim, quantizeMove, roundReplacer } from '../src/net/wire';
 import { botInputFor } from './bots';
+import { hasPrivateTraps, visibleEvents, visibleTraps } from './visibility';
 import { InputQueue, type InputQueueOptions } from './inputQueue';
 import { FixedLoop } from './loop';
 import type { RosterSeed } from './rooms';
@@ -171,32 +172,46 @@ export class Match {
     if (over) this.finish();
   }
 
-  /** 지금 상태를 사람들에게 보낸다(공통 본문은 한 번만 문자열로 + 클라이언트별 ack) */
+  /** 지금 상태를 사람들에게 보낸다(본문은 팀별로 한 번만 문자열로 + 클라이언트별 ack). 덫은 팀별로 걸러 보낸다(server/visibility.ts) */
   broadcastSnap() {
-    const state = {
-      units: this.sim.units,
-      projectiles: this.sim.projectiles,
-      lobs: this.sim.lobs,
-      shockwaves: this.sim.shockwaves,
-      crystals: this.sim.crystals ?? [],
-      zones: this.sim.zones ?? [],
-      // SNARE 덫: 덫이 있을 때만 싣는다(없으면 필드 자체가 없다). 팀별 걸러내기는 다음 단계
-      ...(this.sim.traps.length ? { traps: this.sim.traps } : {}),
-      ball: this.sim.ball ?? null,
-      match: this.sim.match,
+    const sim = this.sim;
+    const priv = hasPrivateTraps(sim.traps, this.events);
+    const bodyOf = (team: Team | null, extra: SimEvent[] = []): string => {
+      const traps = visibleTraps(sim.traps, team);
+      const events = [...extra, ...(priv ? visibleEvents(this.events, sim.units, team) : this.events)];
+      const state = {
+        units: sim.units,
+        projectiles: sim.projectiles,
+        lobs: sim.lobs,
+        shockwaves: sim.shockwaves,
+        crystals: sim.crystals ?? [],
+        zones: sim.zones ?? [],
+        // SNARE 덫: 보이는 것만(없으면 필드 자체가 없다)
+        ...(traps.length ? { traps } : {}),
+        ball: sim.ball ?? null,
+        match: sim.match,
+      };
+      return JSON.stringify({ ...state, events }, roundReplacer).slice(1);
     };
-    const body = JSON.stringify({ ...state, events: this.events }, roundReplacer).slice(1);
-    this.lastSnapBytes = body.length + 40;
+    const bodies = new Map<Team | null, string>();
+    const teamOfPlayer = (pid: string): Team | null => this.roster.find((r) => r.playerId === pid)?.team ?? null;
+    const shared = (team: Team | null) => {
+      const key = priv ? team : null;
+      let b = bodies.get(key);
+      if (b === undefined) bodies.set(key, (b = bodyOf(team)));
+      return b;
+    };
+    this.lastSnapBytes = shared(null).length + 40;
     this.snapsSent++;
     for (const h of this.humans) {
       if (!this.hooks.isConnected(h.playerId)) continue;
       const ack = this.queues.get(h.playerId)!.ack;
-      let own = body;
+      const team = teamOfPlayer(h.playerId);
+      let own: string;
       if (this.needsWalls.delete(h.playerId)) {
-        const walls: SimEvent = { type: 'wallsBroken', tiles: [...this.brokenTiles.values()] };
-        own = JSON.stringify({ ...state, events: [walls, ...this.events] }, roundReplacer).slice(1);
-      }
-      this.hooks.send(h.playerId, `{"t":"snap","snap":{"tick":${this.sim.tick},"ack":${ack},${own}}`);
+        own = bodyOf(team, [{ type: 'wallsBroken', tiles: [...this.brokenTiles.values()] }]);
+      } else own = shared(team);
+      this.hooks.send(h.playerId, `{"t":"snap","snap":{"tick":${sim.tick},"ack":${ack},${own}}`);
     }
     this.events = [];
   }
