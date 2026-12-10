@@ -64,11 +64,11 @@ describe('SNARE 스탯·분류', () => {
     expect(SNARE.tagline).toBe('정글의 길을 아는 사냥꾼. 밟는 순간 이미 늦었다.');
   });
 
-  it('기본 공격: burst + burstFan 3발, 36도(발 사이 18도), 0.12초 간격, 관통 없음, 화살 625(11레벨 1250), 굵기 0.27, 사거리 6.5, 탄속 9, 3칸/1.8초, 충전 0.08', () => {
+  it('기본 공격: burst + burstFan 3발, 18도(발 사이 9도), 0.12초 간격, 관통 없음, 화살 625(11레벨 1250), 굵기 0.27, 사거리 6.5, 탄속 9, 3칸/1.8초, 충전 0.08', () => {
     expect(A.kind).toBe('burst');
     expect(A.burstFan).toBe(true);
     expect(A.count).toBe(3);
-    expect(A.spreadDeg).toBe(36);
+    expect(A.spreadDeg).toBe(18);
     expect(A.projectileRadius).toBe(0.27);
     expect(A.burstInterval).toBe(0.12);
     expect(A.pierce).toBeFalsy();
@@ -94,7 +94,7 @@ describe('SNARE 스탯·분류', () => {
 });
 
 describe('SNARE 기본 공격: 부채꼴 순차 3발', () => {
-  it('왼쪽(-18도) → 가운데 → 오른쪽(+18도) 순서로 나간다(화면 반시계가 왼쪽)', () => {
+  it('왼쪽(-9도) → 가운데 → 오른쪽(+9도) 순서로 나간다(화면 반시계가 왼쪽)', () => {
     const { sim, me } = scene();
     const dirs: number[] = [];
     const seen = new Set<EntityId>();
@@ -108,9 +108,9 @@ describe('SNARE 기본 공격: 부채꼴 순차 3발', () => {
       record();
     }
     expect(dirs).toHaveLength(3);
-    expect(dirs[0]!).toBeCloseTo(-18 * DEG, 9);
+    expect(dirs[0]!).toBeCloseTo(-9 * DEG, 9);
     expect(dirs[1]!).toBeCloseTo(0, 9);
-    expect(dirs[2]!).toBeCloseTo(18 * DEG, 9);
+    expect(dirs[2]!).toBeCloseTo(9 * DEG, 9);
   });
 
   it('발 사이 0.12초(3.6틱 → 0, 4, 8틱째)로 차례로 나가고, 탄창은 한 번에 1칸만 쓴다', () => {
@@ -140,9 +140,9 @@ describe('SNARE 기본 공격: 부채꼴 순차 3발', () => {
       for (const p of sim.projectiles) if (!seen.has(p.id)) (seen.add(p.id), dirs.push(ang(p.vel)));
     }
     expect(dirs).toHaveLength(3);
-    expect(dirs[0]!).toBeCloseTo(-18 * DEG, 9);
+    expect(dirs[0]!).toBeCloseTo(-9 * DEG, 9);
     expect(dirs[1]!).toBeCloseTo(0, 9);
-    expect(dirs[2]!).toBeCloseTo(18 * DEG, 9);
+    expect(dirs[2]!).toBeCloseTo(9 * DEG, 9);
   });
 
   it('연사가 끝나기 전에는 새 공격이 안 나간다(탄창도 안 쓴다)', () => {
@@ -154,7 +154,7 @@ describe('SNARE 기본 공격: 부채꼴 순차 3발', () => {
   });
 
   it('화살은 처음 맞은 적에서 멈춘다(관통 없음): 뒤에 있는 적은 안 맞는다', () => {
-    const { sim, me, foes } = scene({ foes: [[7.5, 7.5], [9, 7.5]] });
+    const { sim, me, foes } = scene({ foes: [[9, 7.5], [9.8, 7.5]] });
     run(sim, 1, { [me.id]: attack({ x: 1, y: 0 }) });
     run(sim, 40);
     const [front, back] = foes as [Fighter, Fighter];
@@ -255,15 +255,40 @@ describe('SNARE 궁극기: 덫 설치', () => {
   });
 
   it('놓을 자리가 하나도 없으면 궁극기가 취소된다(게이지·탄창 유지, attack·trapPlaced 사건 없음)', () => {
-    const ring: Array<[number, number, string]> = [];
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) ring.push([6 + dx, 7 + dy, 'X']);
-    const { sim, me } = scene({ at: [6.5, 7.5], marks: ring });
-    me.pos = { x: 6.5, y: 7.5 };
+    // 조준 지점(9.5, 7.5) 둘레 3x3 타일이 전부 벽: 세 꼭짓점이 모두 벽 안
+    const block: Array<[number, number, string]> = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) block.push([9 + dx, 7 + dy, 'X']);
+    const { sim, me } = scene({ marks: block });
     const evs = cast(sim, me, { x: 1, y: 0 });
     expect(sim.traps).toHaveLength(0);
     expect(me.superCharge).toBe(1);
     expect(ofType(evs, 'trapPlaced')).toHaveLength(0);
     expect(ofType(evs, 'attack')).toHaveLength(0);
+  });
+
+  it('벽 너머 조준 지점에도 설치된다(시야 판정 없음): 사이에 벽이 막아도 사거리 안이면 3개', () => {
+    const { sim, me } = scene({ marks: [[5, 6, 'X'], [5, 7, 'X'], [5, 8, 'X']] });
+    cast(sim, me, { x: 0.5, y: 0 }); // 중심 (6.5, 7.5), 시전자(3.5)와의 사이 x=5 열이 벽
+    const ts = traps(sim);
+    expect(ts).toHaveLength(3);
+    for (const t of ts) expect(dist(t.pos, { x: 6.5, y: 7.5 })).toBeCloseTo(R, 9);
+  });
+
+  it('조준 지점이 벽 타일 안이어도 열린 꼭짓점만 놓는다(중심은 보정하지 않음)', () => {
+    const { sim, me } = scene({ marks: [[6, 7, 'X']] }); // 중심 (6.5, 7.5)가 벽 타일, 꼭짓점 3개는 모두 열린 타일
+    const evs = cast(sim, me, { x: 0.5, y: 0 });
+    expect(traps(sim)).toHaveLength(3);
+    expect(ofType(evs, 'trapPlaced')[0]!.pos.x).toBeCloseTo(6.5, 9);
+  });
+
+  it('벽 너머 최대 거리(6.0)까지: 두꺼운 벽 뒤 열린 곳에도 놓인다. 사거리는 그대로 6.0', () => {
+    const wall: Array<[number, number, string]> = [];
+    for (let y = 0; y < 15; y++) for (const x of [6, 7]) wall.push([x, y, 'X']);
+    const { sim, me } = scene({ marks: wall });
+    cast(sim, me, { x: 9, y: 0 });
+    const ts = traps(sim);
+    expect(ts).toHaveLength(3);
+    expect(ts[0]!.pos.x - me.pos.x).toBeCloseTo(T.maxAimRange + R, 9);
   });
 
   it('새로 설치하면 남은 이전 덫이 모두 사라진다(새 덫이 1개뿐이어도)', () => {

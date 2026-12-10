@@ -1190,7 +1190,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       kind: 'burst',
       damage: 625, // 11레벨 1250 × 3발
       count: 3,
-      spreadDeg: 36, // 패치 2.2.1: 발 사이 22.5° → 18°(총 퍼짐 45° → 36°)
+      spreadDeg: 18, // 2.4.1: 발 사이 18° → 9°(총 퍼짐 36° → 18°)
       burstInterval: 0.12,
       burstFan: true,
       range: 6.5,
@@ -1232,14 +1232,14 @@ export const FIGHTERS: readonly FighterDef[] = [
       kind: 'melee',
       damage: 750, // 안쪽 적중, 11레벨 1500
       count: 1,
-      spreadDeg: 100,
+      spreadDeg: 120, // 2.4.1: 100° → 120°
       burstInterval: 0,
-      range: 2.5,
+      range: 3, // 2.4.1: 2.5 → 3.0
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.4,
       superChargePerHit: 0.12,
-      outerFrom: 1.6,
+      outerFrom: 2.2, // 2.4.1: 1.6 → 2.2(바깥 면적 비율 약 46%)
       windupSec: 0.3,
       outerDamage: 1000, // 외곽 적중 총 피해, 11레벨 2000
       outerSlow: { sec: 1.5, amount: 0.3 },
@@ -1254,15 +1254,15 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 0,
       burstInterval: 0,
       projectileSpeed: 0,
-      range: 6.5,
+      range: 3, // 2.4.1: 6.5 → 3(락온 지점·도약 최대 거리)
       breaksWalls: false,
       knockback: 0,
       cage: { lockRadius: 2, innerRadius: 2.8, durationSec: 4, leapSec: 0.35, sides: 8 },
     },
     hookKit: {
       skillName: 'Anchor Hook',
-      skillDescription: '갈고리를 쏘아 3칸 안의 벽에 붙고(1단), 벽에 붙어 있는 2초 안에 다시 누르면 벽을 뚫고 돌진해 적을 기절시킨다(2단). 2단을 쓰면 5초 동안 평타 2번이 강화 평타(Q1, Q2 치명타)가 된다.',
-      hookRange: 3,
+      skillDescription: '갈고리를 쏘아 4칸 안의 벽에 붙고(1단), 벽에 붙어 있는 2초 안에 다시 누르면 벽을 뚫고 돌진해 적을 기절시킨다(2단). 2단을 쓰면 5초 동안 평타 2번이 강화 평타(Q1, Q2 치명타)가 된다.',
+      hookRange: 4, // 2.4.1: 3 → 4
       hookSpeed: 20,
       pullSpeed: 14,
       attachSec: 2,
@@ -1275,7 +1275,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       aimSearchRange: 5,
       dashDamage: 625, // 11레벨 1250
       stunSec: 0.75,
-      strike: { windowSec: 5, uses: 2, kickRange: 0.5, q1Damage: 900, q2Mult: 1.5, q2MaxHpRatio: 0.1, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // Q1 11레벨 1800, Q2 = Q1×1.5 + 대상 최대 체력 10%(요청: 25% → 10%), 단일 대상 발차기 0.5칸
+      strike: { windowSec: 5, uses: 2, kickRange: 0.5, q1Damage: 450, q2Mult: 1.5, q2MaxHpRatio: 0.1, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // 2.4.1: Q1 11레벨 1800 → 900(데이터 450). Q2 = Q1×1.5(11레벨 1350, Q1에 연동) + 대상 최대 체력 10%. 단일 대상 발차기 0.5칸
     },
   },
   {
@@ -1291,7 +1291,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.5,
     attack: {
       name: 'Tick Mine',
-      description: '삼각형 모양으로 폭탄 세 개를 던져요. 적이 닿으면 바로 터지고, 5초 뒤엔 저절로 사라져요.',
+      description: '삼각형 모양으로 폭탄 세 개를 던져요. 날아가는 동안은 터지지 않고, 착지 후 적이 닿으면 바로 터져요. 3초 뒤엔 저절로 사라져요.',
       kind: 'mine',
       damage: 1000, // 11레벨 2000(접촉한 적 1명)
       count: 3,
@@ -1302,7 +1302,8 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 2.0,
       superChargePerHit: 0.1,
-      mine: { sides: 3, spacing: 1.6, radius: 1.0, lifeSec: 5, flightSec: 0.3, blastRadius: 1.2 },
+      // 2.4.1: 반지름 1.0 → 0.5, 유지 5 → 3초, 비행 0.3 → 0.9초. 한 변 1.6 → 0.8: 접촉이 중심 거리 ≤ 반지름이므로 한 변 ≤ 2×0.5 = 1.0이어야 틈이 없고, 0.8이면 삼각형 중심(0.46)까지 모두 덮여 몸(크기 무관)이 못 지나간다
+      mine: { sides: 3, spacing: 0.8, radius: 0.5, lifeSec: 3, flightSec: 0.9, blastRadius: 1.2 },
     },
     super: {
       name: 'Time Bomb Head',
@@ -1329,7 +1330,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '동전 한 닢이면 충분해. 게임은 이제부터야.',
     palette: { primary: '#8a4dff', secondary: '#1c1b3a', accent: '#34e6d0', skin: '#e9b98f', dark: '#0d0c22' },
     hp: 4950, // 11레벨 9900(탱커 기준 10000 미만)
-    moveSpeed: 2.3,
+    moveSpeed: 1.38, // 2.4.1: 2.3 → 1.38(×0.6)
     attack: {
       name: 'Pixel Burst',
       description: '가는 빛줄기 여섯 발을 차례로 쏴요. 멀리서도 좁게 모여 날아가요.',
@@ -1339,9 +1340,9 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 0,
       burstInterval: 0.07,
       range: 7.5,
-      projectileSpeed: 14,
+      projectileSpeed: 8.4, // 2.4.1: 14 → 8.4(×0.6)
       projectileRadius: 0.13, // 처음 0.10 × 1.3(맞히는 반지름과 보이는 굵기 모두)
-      projectileLength: 0.84, // 탄 사이 간격 = 14 × 0.07 = 0.98칸 → 끝과 끝 사이 0.14칸
+      projectileLength: 0.504, // 2.4.1: 0.84 → 0.504(×0.6). 탄 사이 간격 = 8.4 × 0.07 = 0.588칸 → 끝과 끝 사이 0.084칸(겹치지 않음)
       spreadJitterDeg: 2,
       ammo: 3,
       reload: 1.9,
@@ -1356,10 +1357,10 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 0,
       burstInterval: 0,
       projectileSpeed: 0,
-      range: 5,
+      range: 4, // 2.4.1: 5 → 4
       breaksWalls: false,
       knockback: 0,
-      cabinet: { hp: 2800, radius: 0.6, maxAimRange: 5, auraRadius: 3, damageBonus: 0.35 }, // 11레벨 체력 5600
+      cabinet: { hp: 2800, radius: 0.6, maxAimRange: 4, auraRadius: 2.5, damageBonus: 0.35 }, // 11레벨 체력 5600
     },
   },
 ];

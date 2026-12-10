@@ -925,7 +925,10 @@ export class Sim implements SimView {
       return;
     }
     if (f.stunnedUntilTick && this.tick >= f.stunnedUntilTick) f.stunnedUntilTick = undefined;
-    if (f.sweep && this.tick >= f.sweep.fireTick) this.fireSweep(f, def);
+    if (f.sweep) {
+      f.sweep.from = { ...f.pos }; // 선딜 중에는 시전자를 따라간다(방향은 누른 순간 그대로)
+      if (this.tick >= f.sweep.fireTick) this.fireSweep(f, def);
+    }
 
     // 점프·넉백(2단계에서 이미 밀려남)·돌진 중에는 이동·공격 입력을 받지 않는다
     if (f.action?.kind === 'leap') {
@@ -1034,16 +1037,13 @@ export class Sim implements SimView {
     else this.events.push({ type: 'noAmmo', unitId: f.id });
   }
 
-  /** VELIKA 평타 선딜이 끝났다: 시작 순간의 위치·방향으로 부채꼴 판정(외곽 고리 규칙 그대로) */
+  /** VELIKA 평타 선딜이 끝났다: 판정 시점의 시전자 위치(선딜 중 따라 움직인다)와 누른 순간의 방향으로 부채꼴 판정(외곽 고리 규칙 그대로) */
   private fireSweep(f: Fighter, def: FighterDef) {
     const sw = f.sweep!;
     f.sweep = undefined;
     this.markCombat(f);
     const spec = this.specOf(f, def, false);
-    const at = f.pos;
-    f.pos = { ...sw.from };
     this.doMelee(f, spec, sw.dir);
-    f.pos = at;
   }
 
   /** 이 파이터가 실제로 쓰는 공격 사양: shotSpec에 진화 사거리(VOLLEY +1칸)를 반영한다 */
@@ -1406,17 +1406,15 @@ export class Sim implements SimView {
   // ───────────── SNARE 궁극기: 숨은 덫 ─────────────
 
   /**
-   * 덫 자리 계산(상태를 바꾸지 않는다). 조준 지점 = 시전자에서 dir 방향 range×ratio(최대 maxAimRange)만큼, 벽에 막히면 벽 앞까지.
+   * 덫 자리 계산(상태를 바꾸지 않는다). 조준 지점 = 시전자에서 dir 방향 range×ratio(최대 maxAimRange)만큼, **벽 너머도 가능**(시야·벽 스윕 판정 없음, 맵 밖만 가장자리로 클램프).
    * 그 점을 중심으로 정삼각형(한 변 spacing, 꼭짓점 하나가 조준 방향=시전자에서 먼 쪽) 꼭짓점 3개 중
-   * 맵 밖·이동 불가 타일(벽·물)이거나 중심에서 시야가 막힌 점은 건너뛴다. 하나도 없으면 빈 배열(궁극기 취소)
+   * 맵 밖이거나 이동 불가 타일(벽·물) 안인 꼭짓점만 건너뛴다(보정 없음). 하나도 없으면 빈 배열(궁극기 취소)
    */
   private planTraps(f: Fighter, spec: ShotSpec, dir: number, ratio: number): Vec2[] {
     const t = spec.trap;
     if (!t) return [];
     const aimDist = Math.min(t.maxAimRange, spec.range) * Math.max(0, Math.min(1, ratio));
-    const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * aimDist, y: f.pos.y + Math.sin(dir) * aimDist });
-    const sw = sweepCircle(this.grid, f.pos, want, 0.05);
-    const center = sw.hit ? sw.point : want;
+    const center = this.clampToMap({ x: f.pos.x + Math.cos(dir) * aimDist, y: f.pos.y + Math.sin(dir) * aimDist });
     const R = t.spacing / Math.sqrt(3);
     const spots: Vec2[] = [];
     for (let k = 0; k < t.count; k++) {
@@ -1424,7 +1422,6 @@ export class Sim implements SimView {
       const p = { x: center.x + Math.cos(a) * R, y: center.y + Math.sin(a) * R };
       if (p.x < 0 || p.y < 0 || p.x >= this.grid.width || p.y >= this.grid.height) continue;
       if (this.grid.blocksMovement(Math.floor(p.x), Math.floor(p.y))) continue;
-      if (!hasLineOfSight(this.grid, center, p)) continue;
       spots.push(p);
     }
     return spots;
@@ -2731,14 +2728,24 @@ export class Sim implements SimView {
     f.moving = dist(from, to) > 1e-4;
     act.remaining -= stepLen;
     const stunSec = f.evolved ? EVOLUTION_ABILITY.velika.e2StunSec : kit.stunSec;
+    // 처음 몸이 닿은 적 1명 앞에서 즉시 멈춘다(벽 관통은 그대로). 이번 틱 구간에서 가장 먼저 닿는 적(같으면 units 순서)
+    let first: Unit | null = null;
+    let firstT = Infinity;
     for (const u of this.units) {
-      if (!isHittable(u) || u.team === f.team || act.hitIds.includes(u.id)) continue;
-      if (!segmentCircle(from, to, u.pos, f.radius + u.radius)) continue;
-      act.hitIds.push(u.id);
+      if (!isHittable(u) || u.team === f.team) continue;
+      const t = segmentCircleT(from, to, u.pos, f.radius + u.radius);
+      if (t >= 0 && t < firstT - 1e-12) {
+        first = u;
+        firstT = t;
+      }
+    }
+    if (first) {
+      f.pos = lerpVec(from, to, firstT);
+      f.moving = false;
+      act.remaining = 0;
       this.markCombat(f);
-      this.damage(u, kit.dashDamage, f.id, false);
-      if (this.over || !u.alive) continue;
-      this.stunUnit(u, stunSec);
+      this.damage(first, kit.dashDamage, f.id, false);
+      if (!this.over && first.alive) this.stunUnit(first, stunSec);
     }
     if (act.remaining <= 1e-6) {
       if (f.action === act) f.action = null;

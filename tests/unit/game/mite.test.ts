@@ -65,17 +65,17 @@ describe('MITE 스탯·분류', () => {
     expect(MITE.tagline.length).toBeGreaterThan(5);
   });
 
-  it('평타 Tick Mine: 접촉 단일 대상 1000(11레벨 2000), 삼각형 3개 한 변 1.6·반지름 1.0, 5초, 사거리 5, 탄창 3·재장전 2.0', () => {
+  it('평타 Tick Mine: 접촉 단일 대상 1000(11레벨 2000), 삼각형 3개 한 변 0.8·반지름 0.5, 3초, 비행 0.9초, 사거리 5, 탄창 3·재장전 2.0', () => {
     expect(A.kind).toBe('mine');
     expect(A.damage).toBe(1000);
     expect(A.damage * powerMult(11)).toBe(2000);
-    expect(MK).toMatchObject({ sides: 3, spacing: 1.6, radius: 1.0, lifeSec: 5 });
+    expect(MK).toMatchObject({ sides: 3, spacing: 0.8, radius: 0.5, lifeSec: 3, flightSec: 0.9 });
     expect(A.range).toBe(5);
     expect(A.ammo).toBe(3);
     expect(A.reload).toBe(2.0);
   });
 
-  it('원들이 겹쳐 틈이 없다: 반지름 1.0 두 개의 중심 간격 1.6 < 2.0, 삼각형 안쪽 어느 점도 꼭짓점 하나에는 반드시 닿는다', () => {
+  it('원들이 겹쳐 틈이 없다: 반지름 0.5 두 개의 중심 간격 0.8 < 1.0, 삼각형 안쪽 어느 점도 꼭짓점 하나에는 반드시 닿는다', () => {
     expect(MK.spacing).toBeLessThan(2 * MK.radius);
     expect(R3).toBeLessThan(MK.radius); // 중심도 세 원 모두에 들어간다
     const V = [0, 1, 2].map((k) => ({ x: Math.cos((k * 2 * Math.PI) / 3) * R3, y: Math.sin((k * 2 * Math.PI) / 3) * R3 }));
@@ -90,6 +90,12 @@ describe('MITE 스탯·분류', () => {
     }
   });
 
+  it('폭탄 사이로 못 지나간다: 중심 간격 ≤ 2×반지름이라 두 폭탄을 잇는 선분의 모든 점이 한쪽 접촉 반지름 안(몸 크기와 무관, 접촉은 몸 중심 기준)', () => {
+    expect(MK.spacing).toBeLessThanOrEqual(2 * MK.radius);
+    expect(MK.spacing / 2).toBeLessThan(MK.radius); // 중점이 양쪽 원 안
+    expect(EVOLUTION_ABILITY.mite.spacing).toBe(MK.spacing); // 육각형도 같은 한 변
+  });
+
   it('궁극기 Time Bomb Head: 머리 체력 2250(11레벨 4500), 속도 4.0(MITE 2.5보다 빠름), 폭발 1.5·피해 2000(11레벨 4000)·넉백 = BOULDER 궁극기', () => {
     expect(S.kind).toBe('head');
     expect(HK).toMatchObject({ hp: 2250, speed: 4.0, blastRadius: 1.5, damage: 2000, knockback: getFighter('boulder').super.knockback });
@@ -100,21 +106,21 @@ describe('MITE 스탯·분류', () => {
 
   it('진화 능력·설명 존재, mine/head 설정은 MITE만 가진다', () => {
     expect(EVOLUTION_TEXT.mite.length).toBeGreaterThan(5);
-    expect(EVOLUTION_ABILITY.mite).toMatchObject({ sides: 6, spacing: 1.6 });
+    expect(EVOLUTION_ABILITY.mite).toMatchObject({ sides: 6, spacing: 0.8 });
     expect(FIGHTERS.filter((f) => f.attack.mine).map((f) => f.id)).toEqual(['mite']);
     expect(FIGHTERS.filter((f) => f.super.head).map((f) => f.id)).toEqual(['mite']);
   });
 });
 
 describe('MITE 평타: 폭탄 던지기', () => {
-  it('조준 지점을 중심으로 정삼각형(한 변 1.6) 3개, 꼭짓점 하나는 조준 방향. 던짐 사건이 모두에게 나간다', () => {
+  it('조준 지점을 중심으로 정삼각형(한 변 0.8) 3개, 꼭짓점 하나는 조준 방향. 던짐 사건이 모두에게 나간다', () => {
     const { sim, me } = scene();
     const evs = throwAt(sim, me, { x: 0.6, y: 0 }); // 3칸 앞 → 중심 (6.5, 7.5)
     expect(sim.mines).toHaveLength(3);
     const c = { x: me.pos.x + 3, y: me.pos.y };
     for (const m of sim.mines) expect(dist(m.pos, c)).toBeCloseTo(R3, 9);
     const sides = [dist(sim.mines[0]!.pos, sim.mines[1]!.pos), dist(sim.mines[1]!.pos, sim.mines[2]!.pos), dist(sim.mines[0]!.pos, sim.mines[2]!.pos)];
-    for (const s of sides) expect(s).toBeCloseTo(1.6, 9);
+    for (const s of sides) expect(s).toBeCloseTo(0.8, 9);
     expect(sim.mines[0]!.pos.x).toBeCloseTo(c.x + R3, 9); // 조준 방향 꼭짓점
     const th = ofType(evs, 'mineThrow');
     expect(th).toHaveLength(1);
@@ -124,7 +130,7 @@ describe('MITE 평타: 폭탄 던지기', () => {
     expect(pl).toHaveLength(1);
     expect(pl[0]!.shape).toBe('triangle');
     expect(me.ammo).toBeCloseTo(A.ammo - 1, 9);
-    for (const m of sim.mines) expect(m.radius).toBe(1.0);
+    for (const m of sim.mines) expect(m.radius).toBe(0.5);
   });
 
   it('사거리 5칸으로 잘리고(스틱을 끝까지), 벽 너머에도 던질 수 있다', () => {
@@ -199,7 +205,7 @@ describe('MITE 폭탄: 접촉 폭발(단일 대상)', () => {
     const { sim, me, foes } = scene({ foes: [[20, 7.5], [20.4, 7.5]], marks });
     me.pos = { x: 15.5, y: 7.5 };
     // 직접 폭탄 하나를 만든다(엔진 상태 주입): 단일 대상 검증용
-    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 20.2, y: 7.5 }, radius: 1.0, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
+    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 20.2, y: 7.5 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
     const evs = run(sim, 2);
     const blasts = ofType(evs, 'mineBlast');
     expect(blasts).toHaveLength(1);
@@ -212,7 +218,7 @@ describe('MITE 폭탄: 접촉 폭발(단일 대상)', () => {
   it('11레벨 피해 ×2 = 2000', () => {
     const { sim, me, foes } = scene({ foes: [[20, 7.5]], power: 11 });
     me.pos = { x: 15.5, y: 7.5 };
-    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 20, y: 7.5 }, radius: 1.0, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
+    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 20, y: 7.5 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
     const evs = run(sim, 2);
     expect(ofType(evs, 'hit')[0]!.damage).toBe(2000);
     expect(dealt(foes[0]!)).toBe(2000);
@@ -224,7 +230,7 @@ describe('MITE 폭탄: 접촉 폭발(단일 대상)', () => {
     expect(d).toBeUndefined(); // 이 맵엔 더미가 없다: 더미를 직접 세워서 확인
     const dummy: Dummy = { id: 777, type: 'dummy', behavior: 'idle', team: 1, pos: { x: 20, y: 7.5 }, spawn: { x: 20, y: 7.5 }, radius: 0.45, hp: 6000, maxHp: 6000, alive: true, respawnTick: 0, facing: 0, lastCombatTick: -9999 };
     (sim as unknown as { addUnit(u: Dummy): void }).addUnit(dummy);
-    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 20.3, y: 7.5 }, radius: 1.0, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
+    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 20.3, y: 7.5 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
     run(sim, 2);
     expect(dummy.hp).toBe(6000 - A.damage);
   });
@@ -248,9 +254,9 @@ describe('MITE 폭탄: 접촉 폭발(단일 대상)', () => {
     tick(sim, { [owner.id]: superIn({ x: -1, y: 0 }) });
     const golem = sim.units.find((u) => u.type === 'dummy' && u.behavior === 'golem')!;
     golem.pos = { x: 20, y: 3.5 };
-    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { ...golem.pos }, radius: 1.0, setId: 98, throwTick: 0, landTick: 0, expireTick: 9999 });
-    sim.mines.push({ id: 9002, type: 'mine', ownerId: me.id, team: 0, pos: { x: 15.2, y: 7.5 }, radius: 1.0, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
-    sim.mines.push({ id: 9003, type: 'mine', ownerId: me.id, team: 0, pos: { x: 25, y: 12 }, radius: 1.0, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
+    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { ...golem.pos }, radius: MK.radius, setId: 98, throwTick: 0, landTick: 0, expireTick: 9999 });
+    sim.mines.push({ id: 9002, type: 'mine', ownerId: me.id, team: 0, pos: { x: 15.2, y: 7.5 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
+    sim.mines.push({ id: 9003, type: 'mine', ownerId: me.id, team: 0, pos: { x: 25, y: 12 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: 9999 });
     const evs = run(sim, 1);
     const blasts = ofType(evs, 'mineBlast');
     expect(blasts.map((b) => b.mineId)).toEqual([9002]); // 골렘 옆 폭탄은 안 터지고 오너 옆 것만
@@ -258,12 +264,12 @@ describe('MITE 폭탄: 접촉 폭발(단일 대상)', () => {
   });
 });
 
-describe('MITE 폭탄: 5초 자동 소멸(피해 없음)', () => {
-  it('착지 5초 뒤 소멸 사건(auto)만 나가고 피해·넉백은 없다(폭탄 가까이 선 적·소환물도 안 다친다)', () => {
+describe('MITE 폭탄: 3초 자동 소멸(피해 없음)', () => {
+  it('착지 3초 뒤 소멸 사건(auto)만 나가고 피해·넉백은 없다(폭탄 가까이 선 적·소환물도 안 다친다)', () => {
     const { sim, me, foes } = scene({ foes: [[20, 7.5]] });
     me.pos = { x: 15.5, y: 7.5 };
     // 적이 폭탄 반지름 밖(1.1칸)이지만 연출 반경(1.2) 안에 서 있다
-    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 18.9, y: 7.5 }, radius: 1.0, setId: 99, throwTick: 0, landTick: 0, expireTick: secToTicks(MK.lifeSec) });
+    sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 18.9, y: 7.5 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: secToTicks(MK.lifeSec) });
     const evs = run(sim, secToTicks(MK.lifeSec) + 2);
     const blasts = ofType(evs, 'mineBlast');
     expect(blasts).toHaveLength(1);
@@ -276,11 +282,12 @@ describe('MITE 폭탄: 5초 자동 소멸(피해 없음)', () => {
     expect(sim.mines).toHaveLength(0);
   });
 
-  it('던진 폭탄은 착지 후 정확히 5초(150틱) 뒤에 사라진다', () => {
+  it('던진 폭탄은 착지 후 정확히 3초(90틱) 뒤에 사라진다', () => {
     const { sim, me } = scene();
     throwAt(sim, me, { x: 0.6, y: 0 });
     const m = sim.mines[0]!;
-    expect(m.expireTick - m.landTick).toBe(secToTicks(5));
+    expect(m.expireTick - m.landTick).toBe(secToTicks(3));
+    expect(m.landTick - m.throwTick).toBe(secToTicks(0.9));
     runUntil(sim, () => sim.tick >= m.expireTick - 1);
     expect(sim.mines).toHaveLength(3);
     run(sim, 1);
@@ -432,7 +439,7 @@ describe('MITE 궁극기: 시한폭탄 머리', () => {
     expect(sim.match.score).toEqual([0, 0]);
   });
 
-  it('진화: 머리가 폭발하면 그 자리에 육각형(한 변 1.6) 폭탄 6개. 부서진 머리는 안 놓는다. 평타 폭탄과 같은 성질', () => {
+  it('진화: 머리가 폭발하면 그 자리에 육각형(한 변 0.8) 폭탄 6개. 부서진 머리는 안 놓는다. 평타 폭탄과 같은 성질', () => {
     const e = scene({ foes: [[12, 7.5]], evolved: true });
     cast(e.sim, e.me);
     const h = heads(e.sim)[0]!;
@@ -444,10 +451,10 @@ describe('MITE 궁극기: 시한폭탄 머리', () => {
     expect(hex).toHaveLength(6);
     const ctr = { x: hex.reduce((a, m) => a + m.pos.x, 0) / 6, y: hex.reduce((a, m) => a + m.pos.y, 0) / 6 };
     for (let i = 0; i < 6; i++) {
-      expect(dist(hex[i]!.pos, hex[(i + 1) % 6]!.pos)).toBeCloseTo(1.6, 9);
-      expect(dist(hex[i]!.pos, ctr)).toBeCloseTo(1.6, 9);
+      expect(dist(hex[i]!.pos, hex[(i + 1) % 6]!.pos)).toBeCloseTo(0.8, 9);
+      expect(dist(hex[i]!.pos, ctr)).toBeCloseTo(0.8, 9);
     }
-    expect(hex.every((m) => m.radius === 1.0 && m.expireTick - m.landTick === secToTicks(5))).toBe(true);
+    expect(hex.every((m) => m.radius === 0.5 && m.expireTick - m.landTick === secToTicks(3))).toBe(true);
     // 평타 폭탄과 같은 성질: 닿은 적 1명에게 1000×1.1
     const foe = e.foes[0]!;
     foe.pos = { ...hex[0]!.pos };
@@ -562,5 +569,52 @@ describe('MITE 서버 가시성', () => {
       expect(snaps(pid).some((s) => s.events.some((e) => e.type === 'mineSetPlaced')), pid).toBe(true);
     }
     expect(isHittable(match.sim.units[0]!)).toBe(true);
+  });
+});
+
+describe('MITE 폭탄 사이로 못 지나간다(반지름 0.5, 한 변 0.8)', () => {
+  /** 삼각형 세트가 착지한 뒤, 가장 작은 몸·가장 빠른 파이터를 포함해 여러 적이 세트 한쪽에서 반대편으로 곧장 걸어 지나가려 한다 */
+  const smallest = FIGHTERS.map((f) => f.id).sort((a, b) => getFighter(a).moveSpeed - getFighter(b).moveSpeed);
+  const fastest = smallest[smallest.length - 1]!;
+  const normal: FighterId = 'rivet';
+
+  for (const foeId of [normal, fastest]) {
+    it(`${foeId}: 어느 각도·간격으로 가로질러도 폭탄에 닿아 터진다`, () => {
+      let crossings = 0;
+      let blasts = 0;
+      for (let deg = 0; deg < 360; deg += 15) {
+        for (let off = -0.45; off <= 0.451; off += 0.15) {
+          const s = scene({ foes: [[20, 7.5]], foe: foeId });
+          s.sim.mines.length = 0;
+          const c = { x: 20, y: 7.5 };
+          // 세트를 직접 놓는다(삼각형)
+          const R = MK.spacing / Math.sqrt(3);
+          for (let k = 0; k < 3; k++) {
+            const a = (k * 2 * Math.PI) / 3;
+            s.sim.mines.push({ id: 9000 + k, type: 'mine', ownerId: s.me.id, team: 0, pos: { x: c.x + Math.cos(a) * R, y: c.y + Math.sin(a) * R }, radius: MK.radius, setId: 1, throwTick: 0, landTick: 0, expireTick: 9999 });
+          }
+          const a = (deg * Math.PI) / 180;
+          const dir = { x: Math.cos(a), y: Math.sin(a) };
+          const foe = s.foes[0]!;
+          foe.pos = { x: c.x - dir.x * 3 - dir.y * off, y: c.y - dir.y * 3 + dir.x * off };
+          const evs: SimEvent[] = [];
+          for (let i = 0; i < 160; i++) evs.push(...tick(s.sim, { [foe.id]: { move: dir } }));
+          crossings++;
+          if (ofType(evs, 'mineBlast').some((b) => !b.auto)) blasts++;
+        }
+      }
+      expect(blasts).toBe(crossings);
+    });
+  }
+
+  it('육각형(진화) 세트도 같은 한 변이라 가로질러 통과할 수 없다', () => {
+    const e = scene({ foes: [[12, 7.5]], evolved: true });
+    cast(e.sim, e.me);
+    const h = heads(e.sim)[0]!;
+    h.pos = { x: 11.2, y: 7.5 };
+    run(e.sim, 3);
+    const hex = e.sim.mines;
+    expect(hex).toHaveLength(6);
+    for (let i = 0; i < 6; i++) expect(dist(hex[i]!.pos, hex[(i + 1) % 6]!.pos) / 2).toBeLessThan(MK.radius);
   });
 });

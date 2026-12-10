@@ -55,24 +55,24 @@ function place(sim: Sim, me: Fighter, x: number, y: number) {
 }
 
 describe('ARCADE 스탯·분류', () => {
-  it('딜러·버프형, 11레벨 체력 9900(탱커 10000 미만), 이동 2.3, 탱커도 이동기도 아니다', () => {
+  it('딜러·버프형, 11레벨 체력 9900(탱커 10000 미만), 이동 1.38(2.4.1: 2.3의 60%), 탱커도 이동기도 아니다', () => {
     expect(ARCADE.group).toBe('dealer');
     expect(ARCADE.role).toBe('buffer');
     expect(ARCADE.hp).toBe(4950);
     expect(ARCADE.hp * powerMult(11)).toBe(9900);
     expect(isTankByHp('arcade')).toBe(false);
-    expect(ARCADE.moveSpeed).toBe(2.3);
+    expect(ARCADE.moveSpeed).toBe(1.38);
     expect(hasMobilitySkill(ARCADE)).toBe(false);
   });
 
-  it('평타 Pixel Burst: burst 6발 × 340(11레벨 680), 발사 간격 0.07, 사거리 7.5, 탄속 14, 3칸/1.9초, 관통 없음, 굵기 0.13(= 0.10 × 1.3)', () => {
+  it('평타 Pixel Burst: burst 6발 × 340(11레벨 680), 발사 간격 0.07, 사거리 7.5, 탄속 8.4(2.4.1: 14의 60%), 3칸/1.9초, 관통 없음, 굵기 0.13(= 0.10 × 1.3)', () => {
     expect(A.kind).toBe('burst');
     expect(A.count).toBe(6);
     expect(A.damage).toBe(340);
     expect(A.damage * powerMult(11)).toBe(680);
     expect(A.burstInterval).toBe(0.07);
     expect(A.range).toBe(7.5);
-    expect(A.projectileSpeed).toBe(14);
+    expect(A.projectileSpeed).toBe(8.4);
     expect(A.ammo).toBe(3);
     expect(A.reload).toBe(1.9);
     expect(A.pierce).toBeFalsy();
@@ -80,17 +80,20 @@ describe('ARCADE 스탯·분류', () => {
     expect(A.projectileRadius).toBeCloseTo(0.1 * 1.3, 9);
   });
 
-  it('탄 길이 < 탄 사이 간격(탄속×발사 간격 0.98): 끝과 끝 사이가 아주 조금 떨어진다', () => {
+  it('탄 길이 < 탄 사이 간격(탄속×발사 간격 0.588): 끝과 끝 사이가 아주 조금 떨어진다', () => {
     const pitch = A.projectileSpeed * A.burstInterval;
-    expect(pitch).toBeCloseTo(0.98, 9);
+    expect(pitch).toBeCloseTo(0.588, 9);
+    expect(A.projectileLength).toBe(0.504);
+    expect(A.burstInterval).toBe(0.07);
     const gap = pitch - A.projectileLength!;
     expect(gap).toBeGreaterThan(0);
     expect(gap).toBeLessThan(0.2);
+    expect(gap).toBeCloseTo(0.084, 9);
   });
 
-  it('궁극기 Cabinet Deploy: 체력 2800(11레벨 5600), 최대 5칸, 영역 반경 3, 피해 +35%. 진화는 영역 안 아군 이동 +25%', () => {
+  it('궁극기 Cabinet Deploy: 체력 2800(11레벨 5600), 최대 4칸, 영역 반경 2.5, 피해 +35%. 진화는 영역 안 아군 이동 +25%', () => {
     expect(S.kind).toBe('cabinet');
-    expect(C).toMatchObject({ hp: 2800, maxAimRange: 5, auraRadius: 3, damageBonus: 0.35 });
+    expect(C).toMatchObject({ hp: 2800, maxAimRange: 4, auraRadius: 2.5, damageBonus: 0.35 });
     expect(C.hp * powerMult(11)).toBe(5600);
     expect(EVOLUTION_ABILITY.arcade.moveSpeedMult).toBe(1.25);
     expect(EVOLUTION_TEXT.arcade.length).toBeGreaterThan(5);
@@ -144,7 +147,7 @@ describe('ARCADE 평타: 6발 연사', () => {
       for (const p of s.sim.projectiles) if (!seen.has(p.id)) (seen.add(p.id), ids.push(p.id));
       tick(s.sim);
     }
-    // 마지막 틱에 6발 모두 공중에 있다(사거리 7.5, 14타일/초 → 약 16틱 비행)
+    // 마지막 틱에 6발 모두 공중에 있다(사거리 7.5, 8.4타일/초 → 약 27틱 비행)
     const ps = ids.map((id) => s.sim.projectiles.find((p) => p.id === id)!).filter(Boolean);
     expect(ps.length).toBe(6);
     ps.sort((a, b) => b.pos.x - a.pos.x);
@@ -184,22 +187,27 @@ describe('ARCADE 평타: 6발 연사', () => {
 });
 
 describe('ARCADE 궁극기: 오락실 기계', () => {
-  it('조준 지점(최대 5칸)에 세운다. 체력 5600(11레벨), 사건에 영역 반경 3', () => {
+  it('조준 지점(최대 4칸)에 세운다. 체력 5600(11레벨), 사건에 영역 반경 2.5', () => {
     const { sim, me } = scene({ power: 11 });
     const evs = cast(sim, me, { x: 1, y: 0 });
     const cab = cabinets(sim)[0]!;
-    expect(cab.pos.x).toBeCloseTo(me.pos.x + 5, 6);
+    expect(cab.pos.x).toBeCloseTo(me.pos.x + 4, 6);
     expect(cab.hp).toBe(5600);
     expect(cab.team).toBe(0);
     expect(me.superCharge).toBe(0);
     const d = ofType(evs, 'cabinetDeployed');
     expect(d).toHaveLength(1);
-    expect(d[0]!.auraRadius).toBe(3);
+    expect(d[0]!.auraRadius).toBe(2.5);
     expect(d[0]!.replaced).toBe(false);
-    // 더 멀리 조준해도 5칸까지
+    // 더 멀리 조준해도 4칸까지
     const far = scene();
     cast(far.sim, far.me, { x: 1, y: 0 });
-    expect(dist(cabinets(far.sim)[0]!.pos, far.me.pos)).toBeLessThanOrEqual(5 + 1e-9);
+    expect(dist(cabinets(far.sim)[0]!.pos, far.me.pos)).toBeLessThanOrEqual(4 + 1e-9);
+  });
+
+  it('궁극기 사거리 5 → 4(데이터 range·maxAimRange)', () => {
+    expect(S.range).toBe(4);
+    expect(S.cabinet!.maxAimRange).toBe(4);
   });
 
   it('벽 너머에도 세울 수 있다', () => {
@@ -256,7 +264,7 @@ describe('ARCADE 궁극기: 오락실 기계', () => {
     expect(dealt(foes[0]!)).toBeGreaterThan(0);
   });
 
-  it('영역(반경 3) 안 아군(본인 포함)이 주는 모든 피해 +35%, 밖은 그대로. 레벨·진화 ×1.1과 곱셈', () => {
+  it('영역(반경 2.5) 안 아군(본인 포함)이 주는 모든 피해 +35%, 밖은 그대로. 레벨·진화 ×1.1과 곱셈', () => {
     const { sim, me, foes } = scene({ foes: [[8.5, 7.5]] });
     place(sim, me, me.pos.x, me.pos.y); // 본인 위치(영역 중심)
     const dmg = (sim as unknown as { damage(u: unknown, a: number, s: number, sup: boolean, ss?: unknown, scale?: boolean): number }).damage.bind(sim);
@@ -265,10 +273,15 @@ describe('ARCADE 궁극기: 오락실 기계', () => {
     dmg(foe, 1000, me.id, false);
     expect(dealt(foe)).toBe(1350);
     // 영역 밖으로 나가면 +0
-    me.pos = { x: me.pos.x + 3.01, y: me.pos.y };
+    const cx = me.pos.x;
+    me.pos = { x: cx + 2.45, y: me.pos.y };
     foe.hp = foe.maxHp;
     dmg(foe, 1000, me.id, false);
-    expect(dealt(foe)).toBe(1000);
+    expect(dealt(foe)).toBe(1350); // 경계 안쪽(2.45 ≤ 2.5)
+    me.pos = { x: cx + 2.55, y: me.pos.y };
+    foe.hp = foe.maxHp;
+    dmg(foe, 1000, me.id, false);
+    expect(dealt(foe)).toBe(1000); // 2.4.1: 반경 3 → 2.5, 2.55는 밖
 
     const lv = scene({ foes: [[8.5, 7.5]], power: 11, evolved: true });
     place(lv.sim, lv.me, lv.me.pos.x, lv.me.pos.y);
@@ -298,14 +311,14 @@ describe('ARCADE 궁극기: 오락실 기계', () => {
     tick(sim, { [spark.id]: superIn({ x: 1, y: 0 }) });
     const turret = sim.units.find((u): u is Dummy => u.type === 'dummy' && u.behavior === 'turret' && u.ownerId === spark.id)!;
     const T = getFighter('spark').super.turret!;
-    // 영역 안(기계 (4,7.5)에서 3 이내)
-    turret.pos = { x: 6.5, y: 7.5 };
+    // 영역 안(기계 (4,7.5)에서 2.5 이내)
+    turret.pos = { x: 6.0, y: 7.5 };
     turret.nextFireTick = sim.tick;
     foe.pos = { x: 9.5, y: 7.5 };
     let evs = run(sim, 20);
     let h = ofType(evs, 'hit').find((e) => e.sourceId === spark.id);
     expect(h?.damage).toBe(Math.round(T.damage * 1.35));
-    // 영역 밖(기계에서 3 초과)으로 옮기면 +35% 없음
+    // 영역 밖(기계에서 2.5 초과)으로 옮기면 +35% 없음
     turret.pos = { x: 8.2, y: 7.5 };
     turret.nextFireTick = sim.tick;
     foe.pos = { x: 12.4, y: 7.5 };
@@ -340,7 +353,7 @@ describe('ARCADE 궁극기: 오락실 기계', () => {
       const [me, mate, foe] = fighters(sim) as [Fighter, Fighter, Fighter];
       mate.team = 0;
       me.pos = { x: 6.5, y: 4 };
-      mate.pos = { x: 3.8, y: 8 };
+      mate.pos = { x: 4.5, y: 8 };
       foe.pos = { x: 6.5, y: 7.5 };
       me.maxHp = me.hp = foe.maxHp = foe.hp = 1e9;
       place(sim, me, 6.5, 7.5);

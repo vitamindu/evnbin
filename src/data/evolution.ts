@@ -98,7 +98,7 @@ export const EVOLUTION_ABILITY = {
   /** VELIKA: E2 돌진 기절 e2StunSec초(기본 0.75), 궁극기 영역에 갇힌 대상이 영역이 끝날 때까지 VELIKA의 모든 피해원에 대해 받는 추가 피해 비율(0.25 = +25%) */
   velika: { e2StunSec: 1.25, rTargetBonus: 0.25 },
   /** MITE: 궁극기 머리가 폭발하면(부서진 경우 제외) 그 자리에 sides각형(한 변 spacing)으로 접촉 폭탄을 깐다(평타 폭탄과 같은 성질) */
-  mite: { sides: 6, spacing: 1.6 },
+  mite: { sides: 6, spacing: 0.8 }, // 2.4.1: 평타 폭탄과 같은 한 변 0.8(반지름 0.5 → 사이로 못 지나감)
   /** ARCADE: 궁극기 영역 안 아군(자신 포함)의 이동속도 배율(1.25 = +25%) */
   arcade: { moveSpeedMult: 1.25 },
 } as const;

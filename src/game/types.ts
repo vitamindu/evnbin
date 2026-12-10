@@ -74,7 +74,7 @@ export interface Fighter extends UnitBase {
   copiedSuperId?: FighterId;
   copiedSuperExpiresTick?: number;
   /** VELIKA E(닻 갈고리): 이 틱 전까지 벽에 붙어 있다(ATTACHED). 이동 불가·평타 가능, 이 안에 E를 누르면 E2 돌진. 없으면 붙어 있지 않다 */
-  /** VELIKA 평타 선딜: fireTick에 from·dir로 판정(시작 순간 고정). 기절하면 취소 */
+  /** VELIKA 평타 선딜: fireTick에 판정. from은 매 틱 시전자 위치로 갱신(따라감), dir은 누른 순간 고정. 기절하면 취소 */
   sweep?: { fireTick: number; from: Vec2; dir: number };
   hookAttachedUntilTick?: number;
   /** VELIKA E: 갈고리가 박힌 벽 위의 점(벽에 붙은 동안, 끌려가는 동안 사슬 표시용) */

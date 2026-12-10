@@ -69,17 +69,24 @@ describe('VELIKA 데이터', () => {
     expect(hasSkillButton(V)).toBe(true);
     expect(A.damage).toBe(750); // 11레벨 1500
     expect(A.outerDamage).toBe(1000); // 11레벨 2000
-    expect(A.outerFrom).toBe(1.6);
+    expect(A.outerFrom).toBe(2.2);
+    expect(A.range).toBe(3);
+    expect(A.spreadDeg).toBe(120);
+    expect(KIT.hookRange).toBe(4);
+    expect(V.super.range).toBe(3);
+    expect(V.super.cage!.lockRadius).toBe(2);
+    expect(KIT.dashDamage).toBe(625); // E2 충돌 피해는 그대로(1250)
     expect(A.ammo).toBe(3);
     expect(KIT.dashDamage).toBe(625);
-    expect(ST.q1Damage).toBe(900);
+    expect(ST.q1Damage).toBe(450); // 11레벨 900(2.4.1: 1800 → 900)
+    expect(ST.q2Mult).toBe(1.5); // Q2 = Q1×1.5 = 11레벨 1350(+ 최대 체력 10%)
     expect(EVOLUTION_ABILITY.velika).toEqual({ e2StunSec: 1.25, rTargetBonus: 0.25 });
   });
 });
 
 describe('근접 바깥 고리', () => {
-  it('안쪽(1.6 미만)은 750, 바깥(1.6 이상)은 1000 + 둔화 30%, 바깥 실피해의 30% 회복', () => {
-    const ctx = arena({ foes: [{ x: 7.0, y: 5.5 }, { id: 'rivet', x: 7.8, y: 5.5 }] });
+  it('안쪽(2.2 미만)은 750, 바깥(2.2 이상)은 1000 + 둔화 30%, 바깥 실피해의 30% 회복', () => {
+    const ctx = arena({ foes: [{ x: 7.0, y: 5.5 }, { id: 'rivet', x: 7.9, y: 5.5 }] });
     const [inner, outer] = ctx.foes;
     ctx.me.hp = 1000;
     const ev = sweep(ctx);
@@ -100,12 +107,12 @@ describe('근접 바깥 고리', () => {
   });
 
   it('회복은 실제로 들어간 피해만(남은 체력 이상은 제외), 최대 체력을 넘지 않는다', () => {
-    const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }] });
+    const ctx = arena({ foes: [{ x: 7.9, y: 5.5 }] });
     ctx.foes[0]!.hp = 100;
     ctx.me.hp = ctx.me.maxHp - 10;
     sweep(ctx);
     expect(ctx.me.hp).toBe(ctx.me.maxHp);
-    const c2 = arena({ foes: [{ x: 7.8, y: 5.5 }] });
+    const c2 = arena({ foes: [{ x: 7.9, y: 5.5 }] });
     c2.foes[0]!.hp = 100;
     c2.me.hp = 1000;
     // 선딜 동안 대상이 자연 회복하므로 판정 직전에 체력을 다시 100으로 맞춘다
@@ -118,7 +125,7 @@ describe('근접 바깥 고리', () => {
   });
 
   it('바깥 고리에 맞은 적이 여럿이면 합산해서 회복', () => {
-    const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }, { x: 7.8, y: 6.1 }] });
+    const ctx = arena({ foes: [{ x: 7.9, y: 5.5 }, { x: 7.9, y: 6.1 }] });
     ctx.me.hp = 1000;
     sweep(ctx);
     expect(ctx.me.hp).toBe(1000 + Math.round(A.outerDamage! * 2 * A.lifestealOuter!));
@@ -210,7 +217,7 @@ describe('E2 벽 뚫고 돌진', () => {
     const e2 = tick(lock.sim, { [lock.me.id]: E(polar(0)) });
     expect(ofType(e2, 'velikaDash')[0]!.locked).toBe(true);
     runUntil(lock.sim, () => !lock.me.action || lock.me.action.kind !== 'hookDash', 60);
-    expect(lock.me.pos.x - y0).toBeGreaterThan(KIT.dashRangeLocked - 0.4);
+    expect(lock.me.pos.x - y0).toBeGreaterThan(KIT.dashRange + 0.3); // 적 앞에서 멈추므로 4칸 전체는 아니다
     // 10° 밖이면 잠금 아님
     const out = wallArena({ foes: [{ x: 11.5, y: 5.5 + Math.tan((14 * Math.PI) / 180) * 4 }] });
     hookToWall(out);
@@ -339,7 +346,7 @@ describe('강화 평타 Q1·Q2 (단일 대상 발차기)', () => {
 
 describe('평타(W) 선딜 0.3초 텔레그래프', () => {
   it('누르면 velikaSweepWarn(범위 표시), 0.3초 뒤에 판정(melee), 탄창은 누른 순간 소모', () => {
-    const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }] });
+    const ctx = arena({ foes: [{ x: 7.9, y: 5.5 }] });
     const start = ctx.sim.tick;
     const ev = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
     const warn = ofType(ev, 'velikaSweepWarn');
@@ -357,18 +364,29 @@ describe('평타(W) 선딜 0.3초 텔레그래프', () => {
     expect(ctx.sim.tick - start).toBe(secToTicks(A.windupSec!) + 1);
   });
 
-  it('판정은 시작 순간의 위치·방향으로 고정된다(그동안 움직이면 빗나갈 수 있다)', () => {
-    const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }] });
+  it('선딜 중 판정 위치가 시전자를 따라온다(방향은 누른 순간 그대로)', () => {
+    // 누른 자리(5.5,5.5)에서는 적(8.4,5.5, 2.9칸)이 닿지만, 선딜 중 뒤로 물러나면 판정 위치가 같이 물러나 빗나간다
+    const ctx = arena({ foes: [{ x: 8.4, y: 5.5 }] });
     tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
-    const ev = run(ctx.sim, secToTicks(A.windupSec!), { [ctx.me.id]: { move: { x: 0, y: -1 }, ...{} } });
-    expect(ctx.me.pos.y).toBeLessThan(5.5);
-    const hits = ofType(ev, 'hit');
-    expect(hits).toHaveLength(1);
-    expect(ofType(ev, 'melee')[0]!.dir).toBe(0);
+    const w = run(ctx.sim, secToTicks(A.windupSec!), { [ctx.me.id]: { move: { x: -1, y: 0 } } });
+    expect(ctx.me.pos.x).toBeLessThan(5.5);
+    expect(ofType(w, 'hit')).toHaveLength(0);
+    expect(ofType(w, 'melee')[0]!.dir).toBe(0);
+  });
+
+  it('선딜 중 앞으로 다가가면 판정 시점 위치 기준으로 맞고, Fighter.sweep.from이 시전자를 따라간다', () => {
+    const ctx = arena({ foes: [{ x: 9.0, y: 5.5 }] }); // 누른 자리에서는 3.5칸(사거리 3 밖)
+    tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    const mid = run(ctx.sim, 3, { [ctx.me.id]: { move: { x: 1, y: 0 } } });
+    expect(mid).toBeDefined();
+    expect(ctx.me.sweep!.from.x).toBeGreaterThan(5.5);
+    expect(ctx.me.sweep!.dir).toBe(0);
+    const w = run(ctx.sim, secToTicks(A.windupSec!), { [ctx.me.id]: { move: { x: 1, y: 0 } } });
+    expect(ofType(w, 'hit')).toHaveLength(1);
   });
 
   it('선딜 중 기절하면 취소(탄창은 소모된 채)', () => {
-    const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }] });
+    const ctx = arena({ foes: [{ x: 7.9, y: 5.5 }] });
     tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
     run(ctx.sim, 3);
     ctx.me.stunnedUntilTick = ctx.sim.tick + 40;
@@ -438,13 +456,13 @@ describe('R 구속 영역', () => {
     return ev;
   };
   const ready = (o: Opts = {}) => {
-    const ctx = arena({ foes: [{ x: 9.5, y: 5.5 }], ...o });
+    const ctx = arena({ foes: [{ x: 7.5, y: 5.5 }], ...o });
     ctx.me.superCharge = 1;
     return ctx;
   };
 
   it('락온 대상이 없으면 취소(충전 유지)', () => {
-    const ctx = arena({ foes: [{ x: 18.5, y: 5.5 }] });
+    const ctx = arena({ foes: [{ x: 9.5, y: 5.5 }] }); // 4칸 > 사거리 3
     ctx.me.superCharge = 1;
     const ev = cast(ctx, polar(0));
     expect(ofType(ev, 'cageLeap')).toHaveLength(0);
@@ -454,7 +472,7 @@ describe('R 구속 영역', () => {
   it('도약 후 영역이 서고 대상은 영역 밖으로 못 나간다, 4초 뒤 사라진다', () => {
     const ctx = ready();
     const foe = ctx.foes[0]!;
-    const ev = cast(ctx, { x: 4 / V.super.range, y: 0 });
+    const ev = cast(ctx, { x: 2 / V.super.range, y: 0 });
     expect(ofType(ev, 'cageLeap')[0]!.targetId).toBe(foe.id);
     const placed = ofType(runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30), 'cagePlaced');
     expect(placed).toHaveLength(1);
@@ -471,7 +489,7 @@ describe('R 구속 영역', () => {
 
   it('대상이 죽으면 영역이 풀린다', () => {
     const ctx = ready();
-    cast(ctx, { x: 4 / V.super.range, y: 0 });
+    cast(ctx, { x: 2 / V.super.range, y: 0 });
     runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30);
     ctx.foes[0]!.hp = 1;
     ctx.foes[0]!.pos = { x: ctx.me.pos.x + 1.0, y: ctx.me.pos.y };
@@ -483,7 +501,7 @@ describe('R 구속 영역', () => {
 
   it('시전자가 영역 밖으로 나가면 풀린다', () => {
     const ctx = ready();
-    cast(ctx, { x: 4 / V.super.range, y: 0 });
+    cast(ctx, { x: 2 / V.super.range, y: 0 });
     runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30);
     ctx.me.pos = { x: ctx.me.pos.x - 6, y: ctx.me.pos.y };
     const ev = run(ctx.sim, 2);
@@ -495,7 +513,7 @@ describe('R 구속 영역', () => {
   it('R 직후 다음 평타 1회는 Q2(치명타), 그 다음은 일반 평타', () => {
     const ctx = ready();
     const foe = ctx.foes[0]!;
-    cast(ctx, { x: 4 / V.super.range, y: 0 });
+    cast(ctx, { x: 2 / V.super.range, y: 0 });
     runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30);
     expect(ctx.me.cageQ2).toBe(true);
     foe.pos = { x: ctx.me.pos.x + ctx.me.radius + foe.radius + 0.2, y: ctx.me.pos.y };
@@ -513,7 +531,7 @@ describe('R 구속 영역', () => {
   it('영역 안 대상에게 진화 VELIKA는 피해 +25%(rTargetBonus)', () => {
     const ctx = ready({ evolved: true });
     const foe = ctx.foes[0]!;
-    cast(ctx, { x: 4 / V.super.range, y: 0 });
+    cast(ctx, { x: 2 / V.super.range, y: 0 });
     runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30);
     ctx.me.cageQ2 = undefined;
     ctx.me.nextAttackTick = 0;
@@ -525,9 +543,9 @@ describe('R 구속 영역', () => {
 
 describe('R 영역 통과 규칙', () => {
   it('락온 대상만 못 나가고, 다른 적·아군·시전자는 자유롭게 드나든다', () => {
-    const ctx = arena({ foes: [{ x: 9.5, y: 5.5 }, { x: 9.5, y: 8.5 }] });
+    const ctx = arena({ foes: [{ x: 7.5, y: 5.5 }, { x: 7.5, y: 8.5 }] });
     ctx.me.superCharge = 1;
-    tick(ctx.sim, { [ctx.me.id]: R({ x: 4 / V.super.range, y: 0 }) });
+    tick(ctx.sim, { [ctx.me.id]: R({ x: 2 / V.super.range, y: 0 }) });
     runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30);
     const c = ctx.sim.cages[0]!;
     const [locked, other] = ctx.foes;
@@ -550,11 +568,11 @@ describe('CHAINER가 복사한 R', () => {
     const sim = makeSim(testMap(20, 11), [{ id: 'chainer', team: 0 }, { id: 'boulder', team: 1 }], { dummies: false });
     const [me, foe] = fighters(sim);
     me!.pos = { x: 5.5, y: 5.5 };
-    foe!.pos = { x: 9.5, y: 5.5 };
+    foe!.pos = { x: 7.5, y: 5.5 };
     me!.copiedSuperId = 'velika';
     me!.copiedSuperExpiresTick = 9999;
     me!.superCharge = 1;
-    tick(sim, { [me!.id]: R({ x: 4 / V.super.range, y: 0 }) });
+    tick(sim, { [me!.id]: R({ x: 2 / V.super.range, y: 0 }) });
     runUntil(sim, () => sim.cages.length > 0, 30);
     expect(sim.cages).toHaveLength(1);
     expect(sim.cages[0]!.superSourceId).toBe('velika');
@@ -576,8 +594,68 @@ describe('결정성·레벨', () => {
   });
 
   it('11레벨은 피해 ×2', () => {
-    const ctx = arena({ power: 11, foes: [{ x: 7.8, y: 5.5 }] });
+    const ctx = arena({ power: 11, foes: [{ x: 7.9, y: 5.5 }] });
     const h = ofType(sweep(ctx), 'hit')[0]!;
     expect(h.damage).toBe(Math.round(A.outerDamage! * powerMult(11)));
+  });
+});
+
+describe('2.4.1 조정: E1 4칸, E2 첫 적 앞 정지, 부채꼴 120°·3.0, R 3칸', () => {
+  it('E1 갈고리 사거리 4칸: 3.5칸 앞 벽에도 붙는다', () => {
+    const ctx = arena({ marks: [[9, 5, '#']], foes: [{ x: 18.5, y: 1.5 }] }); // 벽 x=9..10, 몸 앞면까지 약 3.1칸
+    tick(ctx.sim, { [ctx.me.id]: E(polar(0)) });
+    runUntil(ctx.sim, () => attached(ctx.sim, ctx.me), 80);
+    expect(attached(ctx.sim, ctx.me)).toBe(true);
+  });
+
+  it('E1은 4칸 밖 벽에는 못 붙는다(헛스윙)', () => {
+    const ctx = arena({ marks: [[11, 5, '#']], foes: [{ x: 18.5, y: 1.5 }] });
+    tick(ctx.sim, { [ctx.me.id]: E(polar(0)) });
+    run(ctx.sim, 40);
+    expect(attached(ctx.sim, ctx.me)).toBe(false);
+  });
+
+  it('E2는 처음 닿은 적 바로 앞에서 멈추고 그 적만 맞는다(뒤의 적은 안 맞고, 벽은 계속 뚫는다)', () => {
+    const ctx = wallArena({ foes: [{ x: 11.0, y: 5.5 }, { x: 11.9, y: 5.5 }] });
+    hookToWall(ctx);
+    const [a, b] = ctx.foes;
+    const ev = tick(ctx.sim, { [ctx.me.id]: E(polar(0)) });
+    ev.push(...runUntil(ctx.sim, () => ctx.me.action?.kind !== 'hookDash', 60));
+    const hits = ofType(ev, 'hit').filter((h) => h.sourceId === ctx.me.id);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.targetId).toBe(a!.id);
+    expect(hits[0]!.damage).toBe(KIT.dashDamage);
+    expect(b!.hp).toBe(b!.maxHp);
+    // 몸이 닿는 위치에 선다(중심 간격 = 두 몸 반지름 합)
+    expect(Math.hypot(ctx.me.pos.x - a!.pos.x, ctx.me.pos.y - a!.pos.y)).toBeGreaterThanOrEqual(ctx.me.radius + a!.radius - 0.02);
+    expect(Math.hypot(ctx.me.pos.x - a!.pos.x, ctx.me.pos.y - a!.pos.y)).toBeLessThan(ctx.me.radius + a!.radius + 0.4);
+    expect((a!.stunnedUntilTick ?? 0) > ctx.sim.tick).toBe(true);
+    expect(ctx.me.hookReadyTick).toBeGreaterThan(ctx.sim.tick);
+    expect(ctx.me.empowerLeft).toBe(ST.uses);
+  });
+
+  it('부채꼴 120°·사거리 3.0: 60° 안·3.0 안은 맞고 60° 밖·3.0 밖은 안 맞는다', () => {
+    const inArc = arena({ foes: [{ x: 5.5 + 2.4 * Math.cos(0.95), y: 5.5 + 2.4 * Math.sin(0.95) }] }); // 약 54°
+    expect(ofType(sweep(inArc), 'hit')).toHaveLength(1);
+    const outArc = arena({ foes: [{ x: 5.5 + 2.4 * Math.cos(1.4), y: 5.5 + 2.4 * Math.sin(1.4) }] }); // 약 80°(몸 크기 여유 밖)
+    expect(ofType(sweep(outArc), 'hit')).toHaveLength(0);
+    const far = arena({ foes: [{ x: 5.5 + 2.9, y: 5.5 }] });
+    expect(ofType(sweep(far), 'hit')).toHaveLength(1);
+    const tooFar = arena({ foes: [{ x: 5.5 + 4.2, y: 5.5 }] });
+    expect(ofType(sweep(tooFar), 'hit')).toHaveLength(0);
+  });
+
+  it('외곽 고리 면적 비율: 3.0 기준 안쪽 반지름 2.2 → 바깥 약 46%', () => {
+    expect(1 - (A.outerFrom! / A.range) ** 2).toBeCloseTo(0.46, 2);
+  });
+
+  it('R 사거리 3: 조준 최대 3칸, 대상 3.4칸 밖(몸 반지름 포함)이면 취소', () => {
+    const ok = arena({ foes: [{ x: 5.5 + 3.3, y: 5.5 }] });
+    ok.me.superCharge = 1;
+    expect(ofType(tick(ok.sim, { [ok.me.id]: R(polar(0)) }), 'cageLeap')).toHaveLength(1);
+    const no = arena({ foes: [{ x: 5.5 + 4.0, y: 5.5 }] });
+    no.me.superCharge = 1;
+    expect(ofType(tick(no.sim, { [no.me.id]: R(polar(0)) }), 'cageLeap')).toHaveLength(0);
+    expect(no.me.superCharge).toBe(1);
   });
 });
