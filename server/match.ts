@@ -188,6 +188,8 @@ export class Match {
         zones: sim.zones ?? [],
         // SNARE 덫: 보이는 것만(없으면 필드 자체가 없다)
         ...(traps.length ? { traps } : {}),
+        // VELIKA 구속 영역: 모두에게 보인다(없으면 필드 자체가 없다)
+        ...(sim.cages.length ? { cages: sim.cages } : {}),
         ball: sim.ball ?? null,
         match: sim.match,
       };

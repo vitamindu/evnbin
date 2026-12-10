@@ -7,7 +7,7 @@ test('T-37 REAPER·FISTER·CHAINER: 6열 목록과 상세 화면', async ({ page
   await expect(page.locator('.fcard[data-fighter="reaper"] .fcard-name')).toHaveText('REAPER');
   await expect(page.locator('.fcard[data-fighter="fister"] .fcard-name')).toHaveText('FISTER');
   await expect(page.locator('.fcard[data-fighter="chainer"] .fcard-name')).toHaveText('CHAINER');
-  // 19명 = 6열 4줄('곧 추가' 카드는 6의 배수가 아니면 마지막 줄 빈칸에 하나 있다): 목록은 세로로 스크롤되고, 모든 카드는 스크롤하면 헤더 아래 화면(1280×800) 안에 들어온다
+  // 20명 = 6열 4줄('곧 추가' 카드는 6의 배수가 아니면 마지막 줄 빈칸에 하나 있다): 목록은 세로로 스크롤되고, 모든 카드는 스크롤하면 헤더 아래 화면(1280×800) 안에 들어온다
   for (const card of await page.locator('.fcard').all()) {
     // 이 카드가 목록 맨 위에 오도록 스크롤한다(마지막 줄은 끝까지 밀린 자리에서 멈춘다)
     await card.evaluate((c) => ((c.parentElement as HTMLElement).scrollTop = (c as HTMLElement).offsetTop - 16));

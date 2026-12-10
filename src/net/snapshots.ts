@@ -7,7 +7,7 @@
  *  - lob: startTick ≤ 틱 < endTick 인 것.
  *  - 가장 최근 snap보다 뒤를 물으면 조금만(maxExtrapolate 틱) 앞질러 그린다.
  */
-import type { Ball, EntityId, Lob, MatchState, Projectile, Shockwave, SimEvent, SimView, Unit, Vec2 , Crystal, Zone, Trap } from '../game/types';
+import type { Ball, EntityId, Lob, MatchState, Projectile, Shockwave, SimEvent, SimView, Unit, Vec2 , Crystal, Zone, Trap, Cage, Fighter } from '../game/types';
 import { TICK_DT } from '../game/types';
 
 export interface BufferedSnap {
@@ -23,6 +23,8 @@ export interface BufferedSnap {
   zones?: readonly Zone[];
   /** SNARE 덫(움직이지 않는다) */
   traps?: readonly Trap[];
+  /** VELIKA 구속 영역(움직이지 않는다) */
+  cages?: readonly Cage[];
   /** 파이터 볼의 공 */
   ball?: Ball | null;
   match: MatchState;
@@ -44,6 +46,7 @@ export class NetSimView implements SimView {
     readonly ball: Ball | null = null,
     readonly shockwaves: Shockwave[] = [],
     readonly traps: Trap[] = [],
+    readonly cages: Cage[] = [],
   ) {
     for (const u of units) this.byId.set(u.id, u);
   }
@@ -166,7 +169,13 @@ function fromSnap(s: BufferedSnap, tick: number): NetSimView {
     s.ball ? { ...s.ball, pos: { ...s.ball.pos } } : null,
     (s.shockwaves ?? []).map(copyWave),
     (s.traps ?? []).map((t) => ({ ...t })),
+    (s.cages ?? []).map((c) => ({ ...c, pos: { ...c.pos } })),
   );
+}
+
+/** VELIKA 끌려가기·E2 돌진·R 도약은 한 snap 사이에 2칸을 넘게 갈 수 있다(순간이동이 아니라 보간한다) */
+function isLongMove(a: Fighter['action'] | undefined): boolean {
+  return !!a && (a.kind === 'pull' || a.kind === 'hookDash' || a.kind === 'cageLeap');
 }
 
 function interpolate(a: BufferedSnap, b: BufferedSnap, t: number): NetSimView {
@@ -189,7 +198,7 @@ function interpolate(a: BufferedSnap, b: BufferedSnap, t: number): NetSimView {
     if (bu && held) {
       c.pos = { x: lerp(u.pos.x, held.x, k), y: lerp(u.pos.y, held.y, k) };
       c.facing = lerpAngle(u.facing, bu.facing, k);
-    } else if (bu && Math.hypot(bu.pos.x - u.pos.x, bu.pos.y - u.pos.y) <= TELEPORT_DIST) {
+    } else if (bu && (Math.hypot(bu.pos.x - u.pos.x, bu.pos.y - u.pos.y) <= TELEPORT_DIST || (u.type === 'fighter' && isLongMove(u.action)))) {
       c.pos = { x: lerp(u.pos.x, bu.pos.x, k), y: lerp(u.pos.y, bu.pos.y, k) };
       c.facing = lerpAngle(u.facing, bu.facing, k);
     }
@@ -246,7 +255,7 @@ function interpolate(a: BufferedSnap, b: BufferedSnap, t: number): NetSimView {
     if (l.startTick <= t && t < l.endTick) lobs.push({ ...l });
   }
 
-  return new NetSimView(t, units, projectiles, lobs, a.match, (b.crystals ?? []).map((c) => ({ ...c })), (b.zones ?? []).map((z) => ({ ...z })), lerpBall(a.ball ?? null, b.ball ?? null, t - a.tick, span), lerpWaves(a, b, t, span), (b.traps ?? []).map((x) => ({ ...x })));
+  return new NetSimView(t, units, projectiles, lobs, a.match, (b.crystals ?? []).map((c) => ({ ...c })), (b.zones ?? []).map((z) => ({ ...z })), lerpBall(a.ball ?? null, b.ball ?? null, t - a.tick, span), lerpWaves(a, b, t, span), (b.traps ?? []).map((x) => ({ ...x })), (b.cages ?? []).map((x) => ({ ...x, pos: { ...x.pos } })));
 }
 
 function extrapolate(prev: BufferedSnap | null, last: BufferedSnap, t: number): NetSimView {

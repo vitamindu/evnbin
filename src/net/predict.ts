@@ -30,7 +30,9 @@ export function isDashAction(a: FighterAction | null | undefined): a is DashActi
 }
 
 /** 서버 상태에서 이어서 예측할 수 있는가(일반 이동 또는 돌진) */
-export function isPredictable(f: Fighter | undefined, predictDash = true): f is Fighter {
+export function isPredictable(f: Fighter | undefined, predictDash = true, tick?: number): f is Fighter {
+  // VELIKA: 벽에 붙어 있는 동안은 이동 입력이 무시되므로 예측하지 않는다(서버 위치 그대로). 갈고리 비행·끌려가기·E2 돌진·R 도약은 action이 있어 이미 제외
+  if (f && tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick) return false;
   return !!f && f.alive && (f.action === null || f.action.kind === 'burst' || (predictDash && isDashAction(f.action)));
 }
 
@@ -200,7 +202,7 @@ export class Predictor {
     while (this.pending.length && this.pending[0]!.seq <= ack) this.pending.shift();
     const wasActive = this.active;
     const before = { ...this.pos };
-    if (!isPredictable(server, this.predictDash)) {
+    if (!isPredictable(server, this.predictDash, tick)) {
       this.active = false;
       this.moving = false;
       this.dash = null;

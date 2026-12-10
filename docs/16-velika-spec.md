@@ -155,11 +155,8 @@
 - 공개 함수: `probeHook(grid, from, dir, range, r)`(`src/game/sim.ts`, 갈고리 조준선 미리보기에 쓸 수 있다). 봇: `KEEP_RANGE_DUELIST`, `CAGE_HP`, `CAGE_ISOLATION`.
 - `EVOLUTION_ABILITY.velika`, `EVOLUTION_TEXT.velika`.
 
-**서버·네트워크가 해야 할 것**(이번 단계에서 `server/`·`src/net/`은 건드리지 않았다)
-- `server/match.ts` 스냅샷 본문(`bodyOf`)에 `cages: sim.cages` 추가(팀 필터 없음, 영역은 모두에게 보인다). `Fighter` 새 필드는 `sim.units`를 그대로 직렬화하므로 자동 포함된다.
-- `src/net/protocol.ts`의 스냅샷 타입, `src/net/snapshots.ts`(`BufferedSnap.cages`, `NetSimView.cages`, `fromSnap`·`interpolate`), `src/net/onlineSession.ts`(버퍼)에 `cages` 통과.
-- 클라이언트 예측(`src/net/predict.ts`)은 `pull`·`hookDash`·`cageLeap`을 모른다. 스냅샷 보간의 `TELEPORT_DIST = 2`가 끌려가기·E2·도약에서 순간이동으로 보일 수 있다(후속 조정).
+**서버·네트워크 연결(구현됨)**: `server/match.ts`가 스냅샷에 `cages`를 싣고(팀 필터 없음, 없으면 필드 생략), `src/net/protocol.ts`·`snapshots.ts`·`onlineSession.ts`가 `cages`를 통과시킨다(`NetSimView.cages`). `predict.ts`는 벽에 붙은 동안 예측을 멈추고(서버 위치 사용), 갈고리 비행·끌려가기·E2 돌진·R 도약은 action이 있어 원래 예측 대상이 아니다. 스냅샷 보간은 `pull`·`hookDash`·`cageLeap` 중인 파이터를 `TELEPORT_DIST`에 상관없이 보간한다.
 
 **렌더·UI가 필요한 것**: 갈고리 사슬(`hookLaunch`/`hookPull`/`hookAttach`), E2 잔상(`velikaDash`), 8각형 영역(`Sim.cages`), 대상 락 마크, 강화 평타 링·남은 횟수(`empowerUntilTick`·`empowerLeft`)와 `Q2` 점등(`cageQ2`), E 쿨다운 링(`hookReadyTick`), 치명타 표시(`hit.crit`), 조준 모양(평타 100° + 1.6 고리, E1 직선 3, E2 직선 2~4, R 원), 임시 도형 모델(§9). 탄 색 규칙은 해당 없음(근접).
 
-**테스트**: `tests/unit/game/velika.test.ts`(바깥 고리·회복, E1·끌려가기·2초, E2 돌진·기절·쿨다운, Q1·Q2·진화, **E2 돌진 중·벽에 붙은 중 W**, R 락온·구속·해제·Q2·진화, CHAINER 복사, 결정성·11레벨). 기존 테스트 19→20 갱신(`bot`, `groups`), E2E `tests/phase1.spec.ts`·`snare.spec.ts`·`new-fighters.spec.ts`·`new-fighters3.spec.ts`의 파이터 수(19→20)는 후속에서 갱신 필요.
+**테스트**: `tests/unit/game/velika.test.ts`(바깥 고리·회복, E1·끌려가기·2초, E2 돌진·기절·쿨다운, Q1·Q2·진화, **E2 돌진 중·벽에 붙은 중 W**, R 락온·구속·해제·Q2·진화, CHAINER 복사, 결정성·11레벨). 기존 테스트 19→20 갱신(`bot`, `groups`), E2E 4개 스펙의 파이터 수는 19→20으로 고쳤다(실행은 하지 않음).
