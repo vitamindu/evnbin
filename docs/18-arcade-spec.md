@@ -1,6 +1,6 @@
 # 18 ARCADE 명세서 (오락실 기계 소년 · 로드맵 9번)
 
-**상태: 확정.** 1단계(엔진·데이터·테스트·봇) 구현됨(서버는 기존 `units`/`projectiles`로 통과, 새 필터 없음). 렌더·UI·패치 노트·버전은 다음 단계. 이 문서가 구현 계약서다.
+**상태: 확정.** 1단계(엔진·데이터·테스트·봇) 구현됨(서버는 기존 `units`/`projectiles`로 통과, 새 필터 없음). 렌더·UI 구현됨(§7-1). 패치 노트·버전은 다음 단계. 이 문서가 구현 계약서다.
 이 프로젝트의 오리지널 파이터다(`CLAUDE.md`). 수치는 **11레벨 기준**으로 적고 `src/data`에는 **÷2**를 넣는다. 거리는 타일, 시간은 초(30틱/초).
 
 ## 1. 컨셉
@@ -48,7 +48,7 @@
 ## 5. 진화 능력(`docs/14`) — 사용자 확정
 **영역 안 아군(본인 포함)의 이동 속도 +25%.** `Fighter.arcadeSpeed`를 매 틱 채우고(진화한 ARCADE 본인의 기계 영역 안), `src/game/evolution.ts` `effectiveMoveSpeed`가 ×1.25를 곱한다(다른 진화 속도와 곱셈). 공통 체력 +10%·피해 +10%는 그대로.
 - `EVOLUTION_ABILITY.arcade = { moveSpeedMult: 1.25 }`, `EVOLUTION_TEXT.arcade = '궁극기 영역 안의 아군은 이동 속도 +25%.'`
-- 클라이언트 예측(`src/net/predict.ts`)은 아직 `arcadeSpeed`를 모른다(서버 위치로 보정됨) → 다음 단계(네트워크/렌더)에서 `reconcile`에 넘기면 된다.
+- 클라이언트 예측(`src/net/predict.ts`)은 처음에 `arcadeSpeed`를 몰랐다(서버 위치로 보정됨) → 렌더 단계에서 `Predictor.reconcile`이 `arcadeSpeed`를 읽도록 반영했다(§7-1).
 
 ## 6. 렌더·UI에 줄 것
 **사건**: `cabinetDeployed { unitId, cabinetId, pos, replaced, auraRadius }`, `cabinetBroken { cabinetId, unitId, pos }`(+ 일반 `death`).
@@ -61,6 +61,14 @@
 - 기계 hp에는 진화 체력 +10%를 적용하지 않는다(파이터 본체만).
 - 봇: 평타는 사거리 안 적에게, 궁극기는 적이 평타 사거리+1 안이고 시야가 트였을 때 적 쪽 `CABINET_FORWARD`(2)칸 앞에 세운다.
 - 테스트: `tests/unit/game/arcade.test.ts`(스탯·6발 틱·±2°·roll·탄 간격·피해·사거리·기계 설치/벽 너머/교체/무제한/파괴·탄 막음·이동 통과·+35% 곱셈·비례 피해·소환물 피해·표시 필드·진화 이동 +25%·CHAINER 복사·결정성·봇).
+
+## 7-1. 렌더·UI 구현 기록
+- **모델·이펙트**: `buildArcade`(`fighterModel.ts`), 기계 개체 `buildCabinetModel`(`dummyModel.ts`), `ArcadeFx`(`src/render/battle/arcadeFx.ts`). 자세한 구조는 `docs/07` §8-2e.
+- **빛줄기**: `Projectile.length`가 있는 비궁극기 탄이면 `buildBeam`(`battleView.snapshot`의 `isBeam`). 길이·굵기·roll은 엔진 값 그대로(굵기 0.13 = ×1.3), 색은 팀 색 규칙(아군 파랑 → 보라 / 적 빨강 → 분홍 보라 그라데이션). 일반 탄의 크기 보정(`scale`)은 건너뛴다.
+- **기계 영역**: `behavior 'cabinet'` 개체마다 반경 `super.cabinet.auraRadius`(3)의 보라 원(상태 기반, 기계가 죽으면 사라짐). 영역 안 아군(`arcadeBuffed`)은 `EvolveFx.setBuff`로 몸 재질을 복제해 살짝 보라색. 진화 `arcadeSpeed`는 몸 둘레 위쪽 화살표 3개.
+- **네트워크 예측**: `src/net/predict.ts`가 서버 상태의 `arcadeSpeed`를 읽어 이동 속도 ×1.25를 반영한다(진화하지 않은 아군 포함. `tests/unit/net/predictEvolved.test.ts`).
+- **조준**: 평타 직선(사거리 7.5, 폭 = `projectileRadius × 2`), 궁극기 지점 원(`cabinet`): 기계 자리 + 반경 3 보라 원 미리보기(최대 5칸, 최소 거리 없음 = sim `deployCabinet`).
+- **테스트**: `tests/arcade.spec.ts`(카드·상세·글자 넘침 없음, 빛줄기 길이·roll, 기계 설치·영역 원·파괴, 진화 이동 화살표), `tests/aim-coverage.spec.ts`.
 
 ## 8. 확정된 결정(사용자)
 1. 평타: 빛줄기 6발 × 680(11레벨), 간격 0.07, 사거리 7.5, 탄속 14, 탄창 3·재장전 1.9, 굵기 ×1.3.

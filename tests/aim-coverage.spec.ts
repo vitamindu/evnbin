@@ -93,7 +93,7 @@ async function aimInfo(page: Page, id: FighterId, which: 'attack' | 'super', vec
 }
 
 /** 조준 없이 즉시 발동하는 종류(`which:kind`) */
-const INSTANT = new Set(['super:guard']);
+const INSTANT = new Set(['super:guard', 'super:head']);
 
 const ids = FIGHTERS.map((f) => f.id);
 
@@ -107,7 +107,7 @@ for (const id of ids) {
     const def = getFighter(id);
     for (const which of ['attack', 'super'] as const) {
       const info = (await aimInfo(page, id, which))[0]!;
-      // 즉발 궁극기(BASTION 방패 guard)는 조준이 필요 없다: 버튼을 누르면 바로 발동하므로 조준 모양이 없는 것이 정상
+      // 즉발 궁극기(BASTION 방패 guard, MITE 머리 head)는 조준이 필요 없다: 버튼을 누르면 바로 발동하므로 조준 모양이 없는 것이 정상
       if (INSTANT.has(`${which}:${def[which].kind}`)) {
         expect(info.meshes, `${id} ${which} (${def[which].kind}) 즉발이라 조준 모양 없음`).toBe(0);
       } else {

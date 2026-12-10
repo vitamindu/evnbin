@@ -88,3 +88,49 @@ describe('예측: 진화 이동속도', () => {
     expect(r.worst).toBeLessThan(1e-6);
   });
 });
+
+describe('예측: 진화 ARCADE 영역 이동속도', () => {
+  /** 진화 ARCADE가 기계를 세운 뒤, 영역 안 아군(미진화 RIVET)이 오른쪽으로 걷는다. 예측이 서버와 같은 속도(+25%)를 쓰는가 */
+  it('영역 안 아군의 예측이 서버와 같다(보정 0, 미진화여도 +25%)', () => {
+    const map = testMap(40, 9, [[3, 4, 'A'], [5, 4, 'A'], [36, 4, 'Z']]);
+    const server = new Sim({
+      map,
+      seed: 1,
+      dummies: false,
+      fighters: [
+        { fighterId: 'arcade', team: 0, controller: 'player', spawnIndex: 0, evolved: true },
+        { fighterId: 'rivet', team: 0, controller: 'player', spawnIndex: 1 },
+        { fighterId: 'rivet', team: 1, controller: 'player', spawnIndex: 0 },
+      ],
+    });
+    const arcade = server.units[0] as Fighter;
+    const me = server.units[1] as Fighter;
+    (server.units[2] as Fighter).pos = { x: 38.5, y: 8.5 };
+    arcade.superCharge = 1;
+    server.step(new Map<number, FighterInput>([[arcade.id, { move: { x: 0, y: 0 }, super: { aim: { x: 0.5, y: 0 } } }]]));
+    // 기계 설치가 끝난 뒤 한 틱 더 돌려 arcadeSpeed가 채워지게 한다
+    server.step(new Map());
+    expect(me.arcadeSpeed).toBe(true);
+    const grid = new Grid(map);
+    const pred = new Predictor(grid, me.fighterId, me.radius, true, false);
+    pred.reconcile(0, structuredClone(me), server.tick);
+    const x0 = me.pos.x;
+    const history: Array<{ f: Fighter; tick: number }> = [];
+    let seq = 0;
+    let worst = 0;
+    for (let t = 0; t < 20; t++) {
+      const m = quantizeMove({ x: 1, y: 0 });
+      pred.applyLocal(++seq, m);
+      server.step(new Map<number, FighterInput>([[me.id, { move: m }]]));
+      history.push({ f: structuredClone(server.units[1] as Fighter), tick: server.tick });
+      const idx = t - 3;
+      if (idx >= 0) {
+        const corr = pred.reconcile(idx + 1, history[idx]!.f, history[idx]!.tick);
+        if (corr) worst = Math.max(worst, Math.hypot(corr.x, corr.y));
+      }
+    }
+    expect(worst).toBeLessThan(1e-6);
+    expect(pred.pos.x).toBeCloseTo((server.units[1] as Fighter).pos.x, 3);
+    expect(pred.pos.x - x0).toBeGreaterThan(0.5);
+  });
+});
