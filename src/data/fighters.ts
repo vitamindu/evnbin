@@ -1101,11 +1101,12 @@ export const FIGHTERS: readonly FighterDef[] = [
       kind: 'burst',
       damage: 625, // 11레벨 1250 × 3발
       count: 3,
-      spreadDeg: 45,
+      spreadDeg: 36, // 패치 2.2.1: 발 사이 22.5° → 18°(총 퍼짐 45° → 36°)
       burstInterval: 0.12,
       burstFan: true,
       range: 6.5,
-      projectileSpeed: 12,
+      projectileSpeed: 9, // 패치 2.2.1: 12 → 9(×0.75)
+      projectileRadius: 0.27, // 패치 2.2.1: 화살 굵기 ×1.5(0.18 → 0.27)
       ammo: 3,
       reload: 1.8,
       superChargePerHit: 0.08,
@@ -1122,7 +1123,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 6,
       breaksWalls: false,
       knockback: 1.25,
-      trap: { count: 3, spacing: 1.6, radius: 0.6, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.5, damage: 800, knockback: 1.25, maxAimRange: 6, chargePerEnemy: 0.05, revealSec: 1, fadeSec: 0.5 },
+      trap: { count: 3, spacing: 1.6, radius: 1.2, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.0, damage: 800, knockback: 1.25, maxAimRange: 6, chargePerEnemy: 0.05, revealSec: 1, fadeSec: 0.5 },
     },
   },
 ];

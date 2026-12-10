@@ -64,25 +64,26 @@ describe('SNARE 스탯·분류', () => {
     expect(SNARE.tagline).toBe('정글의 길을 아는 사냥꾼. 밟는 순간 이미 늦었다.');
   });
 
-  it('기본 공격: burst + burstFan 3발, 45도, 0.12초 간격, 관통 없음, 화살 625(11레벨 1250), 사거리 6.5, 탄속 12, 3칸/1.8초, 충전 0.08', () => {
+  it('기본 공격: burst + burstFan 3발, 36도(발 사이 18도), 0.12초 간격, 관통 없음, 화살 625(11레벨 1250), 굵기 0.27, 사거리 6.5, 탄속 9, 3칸/1.8초, 충전 0.08', () => {
     expect(A.kind).toBe('burst');
     expect(A.burstFan).toBe(true);
     expect(A.count).toBe(3);
-    expect(A.spreadDeg).toBe(45);
+    expect(A.spreadDeg).toBe(36);
+    expect(A.projectileRadius).toBe(0.27);
     expect(A.burstInterval).toBe(0.12);
     expect(A.pierce).toBeFalsy();
     expect(A.damage).toBe(625);
     expect(A.damage * powerMult(11)).toBe(1250);
     expect(A.range).toBe(6.5);
-    expect(A.projectileSpeed).toBe(12);
+    expect(A.projectileSpeed).toBe(9);
     expect(A.ammo).toBe(3);
     expect(A.reload).toBe(1.8);
     expect(A.superChargePerHit).toBe(0.08);
   });
 
-  it('궁극기: trap, 덫 3개·한 변 1.6·반지름 0.6·가동 0.5초·깜빡임 3번 0.2초·폭발 1.5·피해 800(11레벨 1600)·넉백 1.25·조준 6.0', () => {
+  it('궁극기: trap, 덫 3개·한 변 1.6·판정 반지름 1.2·가동 0.5초·깜빡임 3번 0.2초·폭발 1.0·피해 800(11레벨 1600)·넉백 1.25·조준 6.0', () => {
     expect(S.kind).toBe('trap');
-    expect(T).toMatchObject({ count: 3, spacing: 1.6, radius: 0.6, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.5, damage: 800, knockback: 1.25, maxAimRange: 6, revealSec: 1, fadeSec: 0.5 });
+    expect(T).toMatchObject({ count: 3, spacing: 1.6, radius: 1.2, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.0, damage: 800, knockback: 1.25, maxAimRange: 6, revealSec: 1, fadeSec: 0.5 });
     expect(T.damage * powerMult(11)).toBe(1600);
   });
 
@@ -93,7 +94,7 @@ describe('SNARE 스탯·분류', () => {
 });
 
 describe('SNARE 기본 공격: 부채꼴 순차 3발', () => {
-  it('왼쪽(-22.5도) → 가운데 → 오른쪽(+22.5도) 순서로 나간다(화면 반시계가 왼쪽)', () => {
+  it('왼쪽(-18도) → 가운데 → 오른쪽(+18도) 순서로 나간다(화면 반시계가 왼쪽)', () => {
     const { sim, me } = scene();
     const dirs: number[] = [];
     const seen = new Set<EntityId>();
@@ -107,9 +108,9 @@ describe('SNARE 기본 공격: 부채꼴 순차 3발', () => {
       record();
     }
     expect(dirs).toHaveLength(3);
-    expect(dirs[0]!).toBeCloseTo(-22.5 * DEG, 9);
+    expect(dirs[0]!).toBeCloseTo(-18 * DEG, 9);
     expect(dirs[1]!).toBeCloseTo(0, 9);
-    expect(dirs[2]!).toBeCloseTo(22.5 * DEG, 9);
+    expect(dirs[2]!).toBeCloseTo(18 * DEG, 9);
   });
 
   it('발 사이 0.12초(3.6틱 → 0, 4, 8틱째)로 차례로 나가고, 탄창은 한 번에 1칸만 쓴다', () => {
@@ -139,9 +140,9 @@ describe('SNARE 기본 공격: 부채꼴 순차 3발', () => {
       for (const p of sim.projectiles) if (!seen.has(p.id)) (seen.add(p.id), dirs.push(ang(p.vel)));
     }
     expect(dirs).toHaveLength(3);
-    expect(dirs[0]!).toBeCloseTo(-22.5 * DEG, 9);
+    expect(dirs[0]!).toBeCloseTo(-18 * DEG, 9);
     expect(dirs[1]!).toBeCloseTo(0, 9);
-    expect(dirs[2]!).toBeCloseTo(22.5 * DEG, 9);
+    expect(dirs[2]!).toBeCloseTo(18 * DEG, 9);
   });
 
   it('연사가 끝나기 전에는 새 공격이 안 나간다(탄창도 안 쓴다)', () => {
@@ -201,7 +202,7 @@ describe('SNARE 궁극기: 덫 설치', () => {
     const c = { x: 6.5, y: 7.5 };
     for (const t of ts) {
       expect(dist(t.pos, c)).toBeCloseTo(R, 9);
-      expect(t).toMatchObject({ type: 'trap', ownerId: me.id, team: 0, radius: 0.6, state: 'armed' });
+      expect(t).toMatchObject({ type: 'trap', ownerId: me.id, team: 0, radius: 1.2, state: 'armed' });
     }
     expect(dist(ts[0]!.pos, ts[1]!.pos)).toBeCloseTo(1.6, 9);
     expect(dist(ts[1]!.pos, ts[2]!.pos)).toBeCloseTo(1.6, 9);
@@ -335,7 +336,7 @@ describe('SNARE 덫 발동·폭발', () => {
     expect(s.sim.traps).toHaveLength(2);
   });
 
-  it('폭발: 범위(1.5 + 몸 반지름) 안의 모든 적이 피해 800을 받는다(밟은 사람만이 아님). 밖은 안 맞는다', () => {
+  it('폭발: 범위(1.0 + 몸 반지름) 안의 모든 적이 피해 800을 받는다(밟은 사람만이 아님). 밖은 안 맞는다', () => {
     const s = trapScene([[0, 0], [0, 0], [0, 0]]);
     const [stepper, near, edge, far] = s.foes as [Fighter, Fighter, Fighter, Fighter];
     const c = s.trap0.pos;
@@ -350,7 +351,7 @@ describe('SNARE 덫 발동·폭발', () => {
     expect(far.hp).toBe(far.maxHp);
     const blast = ofType(evs, 'trapBlast');
     expect(blast).toHaveLength(1);
-    expect(blast[0]!.radius).toBe(1.5);
+    expect(blast[0]!.radius).toBe(1.0);
   });
 
   it('넉백 1.25: 폭발 중심에서 바깥으로 정확히 1.25칸', () => {
@@ -488,20 +489,23 @@ describe('SNARE 덫 탈출 타이밍(이동 속도 2.4)', () => {
     return foe.maxHp - foe.hp;
   }
 
-  it('밟은 직후 곧장 반대로 달리면 아슬아슬하게 피한다(밟는 경계 0.6 → 범위 밖 1.5+0.4까지 약 0.54초 < 폭발 0.6초)', () => {
+  it('밟은 직후 곧장 반대로 달리면 피한다(밟는 경계 1.2 → 범위 밖 1.0+0.4까지 0.2칸이라 약 0.083초, 폭발까지 0.6초)', () => {
     expect(getFighter('spark').moveSpeed).toBe(2.4); // 도망가는 쪽은 이동 속도 2.4
     expect(escape(0)).toBe(0);
   });
 
-  it('한 박자(0.1초) 늦으면 맞는다', () => {
-    expect(escape(3)).toBe(T.damage);
+  it('여유는 14틱(약 0.47초): 14틱까지 쉬어도 피하고, 15틱(0.5초) 이상 늦으면 맞는다', () => {
+    expect(escape(14)).toBe(0);
+    expect(escape(15)).toBe(T.damage);
+    expect(escape(18)).toBe(T.damage);
   });
 
-  it('이동 2.4가 정말 피할 수 있는 시간인지 수치로 확인: 밟는 경계에서 범위 밖까지 1.3칸 = 0.54초, 폭발까지 0.6초', () => {
+  it('수치 확인: 밟는 경계에서 범위 밖까지 0.2칸 = 약 0.083초(2.5틱), 폭발까지 0.6초(18틱)', () => {
     const toEscape = (T.blastRadius + 0.4 - T.radius) / SNARE.moveSpeed;
-    expect(toEscape).toBeCloseTo(0.5417, 3);
+    expect(toEscape).toBeCloseTo(0.0833, 3);
     expect(toEscape).toBeLessThan(T.blinkCount * T.blinkSec);
-    expect(toEscape + 3 * TICK_DT).toBeGreaterThan(T.blinkCount * T.blinkSec - 0.05); // 3틱 늦으면 빠듯 이상
+    // 판정 경계(1.2)가 폭발 범위 끝(1.4)과 거의 같아서 밟는 순간 이미 거의 범위 밖이다. 남는 여유 ≈ 18틱 − 3틱 ≈ 15틱
+    expect((T.blinkCount * T.blinkSec - toEscape) / TICK_DT).toBeGreaterThan(15);
   });
 });
 

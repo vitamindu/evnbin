@@ -424,6 +424,8 @@ export class BattleView {
         if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
+        // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
+        if (isArrow && Math.abs(p.radius - 0.18) > 0.005) obj.scale.set(1, p.radius / 0.18, p.radius / 0.18);
         this.scene.add(obj);
         s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
         if (isArrow) {
@@ -1334,7 +1336,7 @@ export class BattleView {
       }
       case 'burst':
       case 'dash': {
-        // SNARE 부채꼴(burstFan): 퍼짐 각도를 발 수로 나눈 방향선 3개(-22.5° / 0° / +22.5°), 길이 = 사거리
+        // SNARE 부채꼴(burstFan): 퍼짐 각도를 발 수로 나눈 방향선 3개(-18° / 0° / +18°), 길이 = 사거리
         if (kind === 'burst' && 'burstFan' in d && d.burstFan && d.count > 1) {
           const half = THREE.MathUtils.degToRad(d.spreadDeg) / 2;
           for (let i = 0; i < d.count; i++) {
@@ -1427,7 +1429,7 @@ export class BattleView {
         break;
       }
       case 'trap': {
-        // SNARE 숨은 덫: 조준 지점을 중심으로 한 정삼각형 꼭짓점 3곳에 덫 크기(반지름 0.6)의 점. 꼭짓점 하나가 조준 방향(+x)이다
+        // SNARE 숨은 덫: 조준 지점을 중심으로 한 정삼각형 꼭짓점 3곳에 덫 판정 크기(반지름 1.2)의 점. 꼭짓점 하나가 조준 방향(+x)이다
         const tp = 'trap' in d && d.trap ? d.trap : null;
         const R = (tp?.spacing ?? 1.6) / Math.sqrt(3);
         const tr = tp?.radius ?? 0.6;

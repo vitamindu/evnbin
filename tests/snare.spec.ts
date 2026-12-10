@@ -118,7 +118,7 @@ test('기본 공격: 화살 3발이 0.12초 간격으로 차례로 나가고(부
   expect(ticks[1]! - ticks[0]!).toBeLessThanOrEqual(5);
   expect(ticks[2]! - ticks[1]!).toBeGreaterThanOrEqual(3);
   expect(ticks[2]! - ticks[1]!).toBeLessThanOrEqual(5);
-  // 화살 색: 내 탄은 파랑, 3발 방향은 -22.5 / 0 / +22.5도
+  // 화살 색: 내 탄은 파랑, 3발 방향은 -18 / 0 / +18도
   const arrows = await page.evaluate(() => {
     const b = (window as QaWindow).__fgBattle!;
     const v = b.view as unknown as { arrowShots: Map<number, string> };
@@ -127,8 +127,8 @@ test('기본 공격: 화살 3발이 0.12초 간격으로 차례로 나가고(부
   });
   for (const c of arrows.colors) expect(c).toBe('#1e63f0');
   const rel = arrows.dirs.map((d) => Math.round(((d - arrows.dirs[1]!) * 180) / Math.PI * 10) / 10).sort((a, b) => a - b);
-  expect(Math.abs(rel[0]!)).toBeCloseTo(22.5, 0);
-  expect(Math.abs(rel[2]!)).toBeCloseTo(22.5, 0);
+  expect(Math.abs(rel[0]!)).toBeCloseTo(18, 0);
+  expect(Math.abs(rel[2]!)).toBeCloseTo(18, 0);
   await shot(page, testInfo, 'snare-q-arrows.png');
 });
 
@@ -195,7 +195,7 @@ test('궁극기: 덫 3개(아군에게 옅게 보임) → 적이 밟으면 깜�
   await shot(page, testInfo, 'snare-r-blink.png');
 });
 
-test('덫 폭발: 반지름 1.5 폭발 이펙트(먼지·잎·충격 링), 폭발한 덫만 사라지고 나머지는 그대로', async ({ page }, testInfo) => {
+test('덫 폭발: 반지름 1.0 폭발 이펙트(먼지·잎·충격 링), 폭발한 덫만 사라지고 나머지는 그대로', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   await openBattle(page, 'snare');
   const aim = await standByDummy(page, 0.2);
@@ -215,7 +215,7 @@ test('덫 폭발: 반지름 1.5 폭발 이펙트(먼지·잎·충격 링), 폭�
   });
   await armFreeze(page, "window.__qa.events.some((e) => e.type === 'trapBlast')", 1);
   const blast = await waitForEvent(page, { type: 'trapBlast' });
-  expect(blast.radius).toBeCloseTo(1.5, 2);
+  expect(blast.radius).toBeCloseTo(1.0, 2);
   await waitFrozen(page);
   const st = await page.evaluate(() => {
     const b = (window as QaWindow).__fgBattle!;

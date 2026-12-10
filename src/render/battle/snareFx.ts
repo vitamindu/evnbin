@@ -34,8 +34,8 @@ interface TrapView {
   armedAt: number;
 }
 
-/** 덫 판정 반지름(조준 표시와 같은 값; 실제 값은 trap.radius를 쓴다) */
-export const TRAP_BLAST_RADIUS = 1.5;
+/** 덫 폭발 반지름(패치 2.2.1: 1.5 → 1.0; 실제 폭발 이펙트는 trapBlast 사건의 radius를 쓴다). 덫 판정 반지름은 trap.radius(1.2) */
+export const TRAP_BLAST_RADIUS = 1.0;
 const TICKS_PER_BLINK = 6;
 
 const DUST = '#cdbf9a';
