@@ -1275,7 +1275,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       aimSearchRange: 5,
       dashDamage: 625, // 11레벨 1250
       stunSec: 0.75,
-      strike: { windowSec: 5, uses: 2, kickRange: 0.5, q1Damage: 450, q2Mult: 1.5, q2MaxHpRatio: 0.1, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // 2.4.1: Q1 11레벨 1800 → 900(데이터 450). Q2 = Q1×1.5(11레벨 1350, Q1에 연동) + 대상 최대 체력 10%. 단일 대상 발차기 0.5칸
+      strike: { windowSec: 5, uses: 2, kickRange: 0.5, q1Damage: 450, q2Mult: 2, q2MaxHpRatio: 0.1, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // 2.4.1: Q1 11레벨 1800 → 900(데이터 450). Q2 = Q1×2(11레벨 1800, Q1에 연동; 2.4.1 후속으로 1.5 → 2) + 대상 최대 체력 10%. 단일 대상 발차기 0.5칸
     },
   },
   {

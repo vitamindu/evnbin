@@ -79,7 +79,7 @@ describe('VELIKA 데이터', () => {
     expect(A.ammo).toBe(3);
     expect(KIT.dashDamage).toBe(625);
     expect(ST.q1Damage).toBe(450); // 11레벨 900(2.4.1: 1800 → 900)
-    expect(ST.q2Mult).toBe(1.5); // Q2 = Q1×1.5 = 11레벨 1350(+ 최대 체력 10%)
+    expect(ST.q2Mult).toBe(2); // Q2 = Q1×2 = 11레벨 1800(+ 최대 체력 10%)
     expect(EVOLUTION_ABILITY.velika).toEqual({ e2StunSec: 1.25, rTargetBonus: 0.25 });
   });
 });
