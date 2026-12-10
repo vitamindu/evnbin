@@ -1613,7 +1613,7 @@ export class Sim implements SimView {
         this.events.push({ type: 'mineBlast', mineId: m.id, unitId: m.ownerId, pos: { ...m.pos }, auto: true, targetId: null, radius: mk.blastRadius });
         continue;
       }
-      this.events.push({ type: 'mineBlast', mineId: m.id, unitId: m.ownerId, pos: { ...m.pos }, auto: false, targetId: target.id, radius: 0 });
+      this.events.push({ type: 'mineBlast', mineId: m.id, unitId: m.ownerId, pos: { ...m.pos }, auto: false, targetId: target.id, radius: mk.blastRadius });
       const owner = this.getUnit(m.ownerId);
       if (!target.alive) continue; // 같은 틱 앞선 폭탄에 이미 쓰러졌다
       const dead = !owner || !owner.alive;

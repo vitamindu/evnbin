@@ -268,7 +268,7 @@ describe('MITE 폭탄: 3초 자동 소멸(피해 없음)', () => {
   it('착지 3초 뒤 소멸 사건(auto)만 나가고 피해·넉백은 없다(폭탄 가까이 선 적·소환물도 안 다친다)', () => {
     const { sim, me, foes } = scene({ foes: [[20, 7.5]] });
     me.pos = { x: 15.5, y: 7.5 };
-    // 적이 폭탄 반지름 밖(1.1칸)이지만 연출 반경(1.2) 안에 서 있다
+    // 적이 폭탄 반지름 밖(1.1칸)에 서 있다(소멸은 피해 없음)
     sim.mines.push({ id: 9001, type: 'mine', ownerId: me.id, team: 0, pos: { x: 18.9, y: 7.5 }, radius: MK.radius, setId: 99, throwTick: 0, landTick: 0, expireTick: secToTicks(MK.lifeSec) });
     const evs = run(sim, secToTicks(MK.lifeSec) + 2);
     const blasts = ofType(evs, 'mineBlast');
@@ -276,6 +276,7 @@ describe('MITE 폭탄: 3초 자동 소멸(피해 없음)', () => {
     expect(blasts[0]!.auto).toBe(true);
     expect(blasts[0]!.targetId).toBeNull();
     expect(blasts[0]!.radius).toBe(MK.blastRadius);
+    expect(MK.blastRadius).toBe(MK.radius); // 연출 반경 = 접촉 판정 반경
     expect(ofType(evs, 'hit')).toHaveLength(0);
     expect(dealt(foes[0]!)).toBe(0);
     expect(foes[0]!.pos).toEqual({ x: 20, y: 7.5 });
