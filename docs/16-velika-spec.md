@@ -185,3 +185,9 @@
 - **Q1/Q2**: `velikaKick` → 대상 쪽으로 몸을 돌려 발차기(`swing('kick1'|'kick2')`) + `kickHit` 충격(Q2는 금색·크게·카메라 흔들림). 부채꼴 효과 삭제. 조준 = 몸 가장자리 `kickRange` 0.5 안 가장 가까운 적 1명을 링+락 마크로 강조. 강화 상태인데 대상이 없으면 공격 버튼이 살짝 어두워진다.
 - **치명타**: VELIKA 전용 표시(`pop-vcrit`·`critBurst`·`.crit-flash`) 삭제, 모든 `hit.crit`이 KARIA의 기존 `pop-crit`을 쓴다.
 - **R 락 마크**: 자물쇠 스프라이트 약 57%로 축소(8각형 크기 그대로).
+
+### 9-1c. 2.4.1 렌더 정렬 기록
+- 치수는 모두 `FIGHTERS.velika`에서 읽는다(`VelikaFx.buildAim`): W 부채꼴 = `attack.range`·`spreadDeg`·`outerFrom`(3.0 / 120° / 2.2), E1 선 길이 = `hookKit.hookRange`(4), E2 선·점선 = `dashRange`~`dashRangeLocked`, R = `super.range`(3) 사거리 링 + 락온 원 `cage.lockRadius`(2.0). 하드코딩(2.5·100°·1.6·6.5·3)과 `?? 1.6` 폴백 제거.
+- **W 예고가 시전자를 따라다닌다**: `sweepWarn(..., follow)`가 매 프레임 시전자의 보간된 몸 위치로 부채꼴을 옮긴다(방향은 누른 순간 고정, 사건의 `from`은 시작 위치일 뿐). 베기 이펙트(`slash`)는 원래 시전자 몸 위치 기준.
+- **E2 잔상 끝 위치(발견·수정)**: `velikaDash.to`는 사거리 끝이라 적 앞에서 멈춰도 잔상이 그 뒤까지 그려졌다. 이제 `BattleView.pendingDash`가 돌진(`action.kind === 'hookDash'`)이 끝날 때까지 기다렸다가 **실제 멈춘 자리**까지만 빛줄기·잔상을 그린다(최대 2초 안전장치, 0.3칸 미만이면 안 그림).
+- 테스트: `tests/v241.spec.ts`(W 예고 추적·돌진 정지), `tests/velika.spec.ts`(R은 2.2칸 앞에서 사용).

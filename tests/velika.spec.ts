@@ -121,8 +121,8 @@ test('전투: E1·E2·평타·R 사용, 영역·치명타 표시 렌더(콘솔 �
     const b = (window as QaWindow).__fgBattle!;
     const v = b.view as unknown as { velika: { stats: { effects: number } } };
     const before = v.velika.stats.effects;
-    b.view.applyEvents([{ type: 'velikaSweepWarn', unitId: b.playerId, from: { ...b.player.pos }, dir: 0, range: 2.5, arc: 100, outerFrom: 1.6, startTick: b.sim.tick, fireTick: b.sim.tick + 9 }] as never);
-    b.view.applyEvents([{ type: 'velikaSweepWarn', unitId: b.playerId + 999, from: { ...b.player.pos }, dir: 1, range: 2.5, arc: 100, outerFrom: 1.6, startTick: b.sim.tick, fireTick: b.sim.tick + 9 }] as never);
+    b.view.applyEvents([{ type: 'velikaSweepWarn', unitId: b.playerId, from: { ...b.player.pos }, dir: 0, range: 3, arc: 120, outerFrom: 2.2, startTick: b.sim.tick, fireTick: b.sim.tick + 9 }] as never);
+    b.view.applyEvents([{ type: 'velikaSweepWarn', unitId: b.playerId + 999, from: { ...b.player.pos }, dir: 1, range: 3, arc: 120, outerFrom: 2.2, startTick: b.sim.tick, fireTick: b.sim.tick + 9 }] as never);
     return v.velika.stats.effects - before;
   });
   expect(warned).toBeGreaterThanOrEqual(2);
@@ -153,8 +153,9 @@ test('전투: E1·E2·평타·R 사용, 영역·치명타 표시 렌더(콘솔 �
   await page.waitForTimeout(100);
   await shot(page, testInfo, 'velika-dash.png');
   await waitTicks(page, 20);
-  // R: 허수아비를 락온(자동 조준)해 도약 → 영역
-  await teleport(page, spot.x, spot.y);
+  // R: 허수아비를 락온(자동 조준)해 도약 → 영역. 2.4.1: R 사거리 3이라 허수아비 2.2칸 앞(시야가 트인 직선 위)에서 쓴다
+  const dl = Math.hypot(spot.x - dummy.x, spot.y - dummy.y);
+  await teleport(page, dummy.x + ((spot.x - dummy.x) / dl) * 2.2, dummy.y + ((spot.y - dummy.y) / dl) * 2.2);
   await setSuperCharge(page, 1);
   mark = await eventMark(page);
   await page.keyboard.press('KeyE');

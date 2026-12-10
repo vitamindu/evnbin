@@ -2006,6 +2006,8 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
   /** MITE: 던지는 팔 동작(초, -1이면 아님) / 머리 돋는 팝 연출(초, -1이면 아님) */
   let throwT = -1;
   let popT = -1;
+  // 걸음 속도 ∝ 이동 속도: 기준(2.4칸/초) 이상은 그대로, 느린 파이터(ARCADE 1.38)는 걸음 주기를 늘려 미끄러져 보이지 않게 한다
+  const strideK = Math.max(0.55, Math.min(1, def.moveSpeed / 2.4));
   // SNARE: 기본 공격 때 등의 활을 손에 들고 시위를 당긴다(부채꼴 3발 = 0 / 0.133 / 0.267초에 한 발씩 놓는다)
   const baseL = rig.armL.rotation.clone();
   const baseR = rig.armR.rotation.clone();
@@ -2017,7 +2019,7 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
     root,
     update(t, dt) {
       walk += ((moving ? 1 : 0) - walk) * Math.min(1, dt * 12);
-      if (moving) walkPhase += dt * 13;
+      if (moving) walkPhase += dt * 13 * strideK;
       const stride = Math.sin(walkPhase);
       const s = Math.sin(t * idle.speed + phase);
       rig.body.position.y = rig.bodyBaseY + s * idle.bob * (1 - walk) + Math.abs(stride) * 0.06 * walk;

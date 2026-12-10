@@ -6,8 +6,8 @@ import { part, toon } from '../toon';
  * MITE(작은 폭탄 로봇)의 코드 이펙트. 모두 이 프로젝트의 오리지널 도형이다(이미지 파일 없음).
  * - 접촉 폭탄(`Mine`): 양 팀 모두에게 항상 보인다(SNARE 덫과 달리 숨김·페이드 없음). 작은 강철 폭탄 + 윗불빛 + 바닥 접촉 원(반지름 = 판정 반지름).
  *   색은 보는 사람 기준 아군 파랑 / 적 빨강(경고색, 탄 색 규칙). 던져 날아오는 호(throwTick → landTick)는 상태 기반(`mineThrow`의 from만 기억),
- *   착지 후 가동(원이 진해짐), 소멸이 가까울수록(마지막 5초 → 0) 깜빡임이 빨라진다.
- * - `mineBlast`: auto=true(5초 소멸, 피해 없음)는 작은 연기·불똥뿐, auto=false(접촉 폭발)는 불덩이 + 충격 링 + 불꽃 + 카메라 흔들림.
+ *   착지 후 가동(원이 진해짐), 소멸이 가까울수록(유지 시간의 마지막 절반 → 0) 깜빡임이 빨라진다.
+ * - `mineBlast`: auto=true(시간 만료 소멸, 피해 없음)는 작은 연기·불똥뿐, auto=false(접촉 폭발)는 불덩이 + 충격 링 + 불꽃 + 카메라 흔들림.
  * - 궁극기 머리: `headBlast`(큰 불덩이 + 반경 1.5 충격 링 + 넉백 방사 선), `headKilled`(터지지 않는 불발 연기), `headThrown`(던진 자리 팝).
  */
 
@@ -42,7 +42,8 @@ interface MineView {
 
 /** 던져 날아가는 호의 높이 */
 const ARC_H = 1.1;
-const BLINK_SEC = 5;
+/** 자동 소멸 경고 깜빡임이 빨라지는 구간 = 착지 후 유지 시간(expireTick - landTick)의 마지막 절반(3초면 마지막 1.5초) */
+const BLINK_FRACTION = 0.5;
 
 const easeOut = (k: number) => 1 - Math.pow(1 - k, 2);
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -196,8 +197,9 @@ export class MiteFx {
       const k = clamp01((tickF - m.throwTick) / flight);
       const landed = tickF >= m.landTick;
       const from = v.from ?? m.pos;
-      const x = from.x + (m.pos.x - from.x) * easeOut(k);
-      const z = from.y + (m.pos.y - from.y) * easeOut(k);
+      // 비행 시간은 sim의 landTick - throwTick(데이터 flightSec). 수평은 등속, 높이만 포물선이라 길게 날아도 자연스럽다
+      const x = from.x + (m.pos.x - from.x) * k;
+      const z = from.y + (m.pos.y - from.y) * k;
       if (landed && v.landedAt < 0) v.landedAt = tickF;
       const since = v.landedAt >= 0 ? (tickF - v.landedAt) / 30 : 0;
       // 착지 순간 살짝 눌렸다 펴진다
@@ -205,9 +207,10 @@ export class MiteFx {
       v.bomb.position.set(x - m.pos.x, landed ? 0 : Math.sin(Math.PI * k) * ARC_H, z - m.pos.y);
       v.bomb.scale.set(1 + 0.25 * squash, 1 - 0.3 * squash, 1 + 0.25 * squash);
       v.bomb.rotation.y += dt * (landed ? 0 : 9);
-      // 남은 시간에 따라 깜빡임 속도: 5초 남음 2회/초 → 0초 10회/초
+      // 남은 시간에 따라 깜빡임 속도: 경고 구간 시작 2회/초 → 0초 10회/초(경고 구간은 유지 시간의 마지막 절반)
       const remain = Math.max(0, (m.expireTick - tickF) / 30);
-      const speed = landed ? 2 + 8 * (1 - Math.min(1, remain / BLINK_SEC)) : 0;
+      const blinkSec = Math.max(0.2, ((m.expireTick - m.landTick) / 30) * BLINK_FRACTION);
+      const speed = landed ? 2 + 8 * (1 - Math.min(1, remain / blinkSec)) : 0;
       v.phase += dt * speed * Math.PI * 2;
       const on = landed ? Math.sin(v.phase) > -0.1 : false;
       v.lampMat.color.set(on ? '#ffffff' : v.color);

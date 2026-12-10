@@ -8,7 +8,7 @@ import { expect, gotoLobby, test } from './fixtures';
  * 이펙트가 짧아서 느린 화면(swiftshader)에서는 조건이 참이 된 프레임에서 렌더 루프를 멈추고(requestAnimationFrame 무력화) 그 장면을 찍는다.
  */
 
-const shot = (page: Page, testInfo: TestInfo, name: string) => page.screenshot({ path: testInfo.outputPath(name) });
+const shot = (page: Page, testInfo: TestInfo, name: string) => page.screenshot({ path: process.env.SNARE_SHOTS ? `${process.env.SNARE_SHOTS}/${name}` : testInfo.outputPath(name) });
 
 async function armFreeze(page: Page, predicate: string, frames = 1) {
   await page.evaluate(
@@ -118,7 +118,7 @@ test('기본 공격: 화살 3발이 0.12초 간격으로 차례로 나가고(부
   expect(ticks[1]! - ticks[0]!).toBeLessThanOrEqual(5);
   expect(ticks[2]! - ticks[1]!).toBeGreaterThanOrEqual(3);
   expect(ticks[2]! - ticks[1]!).toBeLessThanOrEqual(5);
-  // 화살 색: 내 탄은 파랑, 3발 방향은 -18 / 0 / +18도
+  // 화살 색: 내 탄은 파랑, 3발 방향은 -9 / 0 / +9도(2.4.1)
   const arrows = await page.evaluate(() => {
     const b = (window as QaWindow).__fgBattle!;
     const v = b.view as unknown as { arrowShots: Map<number, string> };
@@ -127,8 +127,8 @@ test('기본 공격: 화살 3발이 0.12초 간격으로 차례로 나가고(부
   });
   for (const c of arrows.colors) expect(c).toBe('#1e63f0');
   const rel = arrows.dirs.map((d) => Math.round(((d - arrows.dirs[1]!) * 180) / Math.PI * 10) / 10).sort((a, b) => a - b);
-  expect(Math.abs(rel[0]!)).toBeCloseTo(18, 0);
-  expect(Math.abs(rel[2]!)).toBeCloseTo(18, 0);
+  expect(Math.abs(rel[0]!)).toBeCloseTo(9, 0);
+  expect(Math.abs(rel[2]!)).toBeCloseTo(9, 0);
   await shot(page, testInfo, 'snare-q-arrows.png');
 });
 

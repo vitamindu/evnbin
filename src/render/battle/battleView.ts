@@ -16,7 +16,7 @@ import { ChainLine, ChainSprite, burstTexture, type ChainPath } from './chainFx'
 import { ELEMENT_COLOR, KariaFx } from './kariaFx';
 import { NewFighterFx, type FirePool, type LobFx } from './newFighterFx';
 import { NewFighterFx3 } from './newFighterFx3';
-import { SnareFx } from './snareFx';
+import { SnareFx, ARROW_HIT_R, ARROW_TIP } from './snareFx';
 import { MiteFx } from './miteFx';
 import { ArcadeFx } from './arcadeFx';
 import { VelikaFx, type VelikaAimState } from './velikaFx';
@@ -193,6 +193,8 @@ export class BattleView {
   /** ARCADE 빛줄기 탄 id → 팀 색(끝나는 자리 이펙트에 쓴다) */
   private readonly beamShots = new Map<EntityId, string>();
   /** SNARE 화살 탄 id → 팀 색(끝나는 자리 이펙트에 쓴다) */
+  /** E2 돌진 잔상: 돌진이 끝나면 실제 멈춘 위치까지만 그린다 */
+  private readonly pendingDash = new Map<EntityId, { from: Vec2; to: Vec2; locked: boolean; startTick: number }>();
   private readonly arrowShots = new Map<EntityId, string>();
   /** 덫 id → 소유 팀(폭발 사건이 올 때는 덫이 이미 목록에서 지워져서 따로 기억한다) */
   private readonly trapTeam = new Map<EntityId, Team>();
@@ -449,7 +451,12 @@ export class BattleView {
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
-        if (isArrow && Math.abs(p.radius - 0.18) > 0.005) obj.scale.set(1, p.radius / 0.18, p.radius / 0.18);
+        if (isArrow) {
+          if (Math.abs(p.radius - ARROW_HIT_R) > 0.005) obj.scale.set(1, p.radius / ARROW_HIT_R, p.radius / ARROW_HIT_R);
+          // 촉 끝이 판정 원의 앞 가장자리(Projectile.pos + radius)에 오도록 몸통을 민다
+          const ab = obj.getObjectByName('arrowBody');
+          if (ab) ab.position.x = -(ARROW_TIP - p.radius);
+        }
         this.scene.add(obj);
         s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
         if (isBeam) {
@@ -594,7 +601,7 @@ export class BattleView {
     this.mite.syncMines(sim.mines ?? [], (team) => (team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!));
     this.arcade.syncAuras(
       sim.units.filter((u): u is Extract<Unit, { type: 'dummy' }> => u.type === 'dummy' && u.behavior === 'cabinet').map((u) => ({ id: u.id, pos: u.pos, alive: u.alive })),
-      getFighter('arcade').super.cabinet?.auraRadius ?? 3,
+      getFighter('arcade').super.cabinet!.auraRadius,
     );
 
     const lobSeen = new Set<EntityId>();
@@ -920,7 +927,7 @@ export class BattleView {
             this.jabs.set(e.unitId, { n, tick: this.simTick });
             this.nfx3.shieldJab({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, this.shotColor(u), n);
           } else if (mv && u?.type === 'fighter' && u.fighterId === 'velika') {
-            this.velika.slash({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, 0, getFighter('velika').attack.outerFrom ?? 1.6);
+            this.velika.slash({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, 0, getFighter('velika').attack.outerFrom ?? 0);
             (mv.model as FighterModel).swing?.('sweep');
           } else if (e.spreadDeg >= 360 && u?.type === 'fighter' && getFighter(u.fighterId).chainKit) {
             if (fx?.whirl) this.whirlImage(e.unitId, e.range, fx.whirl);
@@ -1041,7 +1048,12 @@ export class BattleView {
         case 'velikaSweepWarn': {
           const owner = this.units.get(e.unitId)?.unit;
           const col = owner && owner.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!;
-          this.velika.sweepWarn(e.from, e.dir, e.range, e.arc, e.outerFrom, Math.max(0.1, (e.fireTick - e.startTick) / 30), col);
+          // 2.4.1: 예고 부채꼴은 시전자를 따라다닌다(판정도 틱마다 시전자 위치). 방향만 누른 순간으로 고정
+          const wid = e.unitId;
+          this.velika.sweepWarn(e.from, e.dir, e.range, e.arc, e.outerFrom, Math.max(0.1, (e.fireTick - e.startTick) / 30), col, () => {
+            const wv = this.units.get(wid);
+            return wv && !wv.hidden ? { x: wv.model.root.position.x, y: wv.model.root.position.z } : null;
+          });
           break;
         }
         case 'velikaKick': {
@@ -1063,7 +1075,9 @@ export class BattleView {
           if (e.reason === 'interrupt') this.velika.chainSnap(e.unitId);
           break;
         case 'velikaDash':
-          this.velika.velikaDash(e.from, e.to, e.locked);
+          // e.to는 사거리 끝이다. 적에게 닿아 먼저 멈추면 잔상이 그 앞에서 끊기도록, 돌진이 끝난 뒤 실제 멈춘 자리로 그린다(frame의 pendingDash)
+          this.pendingDash.set(e.unitId, { from: e.from, to: e.to, locked: e.locked, startTick: this.simTick });
+          break;
           break;
         case 'cageLeap':
           this.velika.cageLeap(e.from, e.to);
@@ -1210,6 +1224,19 @@ export class BattleView {
       for (const v of this.units.values()) if (v.unit.type === 'fighter' && v.unit.fighterId === 'velika') vf.push({ id: v.unit.id, fighter: v.unit, pos: { x: v.model.root.position.x, y: v.model.root.position.z }, hidden: v.hidden });
       this.velika.updateChains(vf, this.simTick, tickF, t);
       this.velika.updateCages(this.simTick, t, dt, (id) => { const r = this.units.get(id); return r && !r.hidden ? { x: r.model.root.position.x, y: r.model.root.position.z } : undefined; });
+      for (const [id, pd] of this.pendingDash) {
+        const dv = this.units.get(id);
+        const u = dv?.unit;
+        const dashing = u?.type === 'fighter' && u.action?.kind === 'hookDash';
+        if (dashing && this.simTick - pd.startTick < 60) continue;
+        this.pendingDash.delete(id);
+        const stop = u && u.type === 'fighter' ? { ...u.pos } : pd.to;
+        // 실제 멈춘 자리(사거리 끝을 넘지 않게)
+        const full = Math.hypot(pd.to.x - pd.from.x, pd.to.y - pd.from.y) || 1;
+        const got = Math.min(full, Math.hypot(stop.x - pd.from.x, stop.y - pd.from.y));
+        const end = got < 0.3 ? pd.from : { x: pd.from.x + ((pd.to.x - pd.from.x) / full) * got, y: pd.from.y + ((pd.to.y - pd.from.y) / full) * got };
+        if (got >= 0.3) this.velika.velikaDash(pd.from, end, pd.locked && got >= full - 0.05);
+      }
       this.velika.frameEffects(dt);
     }
     for (const s of this.shots.values()) {
@@ -1467,7 +1494,7 @@ export class BattleView {
       }
       case 'burst':
       case 'dash': {
-        // SNARE 부채꼴(burstFan): 퍼짐 각도를 발 수로 나눈 방향선 3개(-18° / 0° / +18°), 길이 = 사거리
+        // SNARE 부채꼴(burstFan): 퍼짐 각도를 발 수로 나눈 방향선 3개(-spreadDeg/2 … +spreadDeg/2, 2.4.1 기준 -9° / 0° / +9°), 길이 = 사거리
         if (kind === 'burst' && 'burstFan' in d && d.burstFan && d.count > 1) {
           const half = THREE.MathUtils.degToRad(d.spreadDeg) / 2;
           for (let i = 0; i < d.count; i++) {
@@ -1563,7 +1590,7 @@ export class BattleView {
         // SNARE 숨은 덫: 조준 지점을 중심으로 한 정삼각형 꼭짓점 3곳에 덫 판정 크기(반지름 1.2)의 점. 꼭짓점 하나가 조준 방향(+x)이다
         const tp = 'trap' in d && d.trap ? d.trap : null;
         const R = (tp?.spacing ?? 1.6) / Math.sqrt(3);
-        const tr = tp?.radius ?? 0.6;
+        const tr = tp?.radius ?? 1.2;
         const coreMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
         for (let i = 0; i < (tp?.count ?? 3); i++) {
           const a = (i * Math.PI * 2) / (tp?.count ?? 3);
@@ -1583,12 +1610,12 @@ export class BattleView {
         // BASTION 방패·MITE 머리: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
         break;
       case 'mine': {
-        // MITE 폭탄: 던지는 지점(스틱 비율 × 사거리, 최소 1칸) 중심의 정삼각형 꼭짓점 3곳에 접촉 원(반지름 1.0) + 폭탄 자리 점.
-        // 꼭짓점 하나가 조준 방향(+x). 한 변 1.6 < 지름 2.0이라 원이 겹쳐 틈이 없다
+        // MITE 폭탄: 던지는 지점(스틱 비율 × 사거리, 최소 1칸) 중심의 정n각형 꼭짓점에 접촉 원(반지름 = 데이터 mine.radius) + 폭탄 자리 점.
+        // 꼭짓점 하나가 조준 방향(+x). sim의 polygonSpots와 같은 외접 반지름(한 변 / (2 sin(π/n)))이라 미리보기와 착지 위치가 같다
         const mk = 'mine' in d && d.mine ? d.mine : null;
-        const R = (mk?.spacing ?? 1.6) / Math.sqrt(3);
-        const cr = mk?.radius ?? 1;
         const n = mk?.sides ?? 3;
+        const R = (mk?.spacing ?? 0.8) / (2 * Math.sin(Math.PI / n));
+        const cr = mk?.radius ?? 0.5;
         const coreMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide });
         for (let i = 0; i < n; i++) {
           const a = (i * Math.PI * 2) / n;
@@ -1604,9 +1631,9 @@ export class BattleView {
         break;
       }
       case 'cabinet': {
-        // ARCADE 기계: 조준 지점(스틱 비율 × 최대 5칸)에 기계 자리(작은 원) + 반경 3 보라 원 미리보기
+        // ARCADE 기계: 조준 지점(스틱 비율 × cabinet.maxAimRange)에 기계 자리(작은 원) + auraRadius 보라 원 미리보기
         const cb = 'cabinet' in d && d.cabinet ? d.cabinet : null;
-        const ar = cb?.auraRadius ?? 3;
+        const ar = cb?.auraRadius ?? 2.5;
         const purple = new THREE.MeshBasicMaterial({ color: '#9b5cff', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
         const purpleEdge = new THREE.MeshBasicMaterial({ color: '#b98cff', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
         for (const [geo, mt, y] of [[new THREE.CircleGeometry(ar, 64), purple, 0.005], [new THREE.RingGeometry(ar - 0.08, ar, 64), purpleEdge, 0.008], [new THREE.CircleGeometry((cb?.radius ?? 0.6) + 0.1, 24), purpleEdge, 0.012]] as const) {
@@ -1765,7 +1792,7 @@ export class BattleView {
   }
 
   /**
-   * VELIKA 조준 표시(docs/16 §9): 평타 100° 부채꼴 + 1.6칸 고리 / 강화 평타 70° / E1 직선 3 / E2 직선 2(+적 있으면 4 점선) / R 드래그 지점 원.
+   * VELIKA 조준 표시(docs/16 §9): 평타(W) 부채꼴 + 바깥 고리 / 강화 평타 단일 대상 / E1 직선 / E2 직선(+적 있으면 점선) / R 드래그 지점 원. 치수는 전부 FIGHTERS.velika 데이터.
    * 읽기 전용이며 판정은 sim이 한다. 처리했으면 true
    */
   private velikaAim(v: UnitVisual, a: AimSpec): boolean {

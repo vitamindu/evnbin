@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Trap, Vec2 } from '../../game/types';
+import { getFighter } from '../../data/fighters';
 
 /**
  * SNARE(정글 사냥꾼)의 코드 이펙트. 모두 이 프로젝트의 오리지널 도형이다(이미지 파일 없음).
@@ -34,8 +35,14 @@ interface TrapView {
   armedAt: number;
 }
 
-/** 덫 폭발 반지름(패치 2.2.1: 1.5 → 1.0; 실제 폭발 이펙트는 trapBlast 사건의 radius를 쓴다). 덫 판정 반지름은 trap.radius(1.2) */
-export const TRAP_BLAST_RADIUS = 1.0;
+
+/** 몸 반지름(피해 범위는 폭발 반지름 + 대상 몸 반지름까지 닿는다) */
+const BODY_REACH = 0.4;
+/** 덫 폭발이 실제로 닿는 반지름: 데이터 blastRadius + 대상 몸 반지름(2.4.1: 1.0 + 0.4 = 1.4). 경고 링·폭발 링이 같은 크기 */
+export const trapReach = (blastRadius = getFighter('snare').super.trap!.blastRadius) => blastRadius + BODY_REACH;
+/** 화살 모델의 촉 끝(몸통 로컬 x)과 기준 판정 반지름(battleView가 p.radius / 이 값으로 굵기를 맞춘다) */
+export const ARROW_TIP = 0.59;
+export const ARROW_HIT_R = 0.18;
 const TICKS_PER_BLINK = 5;
 
 const DUST = '#cdbf9a';
@@ -162,6 +169,11 @@ export class SnareFx {
   /** 화살 탄: 로컬 +x가 진행 방향. 막대 + 꼬리 줄기는 팀 색, 촉은 밝은 은색, 깃은 팀 색 + 흰색 */
   buildArrow(teamColor: string): THREE.Group {
     const g = new THREE.Group();
+    // 화살 촉이 판정 원(반지름 = Projectile.radius)의 앞 가장자리에 오도록 몸통을 뒤로 민다: 벽·적에 닿는 순간 촉이 닿는다
+    const body = new THREE.Group();
+    body.name = 'arrowBody';
+    body.position.x = -(ARROW_TIP - ARROW_HIT_R);
+    g.add(body);
     const mats: THREE.Material[] = [];
     const M = <T extends THREE.MeshBasicMaterial>(m: T) => (mats.push(m), m);
     const shaftMat = M(this.basic(teamColor, 1));
@@ -172,29 +184,29 @@ export class SnareFx {
     shaft.scale.set(0.8, 0.075, 0.075);
     shaft.position.x = -0.04;
     const glow = new THREE.Mesh(this.box, glowMat);
-    glow.scale.set(0.86, 0.22, 0.22);
+    glow.scale.set(0.86, ARROW_HIT_R * 2, ARROW_HIT_R * 2); // 보이는 굵기 = 맞히는 지름(p.radius에 맞춰 늘어난다)
     glow.position.x = -0.04;
     const core = new THREE.Mesh(this.box, whiteMat);
     core.scale.set(0.6, 0.016, 0.016);
     core.position.x = -0.06;
-    g.add(glow, shaft, core);
+    body.add(glow, shaft, core);
     const head = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 6).rotateZ(-Math.PI / 2), headMat);
     head.position.x = 0.46;
-    g.add(head);
+    body.add(head);
     // 깃: 꼬리 쪽 십자 판 2장(팀 색 / 흰색)
     for (let i = 0; i < 2; i++) {
       const f = new THREE.Mesh(this.box, M(this.basic(i === 0 ? teamColor : '#ffffff', 0.9)));
       f.scale.set(0.2, 0.014, 0.12);
       f.position.x = -0.36;
       f.rotation.x = (i * Math.PI) / 2 + Math.PI / 4;
-      g.add(f);
+      body.add(f);
     }
     // 꼬리 줄기: 점점 옅어지는 얇은 띠 3개
     for (let i = 0; i < 3; i++) {
       const t = new THREE.Mesh(this.box, M(this.basic(teamColor, 0.34 - i * 0.1)));
       t.scale.set(0.34, 0.045 - i * 0.01, 0.045 - i * 0.01);
       t.position.x = -0.55 - i * 0.3;
-      g.add(t);
+      body.add(t);
     }
     g.userData.dispose = () => {
       head.geometry.dispose();
@@ -277,10 +289,10 @@ export class SnareFx {
     glow.scale.setScalar(R);
     glow.position.y = 0.004;
     const blast = new THREE.Mesh(this.discGeo, M(this.basic('#ff9a3c', 0, true)));
-    blast.scale.setScalar(TRAP_BLAST_RADIUS);
+    blast.scale.setScalar(trapReach());
     blast.position.y = -0.01;
     const blastRing = new THREE.Mesh(this.thinRingGeo, M(this.basic(teamColor, 0, true)));
-    blastRing.scale.setScalar(TRAP_BLAST_RADIUS);
+    blastRing.scale.setScalar(trapReach());
     blastRing.position.y = 0.006;
     group.add(blast, disc, ring, glow, blastRing);
     // 안쪽 표식: 가운데 점 + 십자 흔적(덫의 판정 중심)
@@ -363,7 +375,8 @@ export class SnareFx {
   }
 
   /** 폭발: 충격 링(반지름 = radius) + 바닥 번쩍임 + 먼지 고리 + 잎 조각 */
-  trapBlast(at: Vec2, radius: number, teamColor: string) {
+  trapBlast(at: Vec2, blastRadius: number, teamColor: string) {
+    const radius = trapReach(blastRadius);
     this.groundRing(at, radius, teamColor, 0.4, 0.15, 0.1);
     this.groundRing(at, radius * 0.7, '#ffffff', 0.28, 0.1, 0.11, true);
     // 바닥 번쩍임(원판)

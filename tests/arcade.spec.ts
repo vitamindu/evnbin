@@ -68,7 +68,7 @@ test('전투: 평타 빛줄기 6발(길이·roll)과 맞는 파편, 기계 설�
     return b.sim.projectiles.filter((p) => p.length !== undefined).map((p) => ({ length: p.length, roll: p.roll, radius: p.radius }));
   });
   expect(beams.length).toBeGreaterThanOrEqual(2);
-  expect(beams[0]!.length).toBeCloseTo(0.84, 2);
+  expect(beams[0]!.length).toBeCloseTo(0.504, 3);
   expect(typeof beams[0]!.roll).toBe('number');
   await shot(page, testInfo, 'arcade-beams.png');
   await waitForEvent(page, { type: 'projectileEnd' }, mark, 20_000);
@@ -83,7 +83,7 @@ test('전투: 평타 빛줄기 6발(길이·roll)과 맞는 파편, 기계 설�
     b.queueSuper({ x: 0.3, y: 0 });
   });
   const dep = await waitForEvent(page, { type: 'cabinetDeployed', unitId: '$player' }, mark);
-  expect(dep.auraRadius).toBe(3);
+  expect(dep.auraRadius).toBe(2.5);
   await expect.poll(async () => (await stats(page)).auras).toBe(1);
   await page.waitForTimeout(500);
   await shot(page, testInfo, 'arcade-cabinet.png');

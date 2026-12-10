@@ -5,9 +5,9 @@ import { getFighter } from '../../data/fighters';
 /**
  * VELIKA(인공 암살 병기)의 코드 이펙트·조준 표시 (docs/16 §9). 모두 이 프로젝트의 오리지널 도형이다(이미지 파일 없음).
  * - 갈고리 사슬: 하늘색 고리 + 흰 심지 + 닻 모양 머리. 날아갈 때는 느슨하게 출렁이고, 끌려가는 동안·벽에 붙은 동안은 팽팽하다.
- * - E2 돌진: 파란 잔상(실루엣 여러 개 + 빛줄기). 부채꼴 평타 베기: 외곽 고리(1.6칸~)를 더 밝게 구분, 강화 평타 Q1(하늘·흰) / Q2(노랑·주황, 치명타).
+ * - E2 돌진: 파란 잔상(실루엣 여러 개 + 빛줄기). 부채꼴 평타 베기: 외곽 고리(outerFrom~)를 더 밝게 구분, 강화 평타 Q1(하늘·흰) / Q2(노랑·주황, 치명타).
  * - 치명타: 별 모양 번쩍임. R 영역: 8각형 바닥 윤곽(팀 색, 하늘색 안쪽 선) + 옅은 채움 + 옅은 빛 장막, 대상 머리 위 락 마크.
- * - 조준 표시: 평타 100° 부채꼴 + 1.6칸 고리 / 강화 평타 70° / E1 직선 3 / E2 직선 2 + 적이 있으면 4까지 점선 / R 드래그 지점 원.
+ * - 조준 표시: 평타(W) 부채꼴 + 바깥 고리 / 강화 평타는 단일 대상 강조 / E1 직선(hookRange) / E2 직선(dashRange) + 적이 있으면 dashRangeLocked까지 점선 / R 드래그 지점 원. 모든 치수는 데이터에서 읽는다.
  * 탄환 색 규칙은 근접이라 해당 없음. 영역 윤곽만 팀 색(우리 파랑 / 상대 빨강)으로 구분한다.
  */
 
@@ -422,11 +422,20 @@ export class VelikaFx {
    * W 선딜 경고(적·아군 모두에게 보임): 부채꼴 범위가 선딜 시간 동안 안쪽에서 차오르고 깜빡이며, 바깥 고리(outerFrom~range)는 더 진하고 경계선이 있다.
    * 색은 보는 사람 기준 팀 색(아군 파랑 / 적 빨강). fireTick에 판정된다
    */
-  sweepWarn(from: Vec2, dir: number, range: number, arcDeg: number, outerFrom: number, durSec: number, color: string) {
+  private readonly warns = new Set<THREE.Group>();
+
+  /** 테스트·디버그: 지금 떠 있는 W 예고 부채꼴의 위치(x, z)와 방향 */
+  get warnings(): { x: number; z: number; rotY: number }[] {
+    return [...this.warns].filter((g) => g.parent).map((g) => ({ x: g.position.x, z: g.position.z, rotY: g.rotation.y }));
+  }
+
+  /** 시전자를 따라다니는 W 예고: follow가 위치를 주면 매 프레임 그 자리로 옮기고(방향은 고정), 없으면 from에 둔다 */
+  sweepWarn(from: Vec2, dir: number, range: number, arcDeg: number, outerFrom: number, durSec: number, color: string, follow?: () => Vec2 | null) {
     const half = THREE.MathUtils.degToRad(arcDeg) / 2;
     const holder = new THREE.Group();
     holder.position.set(from.x, 0.09, from.y);
     holder.rotation.y = -dir;
+    this.warns.add(holder);
     const mats: THREE.MeshBasicMaterial[] = [];
     const geos: THREE.BufferGeometry[] = [];
     const flatMesh = (geo: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial, y: number) => {
@@ -453,6 +462,8 @@ export class VelikaFx {
     mats.push(fillMat);
     void base;
     this.add(holder, durSec + 0.05, (k) => {
+      const fp = follow?.();
+      if (fp) holder.position.set(fp.x, 0.09, fp.y);
       const p = clamp01(k * (durSec + 0.05) / durSec);
       fill.scale.setScalar(Math.max(0.01, range * p));
       const blink = 0.55 + 0.45 * Math.sin(p * Math.PI * 7);
@@ -463,6 +474,7 @@ export class VelikaFx {
       fillMat.opacity = 0.2 + 0.3 * p;
       if (k > 0.9) for (const m of mats) m.opacity *= 1 - (k - 0.9) * 10;
     }, () => {
+      this.warns.delete(holder);
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
     });
@@ -674,11 +686,17 @@ export class VelikaFx {
       return obj;
     };
     const fan = (range: number, deg: number, half: THREE.Material, y: number) => flat(new THREE.CircleGeometry(range, 40, -THREE.MathUtils.degToRad(deg) / 2, THREE.MathUtils.degToRad(deg)), half, y);
-    // 일반 평타: 100° 부채꼴 + 외곽 고리(1.6~2.5) 옅은 하늘색 + 1.6칸 경계 호
+    // 일반 평타(W): 부채꼴 + 외곽 고리 옅은 하늘색 + 경계 호. 사거리·각도·바깥 시작은 모두 데이터(FIGHTERS.velika)에서 읽는다
+    const vdef = getFighter('velika');
+    const kit = vdef.hookKit!;
+    const aRange = vdef.attack.range;
+    const aDeg = vdef.attack.spreadDeg;
+    const aOuter = vdef.attack.outerFrom ?? 0;
+    const aHalf = THREE.MathUtils.degToRad(aDeg) / 2;
     const attack = new THREE.Group();
-    attack.add(fan(2.5, 100, mWhite, 0.03));
-    attack.add(flat(new THREE.RingGeometry(1.6, 2.5, 40, 1, -THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(100)), mSky, 0.04));
-    attack.add(flat(new THREE.RingGeometry(1.57, 1.64, 40, 1, -THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(100)), mSkyLine, 0.05));
+    attack.add(fan(aRange, aDeg, mWhite, 0.03));
+    attack.add(flat(new THREE.RingGeometry(aOuter, aRange, 40, 1, -aHalf, aHalf * 2), mSky, 0.04));
+    attack.add(flat(new THREE.RingGeometry(aOuter - 0.03, aOuter + 0.04, 40, 1, -aHalf, aHalf * 2), mSkyLine, 0.05));
     reg('attack', attack);
     // 강화 평타: 70° 부채꼴(노란 빛)
     // 강화 평타(발차기): 부채꼴 없음. 몸 가장자리 0.5칸 안의 가장 가까운 단일 적을 금색 링으로 강조
@@ -689,7 +707,7 @@ export class VelikaFx {
     kFill.name = 'kFill';
     strike.add(kRing, kFill);
     reg('strike', strike);
-    // E1: 길이 3 가는 직선 + 끝 표시(붙는 점)
+    // E1: 길이 hookRange 가는 직선 + 끝 표시(붙는 점)
     const e1 = new THREE.Group();
     const e1Line = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.1).rotateX(-Math.PI / 2).translate(0.5, 0, 0), this.shared(this.basic(SKY_LIGHT, 0.85)));
     e1Line.name = 'line';
@@ -698,32 +716,33 @@ export class VelikaFx {
     e1End.name = 'end';
     e1.add(e1Line, e1End);
     reg('e1', e1);
-    // E2: 길이 2 직선 + 4까지 점선(적을 노릴 때만)
+    // E2: 길이 dashRange 직선 + dashRangeLocked까지 점선(적을 노릴 때만)
     const e2 = new THREE.Group();
     const e2Line = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2).translate(0.5, 0, 0), this.shared(this.basic(SKY_LIGHT, 0.9)));
     e2Line.name = 'line';
-    e2Line.scale.x = 2;
+    e2Line.scale.x = kit.dashRange;
     e2Line.position.y = 0.05;
     const dots = new THREE.Group();
     dots.name = 'dots';
     const dotMat = this.shared(this.basic(ORANGE, 0.95));
     for (let i = 0; i < 6; i++) {
       const d = flat(new THREE.CircleGeometry(0.075, 10), dotMat, 0.06);
-      d.position.x = 2.25 + i * 0.35;
+      d.position.x = kit.dashRange + ((i + 0.5) * (kit.dashRangeLocked - kit.dashRange)) / 6;
       dots.add(d);
     }
     const e2End = flat(new THREE.RingGeometry(0.18, 0.28, 24), this.shared(this.basic(SKY_LIGHT, 0.95)), 0.06);
     e2End.name = 'end';
     e2.add(e2Line, dots, e2End);
     reg('e2', e2);
-    // R: 드래그 지점 락온 원(반경 2.0) + 가운데 점 + 내 둘레 사거리 링(6.5) + 연결선
+    // R: 드래그 지점 락온 원(반경 cage.lockRadius) + 가운데 점 + 내 둘레 사거리 링(super.range) + 연결선
+    const lockR = vdef.super.cage!.lockRadius;
     const sup = new THREE.Group();
-    const circleFill = flat(new THREE.CircleGeometry(2, 48), this.shared(this.basic(SKY, 0.2)), 0.03);
+    const circleFill = flat(new THREE.CircleGeometry(lockR, 48), this.shared(this.basic(SKY, 0.2)), 0.03);
     circleFill.name = 'fill';
-    const circleRing = flat(new THREE.RingGeometry(1.92, 2, 48), this.shared(this.basic(SKY_LIGHT, 0.9)), 0.05);
+    const circleRing = flat(new THREE.RingGeometry(lockR - 0.08, lockR, 48), this.shared(this.basic(SKY_LIGHT, 0.9)), 0.05);
     circleRing.name = 'ring';
     const centerDot = flat(new THREE.CircleGeometry(0.12, 12), this.shared(this.basic(WHITE, 0.95)), 0.06);
-    const rangeRing = flat(new THREE.RingGeometry(6.44, 6.5, 72), this.shared(this.basic(SKY, 0.3)), 0.03);
+    const rangeRing = flat(new THREE.RingGeometry(vdef.super.range - 0.06, vdef.super.range, 72), this.shared(this.basic(SKY, 0.3)), 0.03);
     rangeRing.name = 'range';
     const link = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.07).rotateX(-Math.PI / 2).translate(0.5, 0, 0), this.shared(this.basic(SKY_LIGHT, 0.55)));
     link.name = 'link';
@@ -785,12 +804,12 @@ export class VelikaFx {
       const dots = g.getObjectByName('dots')!;
       dots.visible = !!s.locked;
       const end = g.getObjectByName('end')!;
-      end.position.x = s.locked ? 4 : 2;
+      end.position.x = s.range;
       ((g.getObjectByName('line') as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(s.locked ? GOLD : SKY_LIGHT);
     } else {
       const g = this.aimParts.super!;
       g.visible = true;
-      const reach = 6.5 * s.k;
+      const reach = s.range * s.k;
       const px = s.pos.x + Math.cos(s.dir) * reach;
       const pz = s.pos.y + Math.sin(s.dir) * reach;
       g.position.set(0, 0.03, 0);

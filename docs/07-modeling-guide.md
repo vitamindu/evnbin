@@ -139,6 +139,8 @@ weaponFit: { axis: 'y', length: 1.7, grip: -0.15, hand: [-0.42, 0.85, 0.12], rot
 - **ARCADE 이펙트(`ArcadeFx`)**: 빛줄기 `buildBeam(color, radius, length, roll)` = 가는 직사각 조각 4개(꼬리 → 머리로 갈수록 보라빛 + 밝게, 굵기 0.65/0.9/1/0.8) + 흰 심지, 안쪽 그룹을 `roll`만큼 진행 축 둘레로 돌린다. 색은 팀 색(아군 파랑 → 보라, 적 빨강 → 분홍 보라). 총구 네모 불꽃, 맞으면 네모 파편. 기계 영역은 상태 기반(`syncAuras`: `behavior 'cabinet'` 개체마다 반경 3 보라 원 = 옅은 채움 + 가장자리 링 + 안쪽 링 + 도는 점선 링), `cabinetDeployed`는 퍼지는 파동, `cabinetBroken`은 파편·연기. 진화 `arcadeSpeed`는 몸 둘레를 오르는 라벤더 화살표 3개(`syncSpeed`).
 - **영역 안 보라 틴트**: `Fighter.arcadeBuffed`이면 `EvolveFx.setBuff`가 몸 재질을 복제해 보라색을 32% 섞는다(BOULDER 격노와 같은 방식. 빛 재질 `MeshBasicMaterial`은 제외, 격노와 겹치면 격노 우선).
 
+- **2.4.1 렌더 정렬 원칙**: 이펙트 치수는 데이터(`FIGHTERS`)·sim 필드(`Mine.radius`·`landTick`·`expireTick`, `Projectile.length`·`radius`, 사건의 `auraRadius`)에서 읽고 숫자를 코드에 쓰지 않는다. 그림의 기준점은 sim 좌표(`Projectile.pos` 중심, 촉 끝 = 중심 + radius). 상태가 따라다녀야 하는 예고(VELIKA W)는 시전자 보간 위치를 매 프레임 읽고, 끝 위치가 사건 시점에 정해지지 않는 것(VELIKA E2 잔상)은 끝난 뒤 실제 위치로 그린다. 느린 파이터의 걷기 주기는 `strideK`로 이동 속도에 비례. 기록: docs/15 §6-2, 16 §9-1c, 17 §9-2, 18 §7-2.
+
 ## 8-2c. SNARE 임시 모델·이펙트 (`fighterModel.ts` `buildSnare`, `src/render/battle/snareFx.ts`)
 - **임시 도형 모델**: 녹색 몸 + 머리 뒤 깃털 5장(주황·녹·흰) + 주황 얼굴 칠 + 등에 눕혀 멘 큰 활·화살통. `Rig.bow`(`BowRig`: 등의 활/손에 든 활/`setPull`)가 있으면 `attack()`이 반동 대신 `SNARE_DRAW` 시간표로 활을 바꿔 들고 시위를 당긴다(부채꼴 3발 0/0.133/0.267초에 한 발씩 놓음). 다른 파이터에도 `rig.bow`를 쓰면 같은 방식으로 쓸 수 있다.
 - **함정**: 등에 멘 활은 활 평면이 등과 나란해야 한다(처음에 평면을 y-z로 세웠더니 활 끝이 몸 앞으로 튀어나왔다). 짧은 팔(armLen 0.3)로는 활을 멀리 뻗을 수 없어 활을 쥔 손 위치(`handL`)에 맞춰 매 프레임 위치를 계산한다.
