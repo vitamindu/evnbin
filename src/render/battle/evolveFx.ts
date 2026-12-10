@@ -18,6 +18,9 @@ import { EVOLUTION_ABILITY } from '../../data/evolution';
 export const EVOLVE_COLOR = '#c9b3ff';
 const RAGE_TINT = new THREE.Color('#ff3b30');
 const RAGE_EMISSIVE = new THREE.Color('#5c0c0c');
+/** ARCADE 기계 영역 안 아군: 살짝 보라색 틴트 */
+const BUFF_TINT = new THREE.Color('#9b5cff');
+const BUFF_EMISSIVE = new THREE.Color('#2a1260');
 
 interface Particle {
   obj: THREE.Object3D;
@@ -33,6 +36,9 @@ interface UnitState {
   /** BOULDER 격노로 바꿔 둔 메시: 원래 재질 */
   tinted?: Map<THREE.Mesh, THREE.Material | THREE.Material[]>;
   clones?: THREE.Material[];
+  /** ARCADE 영역 버프로 바꿔 둔 메시: 원래 재질(BOULDER 격노와 겹치면 격노 우선) */
+  buffed?: Map<THREE.Mesh, THREE.Material | THREE.Material[]>;
+  buffClones?: THREE.Material[];
   /** ORBIT 장전 표시(몸에 붙은 작은 빛) */
   ready?: THREE.Sprite;
   /** ORBIT 강력 로켓 충전 게이지: 발밑 둘레 호(모두에게 보임). 충전 비율만큼 호가 차오르고, 장전되면 가득 + 주황 맥동 */
@@ -185,7 +191,10 @@ export class EvolveFx {
     }
     st.grizzle = u.alive && grizzleBoosted(u, tick);
     st.bastion = u.alive && bastionInBush(u);
-    this.setRage(st, root, u.alive && boulderEnraged(u));
+    const rage = u.alive && boulderEnraged(u);
+    if (rage) this.setBuff(st, root, false);
+    this.setRage(st, root, rage);
+    if (!rage) this.setBuff(st, root, u.alive && !!u.arcadeBuffed);
     this.setReady(st, root, u.alive && !!u.evolved && u.fighterId === 'orbit' && !!u.heavyRocketReady);
     this.syncGauge(st, root, u, tick);
   }
@@ -246,6 +255,7 @@ export class EvolveFx {
   dropUnit(id: EntityId) {
     const st = this.units.get(id);
     if (!st) return;
+    this.setBuff(st, st.root as THREE.Object3D, false);
     this.setRage(st, st.root as THREE.Object3D, false);
     this.removeGauge(st);
     this.units.delete(id);
@@ -280,6 +290,40 @@ export class EvolveFx {
       for (const c of st.clones ?? []) c.dispose();
       st.tinted = undefined;
       st.clones = undefined;
+    }
+  }
+
+  /** ARCADE 영역 안 아군: 몸 재질을 복제해 살짝 보라색으로 섞는다(격노와 같은 방식, 재질 캐시는 공유라 직접 바꾸지 않는다) */
+  private setBuff(st: UnitState, root: THREE.Object3D | undefined, on: boolean) {
+    if (!root || on === !!st.buffed) return;
+    if (on) {
+      st.buffed = new Map();
+      st.buffClones = [];
+      root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m.name === 'evolve-disc' || (m.material as THREE.Material).type === 'ShaderMaterial' || m.userData.evolveSkip) return;
+        // 빛 재질(MeshBasicMaterial: 눈·화면·불빛)은 그대로 둔다
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        if (mats.some((x) => (x as THREE.Material).type === 'MeshBasicMaterial')) return;
+        const clones = mats.map((src) => {
+          const c = src.clone();
+          const cc = c as THREE.MeshToonMaterial;
+          if (cc.color) cc.color.lerp(BUFF_TINT, 0.32);
+          if (cc.emissive) {
+            cc.emissive.copy(BUFF_EMISSIVE);
+            cc.emissiveIntensity = 1;
+          }
+          return c;
+        });
+        st.buffed!.set(m, m.material);
+        st.buffClones!.push(...clones);
+        m.material = Array.isArray(m.material) ? clones : clones[0]!;
+      });
+    } else {
+      for (const [m, orig] of st.buffed ?? []) m.material = orig;
+      for (const c of st.buffClones ?? []) c.dispose();
+      st.buffed = undefined;
+      st.buffClones = undefined;
     }
   }
 

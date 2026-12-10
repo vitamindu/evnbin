@@ -24,6 +24,10 @@ export interface FighterModel {
   setWallPose?(on: boolean): void;
   /** VELIKA: 평타 선딜 진행(0~1, null이면 아님): 살짝 점프해 발을 뒤로 젖힌다 */
   setSweep?(progress: number | null): void;
+  /** MITE: 궁극기 머리가 날아가 있는 동안 머리를 숨긴다(머리 없는 몸). 없는 모델은 무시 */
+  setHeadless?(on: boolean): void;
+  /** MITE: 머리가 다시 돋아나는 짧은 팝 연출 */
+  popHead?(): void;
   /** VELIKA: 발 동작. sweep = W 쓸어내림, kick1/kick2 = 강화 평타 발차기(2가 더 크고 강함) */
   swing?(kind: 'sweep' | 'kick1' | 'kick2'): void;
   dispose(): void;
@@ -56,6 +60,8 @@ interface Rig {
   bodyBaseY: number;
   /** SNARE: 등의 활과 손에 든 활(기본 공격 때 바꿔 든다) */
   bow?: BowRig;
+  /** 매 프레임 호출되는 장식 애니메이션(심지 불꽃·화면 깜빡임 등, t = 초) */
+  animate?(t: number): void;
 }
 
 /** 활 한 쌍(등에 멘 활 / 손에 든 활)과 당기는 동작에 쓰는 부품 */
@@ -1791,6 +1797,138 @@ function buildVelika(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
+/** MITE: 작은 폭탄 로봇. 노랑 둥근 몸 + 시한폭탄 모양 머리(강철 구 + 빨간 띠 + 심지·불꽃 + 빨간 타이머 눈). 머리는 Fighter.headless이면 숨긴다 */
+function buildMite(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.52, torsoH: 0.4, torsoD: 0.44, headR: 0.4, headLift: 0.78,
+    legR: 0.1, legLen: 0.12, legX: 0.14, armR: 0.085, armLen: 0.2, shoeH: 0.1,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.secondary, shoes: c.dark, skin: c.skin, hands: c.secondary });
+  const r = p.headR;
+  // 사람 머리(구) 대신 폭탄 머리: 기본 머리 구는 숨기고 강철 구를 쓴다
+  (rig.head.children[0] as THREE.Object3D).visible = false;
+  const shell = part(g.add(new THREE.SphereGeometry(r, 28, 20)), toon(c.secondary));
+  rig.head.add(shell);
+  const band = part(g.add(new THREE.TorusGeometry(r * 0.99, r * 0.07, 8, 32)), toon(c.accent), { outline: false });
+  band.rotation.x = Math.PI / 2 - 0.1;
+  band.position.y = -r * 0.2;
+  rig.head.add(band);
+  // 정면 화면: 어두운 패널 + 빨간 타이머 눈 두 개
+  const panel = part(g.add(new RoundedBoxGeometry(r * 1.2, r * 0.5, r * 0.12, 2, r * 0.06)), toon(c.dark), { outline: false });
+  panel.position.set(0, r * 0.12, onSphere(r, 0, r * 0.12) * 0.98);
+  rig.head.add(panel);
+  const eyeMat = glowMat(g, '#ff4d3d');
+  const eyes: THREE.Mesh[] = [];
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(g.add(new THREE.BoxGeometry(r * 0.2, r * 0.2, r * 0.05)), eyeMat);
+    eye.position.set(sx * r * 0.28, r * 0.14, onSphere(r, 0, r * 0.12) * 0.98 + r * 0.08);
+    rig.head.add(eye);
+    eyes.push(eye);
+  }
+  // 심지 + 불꽃
+  const fuse = part(g.add(new THREE.CylinderGeometry(r * 0.07, r * 0.09, r * 0.34, 8)), toon('#c8a46a'), { outline: false });
+  fuse.position.set(0, r * 1.05, 0);
+  fuse.rotation.z = 0.25;
+  rig.head.add(fuse);
+  const cap = part(g.add(new THREE.CylinderGeometry(r * 0.2, r * 0.26, r * 0.12, 12)), toon(c.dark), { outline: false });
+  cap.position.set(0, r * 0.93, 0);
+  rig.head.add(cap);
+  const sparkMat = glowMat(g, '#ffd24a');
+  const spark = new THREE.Mesh(g.add(new THREE.SphereGeometry(r * 0.14, 8, 6)), sparkMat);
+  spark.position.set(-r * 0.07, r * 1.26, 0);
+  rig.head.add(spark);
+  // 어깨 볼트 + 배의 경고 줄무늬
+  const stripe = part(g.add(new RoundedBoxGeometry(p.torsoW * 1.04, 0.07, p.torsoD * 1.04, 2, 0.03)), toon(c.accent), { outline: false });
+  stripe.position.y = rig.torso.position.y - 0.04;
+  rig.body.add(stripe);
+  // 배: 둥글게 부풀린 느낌
+  rig.torso.scale.set(1.08, 1.05, 1.08);
+  rig.armR.rotation.set(-0.15, 0, 0.12);
+  rig.armL.rotation.set(-0.1, 0, -0.12);
+  rig.animate = (t) => {
+    const k = 0.5 + 0.5 * Math.sin(t * 9);
+    sparkMat.color.set('#ff9a2a').lerp(new THREE.Color('#fff3a0'), k);
+    spark.scale.setScalar(0.8 + 0.5 * k);
+    eyeMat.color.set('#7a1f18').lerp(new THREE.Color('#ff5a48'), 0.5 + 0.5 * Math.sin(t * 5));
+    eyes[0]!.visible = eyes[1]!.visible = Math.sin(t * 2.2) > -0.85;
+  };
+  return rig;
+}
+
+/** ARCADE: 오락실 기계를 닮은 소년. 보라 기계 몸통(조이스틱·버튼 조작판) + 어두운 화면 머리(픽셀 얼굴) + 머리 위 네온 간판 */
+function buildArcade(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.56, torsoH: 0.56, torsoD: 0.42, headR: 0.3, headLift: 0.78,
+    legR: 0.105, legLen: 0.2, legX: 0.15, armR: 0.085, armLen: 0.28, shoeH: 0.12,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.secondary, shoes: c.dark, skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  (rig.head.children[0] as THREE.Object3D).visible = false;
+  // 머리 = 화면 달린 상자(CRT): 어두운 몸체 + 앞쪽 짙은 화면 + 픽셀 얼굴
+  const crt = part(g.add(new RoundedBoxGeometry(r * 2.1, r * 1.8, r * 1.8, 3, r * 0.3)), toon(c.secondary));
+  rig.head.add(crt);
+  const screen = part(g.add(new RoundedBoxGeometry(r * 1.7, r * 1.3, r * 0.1, 2, r * 0.12)), toon('#0b0a22'), { outline: false });
+  screen.position.set(0, 0, r * 0.9);
+  rig.head.add(screen);
+  const pixMat = glowMat(g, c.accent);
+  const px = (x: number, y: number, w = 1) => {
+    const m = new THREE.Mesh(g.add(new THREE.BoxGeometry(r * 0.2 * w, r * 0.2, r * 0.05)), pixMat);
+    m.position.set(x * r, y * r, r * 0.97);
+    rig.head.add(m);
+    return m;
+  };
+  // 눈 두 칸 + 웃는 입(픽셀 U자)
+  px(-0.38, 0.2);
+  px(0.38, 0.2);
+  px(-0.5, -0.22);
+  px(0.5, -0.22);
+  px(-0.25, -0.4);
+  px(0.25, -0.4);
+  px(0, -0.42);
+  // 간판(마퀴): 머리 위 가는 상자 + 네온 띠
+  const marq = part(g.add(new RoundedBoxGeometry(r * 1.9, r * 0.32, r * 1.5, 2, r * 0.08)), toon(c.primary));
+  marq.position.set(0, r * 0.98, 0);
+  rig.head.add(marq);
+  const neonMat = glowMat(g, '#ff7ad9');
+  const neon = new THREE.Mesh(g.add(new THREE.BoxGeometry(r * 1.6, r * 0.1, r * 0.06)), neonMat);
+  neon.position.set(0, r * 0.98, r * 0.78);
+  rig.head.add(neon);
+  // 몸통: 기계 옆면 무늬(밝은 줄) + 조작판(기울어진 판 + 조이스틱 + 버튼 3개)
+  const sideMat = glowMat(g, c.accent);
+  for (const sx of [-1, 1]) {
+    const line = new THREE.Mesh(g.add(new THREE.BoxGeometry(0.03, p.torsoH * 0.8, p.torsoD * 0.7)), sideMat);
+    line.position.set(sx * (p.torsoW / 2 + 0.003), torsoY, 0);
+    rig.body.add(line);
+  }
+  const deck = part(g.add(new RoundedBoxGeometry(p.torsoW * 0.9, 0.08, p.torsoD * 0.55, 2, 0.03)), toon(c.secondary), { outline: false });
+  deck.position.set(0, torsoY + 0.02, p.torsoD / 2 + 0.01);
+  deck.rotation.x = -0.35;
+  rig.body.add(deck);
+  const stick = part(g.add(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 6)), toon('#c9ccd2'), { outline: false });
+  stick.position.set(-0.13, torsoY + 0.08, p.torsoD / 2 + 0.07);
+  rig.body.add(stick);
+  const ball = part(g.add(new THREE.SphereGeometry(0.05, 10, 8)), toon('#ff4d3d'), { outline: false });
+  ball.position.set(-0.13, torsoY + 0.14, p.torsoD / 2 + 0.075);
+  rig.body.add(ball);
+  [c.accent, '#ffd24a', '#ff7ad9'].forEach((col, i) => {
+    const b = part(g.add(new THREE.CylinderGeometry(0.036, 0.036, 0.03, 10)), toon(col), { outline: false });
+    b.position.set(0.02 + i * 0.09, torsoY + 0.09, p.torsoD / 2 + 0.065 - i * 0.004);
+    b.rotation.x = Math.PI / 2 - 0.35;
+    rig.body.add(b);
+  });
+  rig.armR.rotation.set(-0.2, 0, 0.1);
+  rig.armL.rotation.set(-0.1, 0, -0.1);
+  rig.animate = (t) => {
+    const k = 0.75 + 0.25 * Math.sin(t * 7);
+    pixMat.color.set(c.accent).multiplyScalar(k);
+    neonMat.color.set('#ff7ad9').lerp(new THREE.Color('#7ad9ff'), 0.5 + 0.5 * Math.sin(t * 3));
+  };
+  return rig;
+}
+
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -1812,6 +1950,8 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   spark: buildSpark,
   snare: buildSnare,
   velika: buildVelika,
+  mite: buildMite,
+  arcade: buildArcade,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */
@@ -1862,6 +2002,10 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
   let swingT = -1;
   let swingKind: 'sweep' | 'kick1' | 'kick2' = 'sweep';
   let preK = -1;
+  let headless = false;
+  /** MITE: 던지는 팔 동작(초, -1이면 아님) / 머리 돋는 팝 연출(초, -1이면 아님) */
+  let throwT = -1;
+  let popT = -1;
   // SNARE: 기본 공격 때 등의 활을 손에 들고 시위를 당긴다(부채꼴 3발 = 0 / 0.133 / 0.267초에 한 발씩 놓는다)
   const baseL = rig.armL.rotation.clone();
   const baseR = rig.armR.rotation.clone();
@@ -1926,6 +2070,30 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
         }
       }
 
+      rig.animate?.(t);
+      if (def.id === 'mite') {
+        // 던지기: 팔을 뒤로 젖혔다가(0~0.12초) 앞으로 휙 뿌린다(~0.3초)
+        if (throwT >= 0) {
+          throwT += dt;
+          const k = Math.min(1, throwT / 0.34);
+          const a = k < 0.35 ? -2.2 * (k / 0.35) : -2.2 + 3.4 * Math.pow((k - 0.35) / 0.65, 0.6);
+          rig.armR.rotation.x = a;
+          rig.body.rotation.x += 0.18 * Math.sin(Math.PI * k);
+          if (k >= 1) throwT = -1;
+        }
+        // 머리 팝: 작게 시작해 살짝 커졌다 제 크기로
+        if (popT >= 0) {
+          popT += dt;
+          const k = Math.min(1, popT / 0.35);
+          const sc = k < 0.6 ? 1.3 * (k / 0.6) : 1.3 - 0.3 * ((k - 0.6) / 0.4);
+          rig.head.scale.setScalar(Math.max(0.05, sc));
+          if (k >= 1) {
+            popT = -1;
+            rig.head.scale.setScalar(1);
+          }
+        }
+        rig.head.visible = !headless;
+      }
       if (def.id === 'velika') {
         rig.armL.rotation.z = baseL.z;
         rig.armR.rotation.z = baseR.z;
@@ -2006,10 +2174,19 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
     attack() {
       if (rig.bow) drawT = 0;
       else if (def.id === 'velika') return;
+      else if (def.id === 'mite') throwT = 0;
       else recoil = 1;
     },
     setWallPose(on) {
       wallTarget = on ? 1 : 0;
+    },
+    setHeadless(on) {
+      headless = on;
+      if (on) popT = -1;
+    },
+    popHead() {
+      popT = 0;
+      headless = false;
     },
     setSweep(progress) {
       preK = progress === null ? -1 : Math.max(0, Math.min(1, progress));

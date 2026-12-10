@@ -31,6 +31,9 @@ const MOVE_IDLE_FROM_EDGE = { left: 190, bottom: 170 };
 
 type Which = 'attack' | 'super' | 'skill';
 
+/** 조준 없이 버튼을 누르는 순간 발동하는 궁극기 종류(BASTION 방패, MITE 시한폭탄 머리) */
+const INSTANT_SUPER = new Set(['guard', 'head']);
+
 interface MoveTrack {
   kind: 'move';
   id: number;
@@ -215,7 +218,11 @@ export class BattleInput {
       this.skillStick.el.classList.toggle('is-cooldown', !phase && remaining > 0);
       this.skillStick.setWReady(phase === 'w');
     }
-    if (p.copiedSuperId && p.copiedSuperExpiresTick) this.superStick.setTag(`${Math.max(0, (p.copiedSuperExpiresTick - s.state.tick) / 30).toFixed(0)}s`);
+    // MITE: 머리 없음(궁극기 사용 불가) 표시. 게이지는 계속 차오른다
+    const headless = !!p.headless && !p.copiedSuperId && p.alive;
+    this.superStick.el.classList.toggle('is-headless', headless);
+    if (headless) this.superStick.setTag('머리 없음');
+    else if (p.copiedSuperId && p.copiedSuperExpiresTick) this.superStick.setTag(`${Math.max(0, (p.copiedSuperExpiresTick - s.state.tick) / 30).toFixed(0)}s`);
     else this.superStick.setTag('');
     const t = this.aimTrack;
     if (t && !t.dead && !p.alive) {
@@ -271,9 +278,15 @@ export class BattleInput {
         this.feedback.denied();
         return;
       }
+      // MITE: 머리가 날아가 있는 동안(머리 없음)에는 궁극기를 쓸 수 없다(게이지는 계속 찬다)
+      if (ctl === 'super' && s.player.headless && !s.player.copiedSuperId) {
+        this.superStick.shake();
+        this.feedback.denied();
+        return;
+      }
       if (ctl === 'skill' && !hasSkillButton(getFighter(s.player.fighterId))) return;
-      // 즉발 궁극기(BASTION 방패 `guard`): 조준이 없으니 누르는 순간 바로 발동한다(스틱·조준 표시 없음)
-      if (ctl === 'super' && s.player.alive && getFighter(s.player.copiedSuperId ?? s.player.fighterId).super.kind === 'guard') {
+      // 즉발 궁극기(BASTION 방패 `guard`, MITE 머리 `head`): 조준이 없으니 누르는 순간 바로 발동한다(스틱·조준 표시 없음)
+      if (ctl === 'super' && s.player.alive && INSTANT_SUPER.has(getFighter(s.player.copiedSuperId ?? s.player.fighterId).super.kind)) {
         this.fire('super', null, !mouse);
         e.preventDefault();
         return;
@@ -438,6 +451,11 @@ export class BattleInput {
       s.queueSkill(aim);
     } else {
       if (p.superCharge < 1) {
+        this.superStick.shake();
+        this.feedback.denied();
+        return;
+      }
+      if (p.headless && !p.copiedSuperId) {
         this.superStick.shake();
         this.feedback.denied();
         return;

@@ -17,6 +17,8 @@ import { ELEMENT_COLOR, KariaFx } from './kariaFx';
 import { NewFighterFx, type FirePool, type LobFx } from './newFighterFx';
 import { NewFighterFx3 } from './newFighterFx3';
 import { SnareFx } from './snareFx';
+import { MiteFx } from './miteFx';
+import { ArcadeFx } from './arcadeFx';
 import { VelikaFx, type VelikaAimState } from './velikaFx';
 import { EvolveFx } from './evolveFx';
 import { nextPrev } from './tickInterp';
@@ -184,6 +186,12 @@ export class BattleView {
   private readonly snare: SnareFx;
   /** VELIKA 갈고리·잔상·베기·치명타·구속 영역·조준 표시 */
   private readonly velika: VelikaFx;
+  /** MITE 접촉 폭탄·머리 폭발 이펙트 */
+  private readonly mite: MiteFx;
+  /** ARCADE 빛줄기·기계 영역 이펙트 */
+  private readonly arcade: ArcadeFx;
+  /** ARCADE 빛줄기 탄 id → 팀 색(끝나는 자리 이펙트에 쓴다) */
+  private readonly beamShots = new Map<EntityId, string>();
   /** SNARE 화살 탄 id → 팀 색(끝나는 자리 이펙트에 쓴다) */
   private readonly arrowShots = new Map<EntityId, string>();
   /** 덫 id → 소유 팀(폭발 사건이 올 때는 덫이 이미 목록에서 지워져서 따로 기억한다) */
@@ -302,6 +310,8 @@ export class BattleView {
     this.nfx3.flipped = this.flipped;
     this.snare = new SnareFx(this.scene);
     this.velika = new VelikaFx(this.scene, (a, d) => this.shakeCamera(a, d));
+    this.mite = new MiteFx(this.scene, (a, d) => this.shakeCamera(a, d));
+    this.arcade = new ArcadeFx(this.scene);
     this.aimRoot.add(this.velika.aimGroup);
     this.evo = new EvolveFx(this.scene, (id) => { const r = this.units.get(id)?.model.root.position; return r ? { x: r.x, y: r.z } : undefined; }, (a, d) => this.shakeCamera(a, d));
     this.thunder = new ThunderFx(this.scene);
@@ -337,7 +347,7 @@ export class BattleView {
         const model = u.type === 'fighter' ? buildFighterModel(getFighter(u.fighterId), { skin: this.skinOf(u.id) }) : buildDummyModel(u.behavior, sentry);
         model.root.scale.setScalar(MODEL_SCALE);
         model.root.userData.unitId = u.id;
-        if (u.type === 'fighter' || u.behavior === 'golem' || sentry) model.root.add(this.teamRing(u));
+        if (u.type === 'fighter' || u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || sentry) model.root.add(this.teamRing(u));
         // SPARK 포탑의 팀 링(몸의 고리)은 보는 사람 기준 우리 파랑 / 상대 빨강
         if (sentry && 'setTeamColor' in model) model.setTeamColor?.(this.shotColor(u));
         this.scene.add(model.root);
@@ -350,10 +360,13 @@ export class BattleView {
       v.curr = { ...u.pos };
       v.facingPrev = v.facingCurr;
       v.facingCurr = u.facing;
-      v.model.setMoving(u.type === 'fighter' ? u.moving : u.behavior === 'golem' ? Math.hypot(u.pos.x - v.prev.x, u.pos.y - v.prev.y) > 0.01 : false);
+      v.model.setMoving(u.type === 'fighter' ? u.moving : u.behavior === 'golem' || u.behavior === 'head' ? Math.hypot(u.pos.x - v.prev.x, u.pos.y - v.prev.y) > 0.01 : false);
       v.hidden = !u.alive || this.hiddenFromViewer(sim, u);
       if (u.type === 'fighter') {
         this.evo.syncUnit(u, v.model.root, sim.tick);
+        // MITE: 궁극기 머리가 날아가 있는 동안 머리 없는 몸 / ARCADE 진화: 영역 안 이동 속도 증가 화살표
+        (v.model as FighterModel).setHeadless?.(!!u.headless && u.alive);
+        this.arcade.syncSpeed(u.id, v.model.root, u.alive && !!u.arcadeSpeed);
         // BASTION 방패 상태(받는 피해 감소 중): 몸 주위 육각 오라. 오라가 이미 있으면 꺼질 때까지 계속 맞춘다
         const guarded = u.alive && (u.damageReduceUntilTick ?? 0) > sim.tick;
         if (guarded || this.nfx3.hasAura(u.id)) {
@@ -371,6 +384,7 @@ export class BattleView {
       if (!seen.has(id)) {
         this.nfx3.dropUnit(id);
         this.evo.dropUnit(id);
+        this.arcade.dropUnit(id);
         v.model.dispose();
         this.units.delete(id);
       }
@@ -397,9 +411,11 @@ export class BattleView {
         // SNARE 기본 공격: 가늘고 긴 화살(막대 + 촉 + 깃, 팀 색)
         const isArrow = !p.isSuper && owner?.type === 'fighter' && owner.fighterId === 'snare';
         const isOrb = !p.isSuper && ((owner?.type === 'fighter' && owner.fighterId === 'spark') || sentryShot);
+        // ARCADE 평타: 가는 빛줄기(Projectile.length·roll, 파랑 → 보라 그라데이션을 팀 색으로)
+        const isBeam = p.length !== undefined && !p.isSuper;
         // 넓은 탄(REAPER 궁극기, TOTEM 충격파 등): 맞히는 지름과 똑같은 원판 하나가 날아간다(너무 커 보이지 않게)
         const isFan = !!p.fan;
-        const isDisc = !isFan && !ringShot && !isRocket && !isOrb && !isArrow && !isChainShot && !fxSuper && p.radius > 0.4;
+        const isDisc = !isFan && !isBeam && !ringShot && !isRocket && !isOrb && !isArrow && !isChainShot && !fxSuper && p.radius > 0.4;
         // ZEUS 스킨: 로켓 대신 번개창(색은 같은 팀 색 규칙)
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
@@ -414,6 +430,8 @@ export class BattleView {
           ? this.thunder.buildSpear(this.shotColor(owner))
           : isRocket
           ? this.nfx.buildRocket(this.shotColor(owner))
+          : isBeam
+          ? this.arcade.buildBeam(this.shotColor(owner), p.radius, p.length!, p.roll ?? 0)
           : isArrow
           ? this.snare.buildArrow(this.shotColor(owner))
           : isOrb
@@ -427,13 +445,17 @@ export class BattleView {
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
         if (isArrow && Math.abs(p.radius - 0.18) > 0.005) obj.scale.set(1, p.radius / 0.18, p.radius / 0.18);
         this.scene.add(obj);
         s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
+        if (isBeam) {
+          this.beamShots.set(p.id, this.shotColor(owner));
+          this.arcade.muzzle(p.pos, Math.atan2(p.vel.y, p.vel.x), this.shotColor(owner));
+        }
         if (isArrow) {
           this.arrowShots.set(p.id, this.shotColor(owner));
           this.snare.muzzle(p.pos, Math.atan2(p.vel.y, p.vel.x), this.shotColor(owner));
@@ -568,6 +590,12 @@ export class BattleView {
     if (placedNow.length) this.snare.trapPlaced(placedNow.map((t) => t.pos));
 
     this.velika.syncCages(sim.cages ?? [], myTeam, SHOT_COLOR.ally!, SHOT_COLOR.enemy!);
+    // MITE 접촉 폭탄(양 팀 모두에게 항상 보인다, 색만 보는 사람 기준) / ARCADE 기계 영역(모두에게 보이는 보라 원)
+    this.mite.syncMines(sim.mines ?? [], (team) => (team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!));
+    this.arcade.syncAuras(
+      sim.units.filter((u): u is Extract<Unit, { type: 'dummy' }> => u.type === 'dummy' && u.behavior === 'cabinet').map((u) => ({ id: u.id, pos: u.pos, alive: u.alive })),
+      getFighter('arcade').super.cabinet?.auraRadius ?? 3,
+    );
 
     const lobSeen = new Set<EntityId>();
     for (const l of sim.lobs) {
@@ -839,6 +867,7 @@ export class BattleView {
           const du = this.units.get(e.unitId)?.unit;
           if (du?.type === 'dummy' && du.behavior === 'golem') this.nfx.golemCrumble(e.pos);
           else if (du && isSentry(du)) this.nfx3.sentryBreak(e.pos, this.shotColor(du));
+          else if (du?.type === 'dummy' && (du.behavior === 'head' || du.behavior === 'cabinet')) break; // headBlast·headKilled·cabinetBroken이 그린다
           else this.puff(e.pos);
           break;
         }
@@ -968,6 +997,47 @@ export class BattleView {
           this.nfx.barrageReticle(e.center, b?.scatter ?? 1.6, secs, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
         }
+        case 'mineThrow': {
+          // 던지는 팔 동작은 일반 attack 사건이 맡고, 여기서는 날아오는 호의 시작 위치만 기억한다
+          this.mite.throwFrom(e.mineIds, e.from);
+          break;
+        }
+        case 'mineSetPlaced':
+          // 육각형(진화 머리 폭발 자리)은 폭발 자리에서 퍼져 나가 착지하므로 시작 위치를 그쪽으로 잡는다
+          if (e.shape === 'hexagon') this.mite.throwFrom(e.mineIds, e.from);
+          break;
+        case 'mineBlast': {
+          const team = this.mite.teamOfMine(e.mineId);
+          this.mite.mineBlast(e.pos, e.auto, e.radius, team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!);
+          break;
+        }
+        case 'headThrown': {
+          const hv = this.units.get(e.headId);
+          if (hv && 'emerge' in hv.model) hv.model.emerge?.();
+          this.mite.headThrown(e.pos, this.shotColor(this.units.get(e.unitId)?.unit));
+          break;
+        }
+        case 'headBlast':
+          this.mite.headBlast(e.pos, e.radius, this.shotColor(this.units.get(e.unitId)?.unit));
+          break;
+        case 'headKilled':
+          this.mite.headKilled(e.pos);
+          break;
+        case 'headRegrow': {
+          const rv = this.units.get(e.unitId);
+          (rv?.model as FighterModel | undefined)?.popHead?.();
+          if (rv) this.mite.regrow({ x: rv.model.root.position.x, y: rv.model.root.position.z });
+          break;
+        }
+        case 'cabinetDeployed': {
+          const cm = this.units.get(e.cabinetId)?.model;
+          if (cm && 'emerge' in cm) cm.emerge?.();
+          this.arcade.cabinetDeployed(e.pos, e.auraRadius);
+          break;
+        }
+        case 'cabinetBroken':
+          this.arcade.cabinetBroken(e.pos);
+          break;
         case 'velikaSweepWarn': {
           const owner = this.units.get(e.unitId)?.unit;
           const col = owner && owner.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!;
@@ -1022,7 +1092,11 @@ export class BattleView {
           const emberShot = this.emberShots.get(e.id);
           const orbShot = this.orbShots.get(e.id);
           const arrowColor = this.arrowShots.get(e.id);
-          if (arrowColor) {
+          const beamColor = this.beamShots.get(e.id);
+          if (beamColor) {
+            this.beamShots.delete(e.id);
+            if (e.reason !== 'range') this.arcade.beamHit(e.pos, beamColor, e.reason === 'wall');
+          } else if (arrowColor) {
             this.arrowShots.delete(e.id);
             if (e.reason !== 'range') this.snare.arrowHit(e.pos, arrowColor, e.reason === 'wall');
           } else if (orbShot) {
@@ -1258,6 +1332,9 @@ export class BattleView {
     this.nfx3.frame(dt, t);
     this.snare.update(tickF, t);
     this.snare.frame(dt);
+    this.mite.update(tickF, dt);
+    this.mite.frame(dt);
+    this.arcade.frame(dt, t);
     this.evo.frame(dt, t);
     this.thunder.frame(dt);
     this.ember.frame(dt);
@@ -1502,8 +1579,44 @@ export class BattleView {
         break;
       }
       case 'guard':
-        // BASTION 방패: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
+      case 'head':
+        // BASTION 방패·MITE 머리: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
         break;
+      case 'mine': {
+        // MITE 폭탄: 던지는 지점(스틱 비율 × 사거리, 최소 1칸) 중심의 정삼각형 꼭짓점 3곳에 접촉 원(반지름 1.0) + 폭탄 자리 점.
+        // 꼭짓점 하나가 조준 방향(+x). 한 변 1.6 < 지름 2.0이라 원이 겹쳐 틈이 없다
+        const mk = 'mine' in d && d.mine ? d.mine : null;
+        const R = (mk?.spacing ?? 1.6) / Math.sqrt(3);
+        const cr = mk?.radius ?? 1;
+        const n = mk?.sides ?? 3;
+        const coreMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide });
+        for (let i = 0; i < n; i++) {
+          const a = (i * Math.PI * 2) / n;
+          const x = Math.cos(a) * R;
+          const z = Math.sin(a) * R;
+          for (const [geo, mt] of [[new THREE.CircleGeometry(cr, 36), mat], [new THREE.RingGeometry(cr - 0.07, cr, 36), coreMat], [new THREE.CircleGeometry(0.14, 12), coreMat]] as const) {
+            const m = new THREE.Mesh(geo, mt);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(x, 0.01, z);
+            group.add(m);
+          }
+        }
+        break;
+      }
+      case 'cabinet': {
+        // ARCADE 기계: 조준 지점(스틱 비율 × 최대 5칸)에 기계 자리(작은 원) + 반경 3 보라 원 미리보기
+        const cb = 'cabinet' in d && d.cabinet ? d.cabinet : null;
+        const ar = cb?.auraRadius ?? 3;
+        const purple = new THREE.MeshBasicMaterial({ color: '#9b5cff', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+        const purpleEdge = new THREE.MeshBasicMaterial({ color: '#b98cff', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+        for (const [geo, mt, y] of [[new THREE.CircleGeometry(ar, 64), purple, 0.005], [new THREE.RingGeometry(ar - 0.08, ar, 64), purpleEdge, 0.008], [new THREE.CircleGeometry((cb?.radius ?? 0.6) + 0.1, 24), purpleEdge, 0.012]] as const) {
+          const m = new THREE.Mesh(geo, mt);
+          m.rotation.x = -Math.PI / 2;
+          m.position.y = y;
+          group.add(m);
+        }
+        break;
+      }
       case 'turret': {
         // SPARK 포탑: 설치 위치(앞 spawnDist) 원 + 그 자리를 중심으로 한 사거리 옅은 링
         const tt = 'turret' in d && d.turret ? d.turret : null;
@@ -1556,7 +1669,7 @@ export class BattleView {
       }
     }
     // 방어선: 새 종류를 데이터에 추가하고 위 switch에 넣는 것을 잊으면 아무것도 안 보이는 조각이 되므로, 사거리 직선이라도 그린다
-    if (kind !== 'guard' && !group.children.length) {
+    if (kind !== 'guard' && kind !== 'head' && !group.children.length) {
       const geo = new THREE.PlaneGeometry(range, 0.5);
       geo.translate(range / 2, 0, 0);
       flat(geo);
@@ -1564,7 +1677,7 @@ export class BattleView {
     obj = group;
     obj.position.y = 0.03;
     obj.userData.kind = kind === 'barrage' || kind === 'zone' ? 'lob' : kind;
-    obj.userData.range = kind === 'trap' && 'trap' in d && d.trap ? Math.min(d.trap.maxAimRange, range) : range;
+    obj.userData.range = kind === 'trap' && 'trap' in d && d.trap ? Math.min(d.trap.maxAimRange, range) : kind === 'cabinet' && 'cabinet' in d && d.cabinet ? Math.min(d.cabinet.maxAimRange, range) : range;
     this.aimRoot.add(obj);
     this.aimShapes.set(key, obj);
     return obj;
@@ -1634,6 +1747,12 @@ export class BattleView {
           c.setPath({ x: sx + px * CHAIN_HAND_SPREAD * side, y: 0.5, z: sz + pz * CHAIN_HAND_SPREAD * side }, { x: 0, y: 0.25, z: 0 }, 1);
         });
       }
+    } else if (shape.userData.kind === 'mine' || shape.userData.kind === 'cabinet') {
+      // MITE 폭탄 세트 중심(최소 1칸 = sim의 LOB_MIN_DIST)·ARCADE 기계 자리(최소 거리 없음): 스틱 길이 비율 × 사거리
+      const r = shape.userData.range as number;
+      const dd = shape.userData.kind === 'mine' ? Math.max(LOB_MIN_DIST, r * k) : r * k;
+      shape.position.set(p.x + Math.cos(dir) * dd, 0.03, p.z + Math.sin(dir) * dd);
+      shape.rotation.y = shape.userData.kind === 'mine' ? -dir : 0;
     } else if (shape.userData.kind === 'trap') {
       // 덫 3개의 중심 = 조준 지점(스틱 길이 비율 × 최대 6.0칸). 삼각형은 꼭짓점 하나가 조준 방향
       const r = shape.userData.range as number;
@@ -2180,6 +2299,8 @@ export class BattleView {
     this.nfx3.dispose();
     this.snare.dispose();
     this.velika.dispose();
+    this.mite.dispose();
+    this.arcade.dispose();
     this.evo.dispose();
     this.thunder.dispose();
     this.ember.dispose();

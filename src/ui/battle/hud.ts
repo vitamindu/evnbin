@@ -21,7 +21,14 @@ const HEAD_GOLEM = 1.85;
 /** SPARK 포탑(ownerId가 있는 turret 더미) */
 const isSentry = (u: Unit) => u.type === 'dummy' && u.behavior === 'turret' && u.ownerId !== undefined;
 const HEAD_SENTRY = 1.55;
-const headOf = (u: Unit) => (u.type === 'fighter' ? HEAD_FIGHTER : u.behavior === 'golem' ? HEAD_GOLEM : isSentry(u) ? HEAD_SENTRY : HEAD_DUMMY);
+/** MITE 시한폭탄 머리(작고 둥근 소환물)·ARCADE 오락실 기계(키 큰 소환물) */
+const HEAD_BOMB = 1.0;
+const HEAD_CABINET = 1.95;
+const headOf = (u: Unit) =>
+  u.type === 'fighter' ? HEAD_FIGHTER : u.behavior === 'golem' ? HEAD_GOLEM : u.behavior === 'head' ? HEAD_BOMB : u.behavior === 'cabinet' ? HEAD_CABINET : isSentry(u) ? HEAD_SENTRY : HEAD_DUMMY;
+/** 소환물 이름표(골렘·포탑·머리·기계). 연습장 허수아비는 이름이 없다 */
+const summonName = (u: Unit): string | undefined =>
+  u.type !== 'dummy' ? undefined : u.behavior === 'golem' ? '골렘' : u.behavior === 'head' ? '머리' : u.behavior === 'cabinet' ? '기계' : isSentry(u) ? '포탑' : undefined;
 /** 피해 숫자: 수명(초), 합치는 시간(초), 떠오르는 거리(px), 동시에 보일 수 있는 개수 */
 const POP_LIFE = 0.85;
 const POP_MERGE = 0.3;
@@ -259,7 +266,7 @@ export class BattleHud {
     let b = this.bars.get(u.id);
     if (!b) {
       // 골렘은 소환자 팀 색(우리 편 파랑 이름 / 적 빨강 이름)으로 '골렘' 이름표를 단다
-      b = this.makeBar(u, u.id === s.playerId, ally, u.type === 'dummy' && u.behavior === 'golem' ? '골렘' : isSentry(u) ? '포탑' : s.nameOf(u.id));
+      b = this.makeBar(u, u.id === s.playerId, ally, summonName(u) ?? s.nameOf(u.id));
       this.bars.set(u.id, b);
     }
     b.seen = this.frameNo;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { DummyBehavior } from '../../game/types';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { blobShadow, part, toon } from '../toon';
 
 /**
@@ -25,6 +26,8 @@ const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2
 export function buildDummyModel(behavior: DummyBehavior, sentry = false): DummyModel {
   if (behavior === 'golem') return buildGolemModel();
   if (behavior === 'turret' && sentry) return buildSentryModel();
+  if (behavior === 'head') return buildHeadModel();
+  if (behavior === 'cabinet') return buildCabinetModel();
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const G = <T extends THREE.BufferGeometry>(g: T) => (geos.push(g), g);
@@ -394,6 +397,234 @@ function buildSentryModel(): DummyModel {
     },
     setTeamColor(color) {
       teamMat.color.set(color);
+    },
+    dispose() {
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+      root.removeFromParent();
+    },
+  };
+}
+
+/**
+ * MITE 궁극기 머리(오리지널): 강철 구 + 빨간 띠 + 심지 불꽃 + 앞면 LCD 타이머(숫자가 1초마다 줄어든다). 몸은 이동하는 동안 앞으로 구르고,
+ * 멈추면 심지 불꽃이 더 빠르게 깜빡인다. 반지름 0.45(월드)이므로 모델 반지름은 MODEL_SCALE 0.85를 감안해 0.5.
+ */
+function buildHeadModel(): DummyModel {
+  const root = new THREE.Group();
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  const G = <T extends THREE.BufferGeometry>(g: T) => (geos.push(g), g);
+  const R = 0.5;
+  const ball = new THREE.Group();
+  ball.position.y = R;
+  root.add(ball);
+  // 구르는 몸(구 + 띠 + 안테나 볼트)만 굴리고 LCD·심지는 몸 위에 고정해 숫자가 읽히게 한다
+  const rolling = new THREE.Group();
+  ball.add(rolling);
+  rolling.add(part(G(new THREE.SphereGeometry(R, 24, 18)), toon('#3d4654')));
+  const band = part(G(new THREE.TorusGeometry(R * 0.995, R * 0.07, 8, 32)), toon('#ff4d3d'), { outline: false });
+  band.rotation.y = Math.PI / 2;
+  rolling.add(band);
+  const band2 = band.clone();
+  band2.rotation.y = 0;
+  rolling.add(band2);
+  for (const [x, y, z] of [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]] as const) {
+    const bolt = part(G(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 8)), toon('#c9ccd2'), { outline: false });
+    bolt.position.set(x * R, y * R, z * R);
+    bolt.lookAt(x * 4, y * 4, z * 4);
+    bolt.rotateX(Math.PI / 2);
+    rolling.add(bolt);
+  }
+  // LCD 타이머(앞면 고정): 캔버스 텍스처의 숫자를 1초마다 바꾼다
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 64;
+  const g2 = cv.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const lcdMat = new THREE.MeshBasicMaterial({ map: tex });
+  mats.push(lcdMat, ({ dispose: () => tex.dispose() } as unknown) as THREE.Material);
+  let shown = -1;
+  const draw = (n: number) => {
+    g2.fillStyle = '#12151c';
+    g2.fillRect(0, 0, 128, 64);
+    g2.fillStyle = '#ff5a48';
+    g2.font = 'bold 52px "Lilita One", monospace';
+    g2.textAlign = 'center';
+    g2.textBaseline = 'middle';
+    g2.fillText(`0:0${n}`, 64, 34);
+    tex.needsUpdate = true;
+  };
+  const lcd = new THREE.Mesh(G(new THREE.PlaneGeometry(0.46, 0.23)), lcdMat);
+  lcd.position.set(0, 0.12, R * 0.9 + 0.03);
+  lcd.rotation.x = -0.12;
+  ball.add(lcd);
+  const lcdFrame = part(G(new RoundedBoxGeometry(0.52, 0.29, 0.05, 2, 0.04)), toon('#1c2028'), { outline: false });
+  lcdFrame.position.set(0, 0.12, R * 0.9);
+  lcdFrame.rotation.x = -0.12;
+  ball.add(lcdFrame);
+  // 심지 + 불꽃
+  const fuse = part(G(new THREE.CylinderGeometry(0.04, 0.05, 0.22, 8)), toon('#c8a46a'), { outline: false });
+  fuse.position.set(0, R + 0.08, 0);
+  fuse.rotation.z = 0.3;
+  ball.add(fuse);
+  const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffd24a' });
+  mats.push(sparkMat);
+  const spark = new THREE.Mesh(G(new THREE.SphereGeometry(0.075, 8, 6)), sparkMat);
+  spark.position.set(-0.05, R + 0.22, 0);
+  ball.add(spark);
+  root.add(blobShadow(0.5));
+
+  let rollAngle = 0;
+  let moving = false;
+  let wobble = 0;
+  let emergeT = 0.4;
+  return {
+    root,
+    update(t, dt) {
+      wobble = Math.max(0, wobble - dt * 3);
+      if (moving) rollAngle += dt * (4.0 / 0.45);
+      rolling.rotation.x = rollAngle;
+      const n = 9 - (Math.floor(t) % 10);
+      if (n !== shown) {
+        shown = n;
+        draw(n);
+      }
+      const fast = moving ? 11 : 7;
+      const k = 0.5 + 0.5 * Math.sin(t * fast);
+      sparkMat.color.set('#ff9a2a').lerp(new THREE.Color('#fff3a0'), k);
+      spark.scale.setScalar(0.8 + 0.6 * k);
+      emergeT = Math.min(0.4, emergeT + dt);
+      const e = emergeT / 0.4;
+      const pop = 1 + 0.25 * Math.sin(Math.PI * e) * (1 - e);
+      ball.scale.setScalar(Math.max(0.2, e < 1 ? 0.4 + 0.6 * e * pop : 1));
+      ball.position.y = R + (moving ? Math.abs(Math.sin(rollAngle * 2)) * 0.03 : 0) + Math.sin(t * 24) * wobble * 0.02;
+    },
+    setMoving(m) {
+      moving = m;
+    },
+    attack() {},
+    hit() {
+      wobble = 1;
+    },
+    emerge() {
+      emergeT = 0;
+    },
+    dispose() {
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+      root.removeFromParent();
+    },
+  };
+}
+
+/**
+ * ARCADE 궁극기 오락실 기계(오리지널): 보라 상자 본체 + 비스듬한 조작판(조이스틱·버튼) + 화면(빛나는 픽셀 얼굴) + 위 네온 간판.
+ * emerge()는 위에서 툭 떨어져 자리를 잡는다. 바닥 영역 원은 ArcadeFx가 그린다.
+ */
+function buildCabinetModel(): DummyModel {
+  const root = new THREE.Group();
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  const G = <T extends THREE.BufferGeometry>(g: T) => (geos.push(g), g);
+  const glow = (color: string) => {
+    const m = new THREE.MeshBasicMaterial({ color });
+    mats.push(m);
+    return m;
+  };
+  const body = new THREE.Group();
+  root.add(body);
+  const base = part(G(new RoundedBoxGeometry(0.78, 0.5, 0.7, 3, 0.08)), toon('#3b2a78'));
+  base.position.y = 0.25;
+  body.add(base);
+  const upper = part(G(new RoundedBoxGeometry(0.7, 0.9, 0.56, 3, 0.08)), toon('#8a4dff'));
+  upper.position.set(0, 0.95, -0.04);
+  body.add(upper);
+  // 화면
+  const bezel = part(G(new RoundedBoxGeometry(0.56, 0.46, 0.06, 2, 0.05)), toon('#0b0a22'), { outline: false });
+  bezel.position.set(0, 1.08, 0.25);
+  body.add(bezel);
+  const scrMat = glow('#34e6d0');
+  const scr = new THREE.Mesh(G(new THREE.PlaneGeometry(0.46, 0.36)), scrMat);
+  scr.position.set(0, 1.08, 0.285);
+  body.add(scr);
+  const pixMat = glow('#0b0a22');
+  const pix: THREE.Mesh[] = [];
+  const pixel = (x: number, y: number) => {
+    const m = new THREE.Mesh(G(new THREE.PlaneGeometry(0.07, 0.07)), pixMat);
+    m.position.set(x, 1.08 + y, 0.29);
+    body.add(m);
+    pix.push(m);
+  };
+  pixel(-0.1, 0.07);
+  pixel(0.1, 0.07);
+  pixel(-0.14, -0.06);
+  pixel(0.14, -0.06);
+  pixel(-0.07, -0.1);
+  pixel(0.07, -0.1);
+  pixel(0, -0.1);
+  // 조작판
+  const deck = part(G(new RoundedBoxGeometry(0.66, 0.1, 0.34, 2, 0.04)), toon('#1c1b3a'), { outline: false });
+  deck.position.set(0, 0.66, 0.34);
+  deck.rotation.x = -0.35;
+  body.add(deck);
+  const stick = part(G(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 6)), toon('#c9ccd2'), { outline: false });
+  stick.position.set(-0.17, 0.74, 0.36);
+  body.add(stick);
+  const knob = part(G(new THREE.SphereGeometry(0.055, 10, 8)), toon('#ff4d3d'), { outline: false });
+  knob.position.set(-0.17, 0.81, 0.37);
+  body.add(knob);
+  ['#34e6d0', '#ffd24a', '#ff7ad9'].forEach((col, i) => {
+    const b = part(G(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 10)), toon(col), { outline: false });
+    b.position.set(0.0 + i * 0.1, 0.7, 0.34);
+    b.rotation.x = Math.PI / 2 - 0.35;
+    body.add(b);
+  });
+  // 간판
+  const marq = part(G(new RoundedBoxGeometry(0.72, 0.2, 0.5, 2, 0.05)), toon('#5b2fd1'));
+  marq.position.set(0, 1.5, -0.04);
+  body.add(marq);
+  const neonMat = glow('#ff7ad9');
+  const neon = new THREE.Mesh(G(new THREE.BoxGeometry(0.6, 0.06, 0.03)), neonMat);
+  neon.position.set(0, 1.5, 0.22);
+  body.add(neon);
+  // 옆면 빛 줄
+  const sideMat = glow('#34e6d0');
+  for (const sx of [-1, 1]) {
+    const line = new THREE.Mesh(G(new THREE.BoxGeometry(0.02, 0.8, 0.3)), sideMat);
+    line.position.set(sx * 0.355, 0.95, -0.04);
+    body.add(line);
+  }
+  root.add(blobShadow(0.7));
+
+  let wobble = 0;
+  let emergeT = 0.5;
+  return {
+    root,
+    update(t, dt) {
+      wobble = Math.max(0, wobble - dt * 3);
+      const flick = 0.78 + 0.22 * Math.sin(t * 6);
+      scrMat.color.set('#34e6d0').multiplyScalar(flick);
+      neonMat.color.set('#ff7ad9').lerp(new THREE.Color('#7ad9ff'), 0.5 + 0.5 * Math.sin(t * 3));
+      // 픽셀 얼굴: 가끔 눈 깜빡임
+      const blink = Math.sin(t * 1.3) > 0.93;
+      pix[0]!.visible = pix[1]!.visible = !blink;
+      emergeT = Math.min(0.5, emergeT + dt);
+      const e = emergeT / 0.5;
+      // 위에서 떨어져 두 번 튕기며 자리 잡는다
+      const drop = e < 1 ? (1 - e) * (1 - e) * 1.6 + Math.abs(Math.sin(e * Math.PI * 2.5)) * 0.12 * (1 - e) : 0;
+      body.position.y = drop;
+      body.scale.set(1, e < 1 ? 1 - 0.12 * Math.sin(Math.PI * Math.min(1, e * 1.5)) * (1 - e) : 1, 1);
+      body.rotation.z = Math.sin(t * 30) * wobble * 0.05;
+    },
+    setMoving() {},
+    attack() {},
+    hit() {
+      wobble = 1;
+    },
+    emerge() {
+      emergeT = 0;
     },
     dispose() {
       for (const g of geos) g.dispose();

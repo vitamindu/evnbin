@@ -1577,3 +1577,13 @@
 .stick-attack.is-no-target .knob-face {
   filter: saturate(0.55) brightness(0.85);
 }
+
+/* MITE: 머리가 날아가 있는 동안 궁극기 버튼은 사용 불가(게이지는 계속 차오른다) */
+.stick-super.is-headless .knob-face {
+  filter: grayscale(0.85) brightness(0.75);
+}
+.stick-super.is-headless .stick-tag {
+  background: #ffb199;
+  font-size: 14px;
+  white-space: nowrap;
+}
