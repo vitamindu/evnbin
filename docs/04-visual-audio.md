@@ -24,7 +24,7 @@
 | 캐릭터 | RIVET 주황·청록 / VOLLEY 하늘·남색 / BOULDER 초록·돌회색·노랑 |
 
 ## 글자
-- 영문: **Lilita One** (Google Fonts, OFL). 한글: **Black Han Sans** (OFL). 둘 다 게임 파일에 포함(오프라인 가능).
+- 영문: **Lilita One** (Google Fonts, OFL). 한글: **Do Hyeon** (OFL). 둘 다 게임 파일에 포함(오프라인 가능).
 - UI 문구는 영어 대문자 위주. 모든 글자에 남색 외곽선 + 아래 그림자(`.t-outline`).
 
 ## UI 규칙

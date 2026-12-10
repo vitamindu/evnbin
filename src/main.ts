@@ -1,6 +1,6 @@
 import { loadRankImages } from './ui/rankEmblem';
 import '@fontsource/lilita-one/400.css';
-import '@fontsource/black-han-sans/400.css';
+import '@fontsource/do-hyeon/400.css';
 import './styles/main.css';
 
 import { sfx, unlockAudio } from './audio/sfx';
@@ -79,7 +79,7 @@ async function boot() {
 
   // 폰트 로딩(한글은 필요한 글자 묶음만 받는다)
   await withTimeout(
-    Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('40px "Black Han Sans"', '가')]),
+    Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('40px "Do Hyeon"', '가')]),
     4000,
   );
   title.setProgress(0.4);

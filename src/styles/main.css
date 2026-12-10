@@ -15,7 +15,7 @@
   --red: #ff5a5a;
   --muted: #aebcff;
   --fighter: #ff8a1f;
-  --font: 'Lilita One', 'Black Han Sans', system-ui, sans-serif;
+  --font: 'Lilita One', 'Do Hyeon', system-ui, sans-serif;
 }
 
 *,
@@ -1280,7 +1280,7 @@ img {
   color: #cfd8ff;
 }
 .rk-ko {
-  font-family: 'Black Han Sans', var(--font);
+  font-family: 'Do Hyeon', var(--font);
   font-size: 14px;
 }
 .rs-rank {
