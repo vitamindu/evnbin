@@ -1759,7 +1759,7 @@ export class BattleView {
     if (shape.userData.kind === 'lob' || shape.userData.kind === 'leap') {
       const r = shape.userData.range as number;
       // 최소 거리는 sim과 같다(lob·포격 LOB_MIN_DIST, 지대 ZONE_MIN_DIST): 스틱을 살짝만 끌어도 표시가 내 발밑에 겹치지 않는다
-      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max(Math.min(LOB_MIN_DIST, ZONE_MIN_DIST) / r, k);
+      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max((((a.which === 'attack' ? getFighter(v.unit.fighterId).attack.minAim : undefined) ?? Math.min(LOB_MIN_DIST, ZONE_MIN_DIST))) / r, k);
       shape.position.set(p.x + Math.cos(dir) * r * kk, 0.03, p.z + Math.sin(dir) * r * kk);
       shape.rotation.y = 0;
       if (shape.userData.slam) {
