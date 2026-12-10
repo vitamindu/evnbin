@@ -162,9 +162,9 @@ export interface SuperDef {
   /**
    * trap(SNARE): 조준 지점(최대 maxAimRange칸) 둘레에 정삼각형(한 변 spacing)으로 덫 count개를 깐다. 덫은 반지름 radius,
    * armSec초 뒤 가동. 적이 밟으면 blinkSec 간격으로 blinkCount번 깜빡인 뒤(총 blinkCount×blinkSec초) 반지름 blastRadius 폭발:
-   * 범위 안 모든 적에게 damage(1레벨 기본값) + 바깥으로 knockback. 폭발 때 적 1명당 궁극기 chargePerEnemy 충전
+   * 범위 안 모든 적에게 damage(1레벨 기본값) + 바깥으로 knockback. 폭발 때 적 1명당 궁극기 chargePerEnemy 충전. 설치 직후 revealSec초는 적에게도 보이고 이어서 fadeSec초 동안 페이드 아웃(이후 적에게는 비공개, 판정은 렌더·서버)
    */
-  trap?: { count: number; spacing: number; radius: number; armSec: number; blinkCount: number; blinkSec: number; blastRadius: number; damage: number; knockback: number; maxAimRange: number; chargePerEnemy: number };
+  trap?: { count: number; spacing: number; radius: number; armSec: number; blinkCount: number; blinkSec: number; blastRadius: number; damage: number; knockback: number; maxAimRange: number; chargePerEnemy: number; revealSec: number; fadeSec: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** dash(BOULDER): true면 물 타일을 만나도 멈추지 않는다. 끝난 자리가 물이면 가장 가까운 이동 가능한 타일 중심으로 순간이동 */
@@ -1122,7 +1122,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 6,
       breaksWalls: false,
       knockback: 1.25,
-      trap: { count: 3, spacing: 1.6, radius: 0.6, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.5, damage: 800, knockback: 1.25, maxAimRange: 6, chargePerEnemy: 0.05 },
+      trap: { count: 3, spacing: 1.6, radius: 0.6, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.5, damage: 800, knockback: 1.25, maxAimRange: 6, chargePerEnemy: 0.05, revealSec: 1, fadeSec: 0.5 },
     },
   },
 ];

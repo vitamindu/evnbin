@@ -82,7 +82,7 @@ describe('SNARE 스탯·분류', () => {
 
   it('궁극기: trap, 덫 3개·한 변 1.6·반지름 0.6·가동 0.5초·깜빡임 3번 0.2초·폭발 1.5·피해 800(11레벨 1600)·넉백 1.25·조준 6.0', () => {
     expect(S.kind).toBe('trap');
-    expect(T).toMatchObject({ count: 3, spacing: 1.6, radius: 0.6, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.5, damage: 800, knockback: 1.25, maxAimRange: 6 });
+    expect(T).toMatchObject({ count: 3, spacing: 1.6, radius: 0.6, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.5, damage: 800, knockback: 1.25, maxAimRange: 6, revealSec: 1, fadeSec: 0.5 });
     expect(T.damage * powerMult(11)).toBe(1600);
   });
 
@@ -218,6 +218,17 @@ describe('SNARE 궁극기: 덫 설치', () => {
     expect(placed[0]!.pos.x).toBeCloseTo(c.x, 9);
     expect(placed[0]!.pos.y).toBeCloseTo(c.y, 9);
     expect(me.superCharge).toBe(0);
+  });
+
+  it('가시성 틱 필드: placedTick, revealUntilTick = +30(1초), fadeUntilTick = +45(페이드 0.5초)', () => {
+    const { sim, me } = scene();
+    const t0 = sim.tick + 1;
+    cast(sim, me);
+    for (const t of traps(sim)) {
+      expect(t.placedTick).toBe(t0);
+      expect(t.revealUntilTick).toBe(t0 + 30);
+      expect(t.fadeUntilTick).toBe(t.revealUntilTick + 15);
+    }
   });
 
   it('가동은 설치 0.5초 뒤(armTick). 조준은 최대 6.0칸', () => {

@@ -408,6 +408,12 @@ export interface Trap {
   pos: Vec2;
   /** 밟는 판정 반지름(파이터 몸 중심이 덫 중심에서 이 안이면 밟음) */
   radius: number;
+  /** 설치된 틱 */
+  placedTick: number;
+  /** 이 틱까지 적에게도 완전히 보인다(placedTick + 30). 엔진은 값만 제공하고 가시성 판정은 렌더·서버 몫 */
+  revealUntilTick: number;
+  /** 이 틱까지 페이드 아웃(revealUntilTick + 15). 이후 적에게는 비공개(깜빡이는 동안만 보임), 소유 팀에게는 옅은 은신 표시 */
+  fadeUntilTick: number;
   /** 이 틱부터 가동(그 전에는 밟아도 무반응) */
   armTick: number;
   /** armed = 대기(가동 전 포함, armTick으로 구분), blinking = 밟혀서 깜빡이는 중 */
