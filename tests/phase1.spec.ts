@@ -83,8 +83,8 @@ test('T-03 FIGHTERS button opens list: 20 fighters, RIVET SELECTED', async ({ pa
   await expect(page.locator('#app')).toHaveAttribute('data-bg', 'fighters');
 
   const cards = page.locator('.fighter-grid .fcard');
-  await expect(cards).toHaveCount(21); // 20명 + 6열을 채우는 '곧 추가' 카드 하나(4번째 줄)
-  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(20);
+  await expect(cards).toHaveCount(23); // 22명 + 6열을 채우는 '곧 추가' 카드 하나(4번째 줄)
+  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(22);
   await expect(page.locator('.fcard[data-fighter] .fcard-name')).toHaveText(['RIVET', 'VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'TOTEM', 'ORBIT', 'ALEMBIC', 'TUNER', 'BASTION', 'SPARK', 'SNARE', 'VELIKA']);
   await expect(page.locator('.fcard-soon')).toHaveCount(1);
   await expect(page.locator('.fighters-count')).toHaveText('20 / 20 보유');

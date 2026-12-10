@@ -252,9 +252,9 @@ describe('3대3 봇 경기(BLOSSOM ARENA)', () => {
     expect(types.has('chainHop') || types.has('turret') || types.has('guard') || types.has('resonance')).toBe(true);
   });
 
-  it('20명 모두 봇으로 조종해도 오류가 없다(서버 빈자리 봇도 같은 botInput을 쓴다): 짝을 지어 20초씩', () => {
+  it('22명 모두 봇으로 조종해도 오류가 없다(서버 빈자리 봇도 같은 botInput을 쓴다): 짝을 지어 20초씩', () => {
     const ids = FIGHTERS.map((f) => f.id);
-    expect(ids).toHaveLength(20);
+    expect(ids).toHaveLength(22);
     for (let i = 0; i < ids.length; i += 3) {
       const specs: Spec[] = [0, 1, 2].map((k) => ({ id: ids[(i + k) % ids.length]!, team: 0 as Team, spawnIndex: k })).concat([0, 1, 2].map((k) => ({ id: ids[(i + k + 9) % ids.length]!, team: 1 as Team, spawnIndex: k })));
       const { sim, botIds } = makeBotSim(BLOSSOM_ARENA, specs, 'teamfight', 30 + i);

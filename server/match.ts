@@ -190,6 +190,8 @@ export class Match {
         ...(traps.length ? { traps } : {}),
         // VELIKA 구속 영역: 모두에게 보인다(없으면 필드 자체가 없다)
         ...(sim.cages.length ? { cages: sim.cages } : {}),
+        // MITE 접촉 폭탄: 양 팀 모두에게 항상 보인다(필터 없음, 없으면 필드 자체가 없다)
+        ...(sim.mines.length ? { mines: sim.mines } : {}),
         ball: sim.ball ?? null,
         match: sim.match,
       };

@@ -13,6 +13,8 @@ export interface EvolvedLike {
   speedBoostUntilTick?: number;
   /** BASTION 진화: 수풀에 있는가(능력 조건) */
   inBush?: boolean;
+  /** ARCADE 진화: 영역 안 아군이라 이동속도 증가(sim이 매 틱 채운다) */
+  arcadeSpeed?: boolean;
 }
 
 const isEv = (f: EvolvedLike, id: FighterId): boolean => f.evolved === true && f.fighterId === id;
@@ -31,9 +33,12 @@ export function effectiveRange(f: EvolvedLike, base: number | { range: number })
  * tick을 주면 시간제 증가(GRIZZLE 궁극기 뒤 3초 +20%)도 반영한다. tick을 안 주면 시간제 증가는 무시한다
  */
 export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number, tick?: number): number {
-  if (isEv(f, 'volley')) return baseSpeed * EVOLUTION_ABILITY.volley.moveSpeedMult;
-  if (tick !== undefined && grizzleBoosted(f, tick)) return baseSpeed * EVOLUTION_ABILITY.grizzle.moveSpeedMult;
-  return baseSpeed;
+  let v = baseSpeed;
+  if (isEv(f, 'volley')) v *= EVOLUTION_ABILITY.volley.moveSpeedMult;
+  else if (tick !== undefined && grizzleBoosted(f, tick)) v *= EVOLUTION_ABILITY.grizzle.moveSpeedMult;
+  // 진화한 ARCADE의 영역 안(자신·아군 모두): +25%. 곱셈으로 합친다
+  if (f.arcadeSpeed) v *= EVOLUTION_ABILITY.arcade.moveSpeedMult;
+  return v;
 }
 
 /** GRIZZLE(진화)가 궁극기 뒤 이동속도 증가 중인가(렌더·UI 표시용) */

@@ -204,6 +204,8 @@ function fakeModule(): AccountModule {
         spark: { trophies: 0, power: 1 },
         snare: { trophies: 0, power: 1 },
         velika: { trophies: 0, power: 1 },
+        mite: { trophies: 0, power: 1 },
+        arcade: { trophies: 0, power: 1 },
       },
     };
   };

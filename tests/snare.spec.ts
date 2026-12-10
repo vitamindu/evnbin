@@ -3,7 +3,7 @@ import { idleDummyWithSpot, openBattle, setSuperCharge, teleport, waitCameraSett
 import { expect, gotoLobby, test } from './fixtures';
 
 /**
- * SNARE(정글 사냥꾼)의 렌더·UI 단계(docs/15 §6): 목록 20명(4번째 줄)·카드·상세, 기본 공격 화살 3발 순차 발사(부채꼴),
+ * SNARE(정글 사냥꾼)의 렌더·UI 단계(docs/15 §6): 목록 22명(4번째 줄)·카드·상세, 기본 공격 화살 3발 순차 발사(부채꼴),
  * 덫 설치(아군에게만 옅게 보임) → 적이 밟으면 깜빡임 3번 → 폭발, 적 팀 시점에서는 대기 중인 덫이 그려지지 않는 것.
  * 이펙트가 짧아서 느린 화면(swiftshader)에서는 조건이 참이 된 프레임에서 렌더 루프를 멈추고(requestAnimationFrame 무력화) 그 장면을 찍는다.
  */
@@ -52,11 +52,11 @@ const snareView = (page: Page) =>
     return { active: v.snare.active, visible: v.snare.visibleTraps, views: v.snare.trapViews, arrows: v.arrowShots.size };
   });
 
-test('목록 20명(6열 4줄): SNARE 카드가 4번째 줄 첫 칸, 스크롤해도 화면 안, 상세 화면', async ({ page }, testInfo) => {
+test('목록 22명(6열 4줄): SNARE 카드가 4번째 줄 첫 칸, 스크롤해도 화면 안, 상세 화면', async ({ page }, testInfo) => {
   await gotoLobby(page);
   await page.locator('.side-btn[data-btn="fighters"]').tap();
   await expect(page.locator('.fcard[data-fighter="snare"]')).toBeVisible();
-  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(20); // + '곧 추가' 자리 하나(6열을 채우려고)
+  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(22); // + '곧 추가' 자리 하나(6열을 채우려고)
   const grid = page.locator('.fighter-grid');
   const dims = await grid.evaluate((e) => ({ sh: e.scrollHeight, ch: e.clientHeight }));
   expect(dims.sh).toBeGreaterThan(dims.ch);

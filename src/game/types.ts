@@ -22,7 +22,7 @@ export type EntityId = number;
 export type ControllerKind = 'player' | 'bot';
 
 /** 연습용 더미의 행동 */
-export type DummyBehavior = 'idle' | 'patrol' | 'turret' | 'golem';
+export type DummyBehavior = 'idle' | 'patrol' | 'turret' | 'golem' | 'head' | 'cabinet';
 
 /** 피해를 받을 수 있는 개체의 공통 필드 */
 export interface UnitBase {
@@ -87,6 +87,12 @@ export interface Fighter extends UnitBase {
   empowerLeft?: number;
   /** VELIKA R 직후: 다음 평타 1회는 자동으로 Q2(치명타). 영역이 끝나는 순간 사라진다. 강화 평타 횟수와 별도로 센다 */
   cageQ2?: boolean;
+  /** MITE: 궁극기로 머리를 던진 뒤 머리가 폭발·파괴될 때까지 true(머리 없음). 이 동안 궁극기 사용 불가. 렌더는 머리를 숨긴다. 죽거나 부활하면 지운다 */
+  headless?: boolean;
+  /** ARCADE 기계의 영역(반경 3칸) 안에 있는 아군인가(약간 보라색 표시용). 매 틱 갱신 */
+  arcadeBuffed?: boolean;
+  /** 진화 ARCADE의 영역 안이라 이동 속도 +25%를 받는 중(arcadeBuffed의 부분집합). src/game/evolution.ts effectiveMoveSpeed가 읽는다 */
+  arcadeSpeed?: boolean;
   /** 기본 공격 최소 간격(AttackDef.minShotInterval): 이 틱 전에는 기본 공격 입력이 무시된다(탄 소모 없음). 표시용 쿨다운으로 읽는다 */
   nextAttackTick?: number;
   /** 기절 종료 틱 */
@@ -166,6 +172,10 @@ export interface Dummy extends UnitBase {
   ownerId?: EntityId;
   /** 소환물(골렘): 이 틱이 되면 사라진다. SPARK 포탑은 수명이 없어 쓰지 않는다 */
   expireTick?: number;
+  /** head(MITE 머리)·cabinet(ARCADE 기계): CHAINER가 복사한 궁극기로 만든 것이면 그 출처('mite' | 'arcade') */
+  superSourceId?: FighterId;
+  /** head: 지금 쫓는 적의 id(없으면 대기) */
+  chaseTargetId?: EntityId;
 }
 
 export type Unit = Fighter | Dummy;
@@ -233,6 +243,10 @@ export interface Projectile {
   fragment?: true;
   /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
   bouncedBoost?: boolean;
+  /** ARCADE 탄: 진행 축 둘레의 보이는 회전(라디안, 탄마다 시드 난수로 조금씩 다르다). 렌더용 */
+  roll?: number;
+  /** 탄 보이는 총길이(타일, 진행 방향). 없으면 렌더 기본. 렌더용 */
+  length?: number;
   /** 진화 ORBIT: 강력 로켓(피격 반지름 ×1.5, 끝난 자리 반경 1칸의 벽을 부순다). 렌더는 이 값으로 더 크게·밝게 그릴 수 있다 */
   heavyRocket?: boolean;
   hitIds: EntityId[];
@@ -351,6 +365,24 @@ export type SimEvent =
   | { type: 'trapBlink'; trapId: EntityId; pos: Vec2; step: number }
   /** SNARE 덫 폭발(radius = 폭발 반지름). 이 틱에 덫은 목록에서 삭제된다. 피해는 일반 hit 사건(isSuper), 진화 시 stun 사건으로 온다 */
   | { type: 'trapBlast'; trapId: EntityId; pos: Vec2; radius: number }
+  /** MITE 평타: 폭탄 세트를 던짐(모두에게 보인다). from → to(세트 중심), 폭탄들은 landTick에 착지(그 전에는 닿아도 무반응) */
+  | { type: 'mineThrow'; unitId: EntityId; setId: number; mineIds: EntityId[]; from: Vec2; to: Vec2; dir: number; landTick: number }
+  /** 폭탄 세트가 놓였다(shape: 평타 'triangle' / 진화 머리 폭발 'hexagon'). pos = 세트 중심, from = 날아오기 시작한 곳(머리 폭발이면 폭발 자리) */
+  | { type: 'mineSetPlaced'; unitId: EntityId; setId: number; mineIds: EntityId[]; pos: Vec2; from: Vec2; shape: 'triangle' | 'hexagon'; landTick: number }
+  /** 폭탄 폭발. auto=false: 적이 닿아 폭발(targetId = 맞은 적 1명, radius 0). auto=true: 5초가 지나 피해 없이 소멸(radius = 연출 반경, targetId null). 이 틱에 폭탄은 목록에서 삭제된다 */
+  | { type: 'mineBlast'; mineId: EntityId; unitId: EntityId; pos: Vec2; auto: boolean; targetId: EntityId | null; radius: number }
+  /** MITE 궁극기: 머리를 던졌다(headId = 머리 개체, replaced = CHAINER 복사로 이전 머리를 지웠는가). 이 순간부터 Fighter.headless(MITE 본인일 때) */
+  | { type: 'headThrown'; unitId: EntityId; headId: EntityId; from: Vec2; pos: Vec2; dir: number; replaced: boolean }
+  /** 머리 폭발(radius = 폭발 반지름, targetId = 닿은 적). 피해·넉백은 일반 hit 사건. 이어서 death(머리 개체)가 온다 */
+  | { type: 'headBlast'; headId: EntityId; unitId: EntityId; pos: Vec2; radius: number; targetId: EntityId }
+  /** 머리가 적에게 맞아 부서졌다(터지지 않는다). death 사건도 함께 온다 */
+  | { type: 'headKilled'; headId: EntityId; unitId: EntityId; pos: Vec2 }
+  /** MITE 머리가 다시 돋아났다(Fighter.headless가 풀린다) */
+  | { type: 'headRegrow'; unitId: EntityId }
+  /** ARCADE 궁극기: 기계 설치(replaced: 이전 기계를 교체했는가, auraRadius = 영역 반경) */
+  | { type: 'cabinetDeployed'; unitId: EntityId; cabinetId: EntityId; pos: Vec2; replaced: boolean; auraRadius: number }
+  /** ARCADE 기계가 부서졌다(death 사건도 함께 온다) */
+  | { type: 'cabinetBroken'; cabinetId: EntityId; unitId: EntityId; pos: Vec2 }
   /** VELIKA E1: 갈고리 발사(from → to, hit = 벽에 닿는가. 아니면 사거리 끝에서 헛스윙). 적에게는 아무 효과 없음 */
   /** VELIKA 평타 선딜 시작(모두에게 보인다): from에서 dir 방향 부채꼴(range, arc도), 중심 거리 outerFrom 이상이 바깥 고리. fireTick에 판정(그때 melee 사건) */
   | { type: 'velikaSweepWarn'; unitId: EntityId; from: Vec2; dir: number; range: number; arc: number; outerFrom: number; startTick: number; fireTick: number }
@@ -469,6 +501,30 @@ export interface Trap {
 }
 
 /**
+ * 접촉 폭탄(MITE 평타·진화 머리 폭발). 양 팀 모두에게 항상 보인다(서버 필터 없음). 소유자 팀의 적(파이터·허수아비)이 닿으면 즉시 폭발해 먼저 닿은 1명만 맞는다.
+ * landTick 전(날아오는 중)에는 닿아도 무반응. expireTick에 피해 없이 소멸. 폭발·소멸하면 목록에서 삭제된다(나머지 폭탄은 그대로)
+ */
+export interface Mine {
+  id: EntityId;
+  type: 'mine';
+  ownerId: EntityId;
+  team: Team;
+  pos: Vec2;
+  /** 접촉 판정 반지름(파이터 몸 중심이 폭탄 중심에서 이 안이면 닿음) */
+  radius: number;
+  /** 같은 세트(한 번에 놓인 폭탄들)의 번호 */
+  setId: number;
+  /** 던진(놓인) 틱 */
+  throwTick: number;
+  /** 착지(가동) 틱 */
+  landTick: number;
+  /** 이 틱이 되면 피해 없이 소멸(착지 + 5초) */
+  expireTick: number;
+  /** 진화 머리 폭발이 놓은 육각형 세트면 true */
+  hex?: boolean;
+}
+
+/**
  * 구속 영역(VELIKA 궁극기): 락온한 대상 위치를 중심으로 세워지는 고정 정다각형(sides각형, 기본 8각형).
  * 면의 바깥 방향은 k × 2π/sides 라디안(k = 0..sides-1, 0 = +x)이고, 중심에서 면까지의 거리(안쪽 반지름)가 apothem이다.
  * 대상(targetId)의 몸이 모두 안에 있어야 한다(중심은 apothem - 몸 반지름 안으로 막힌다). 다른 유닛은 자유롭게 드나든다.
@@ -547,6 +603,8 @@ export interface SimView {
   readonly zones: readonly Zone[];
   /** 덫(SNARE). 없으면 빈 배열. 온라인 클라이언트에서는 서버가 걸러 준 것만 있다(적 팀은 깜빡이는 덫만) */
   readonly traps: readonly Trap[];
+  /** 접촉 폭탄(MITE). 없으면 빈 배열. 옵션 필드: 온라인 스냅샷 쪽이 아직 모르면 undefined일 수 있다. 양 팀 모두에게 보인다 */
+  readonly mines?: readonly Mine[];
   /** 구속 영역(VELIKA). 없으면 비어 있다. 옵션 필드: 온라인 스냅샷 쪽이 아직 모르면 undefined일 수 있다 */
   readonly cages?: readonly Cage[];
   /** 파이터 볼의 공(다른 모드는 null) */

@@ -24,6 +24,7 @@ import { BALL_RADIUS } from './rules';
  *   dash는 표적 쪽으로, 나머지(산탄·연사 등)는 궁극기 사거리 안의 표적 쪽으로.
  *   치유 공명파(TUNER)는 사거리 안 아군(자신 포함)이 체력 PULSE_HP 미만일 때(적이 안 보여도) 아군 쪽으로, 방패(BASTION)는 적이 가까이 왔을 때, 포탑(SPARK)은 적이 포탑 사거리 근처에 시야가 트였을 때 쓴다.
  *   덫(SNARE)은 적이 통로·수풀 입구 근처에 시야가 트여 있을 때 적 진행 방향 TRAP_LEAD칸 앞에 깐다(기본 공격은 근중거리 KEEP_RANGE_FAN 유지).
+ *   MITE: 폭탄은 적이 가는 쪽 MINE_LEAD칸 앞에 벽 너머로 던지고, 머리(궁극기)는 머리가 있고 적이 HEAD_TRIGGER_DIST칸 안일 때 던진다. ARCADE: 기계(궁극기)는 적 쪽 CABINET_FORWARD칸 앞에 세운다.
  *   VELIKA: 기본 공격은 바깥 고리(KEEP_RANGE_DUELIST)를 노려 평타로 견제하고, 갈고리(E)는 표적 쪽으로 붙을 벽이 있을 때 접근용으로 쓰고 벽에 붙으면 바로 E2로 표적에게 돌진,
  *   강화 평타(Q1·Q2)는 사거리 안이면 바로, 궁극기(R)는 체력이 낮거나(CAGE_HP) 고립된(CAGE_ISOLATION칸 안에 다른 적이 없는) 적에게 쓴다. CHAINER가 복사한 R도 같은 조건.
  * - 후퇴: 체력이 RETREAT_HP 미만이면 출발 지점으로 돌아가 회복(RECOVERED_HP까지). 그동안은 가까운 적만 쏜다.
@@ -88,6 +89,14 @@ export const BALL_PRESSURE_DIST = 1.8;
 export const KEEP_RANGE_FAN = 0.5;
 /** 덫: 적 진행 방향 이만큼(타일) 앞에 깐다 */
 export const TRAP_LEAD = 1.5;
+
+// ── MITE · ARCADE ──
+/** 폭탄(MITE 평타): 적이 바라보는(가는) 방향 이만큼(타일) 앞에 던진다 */
+export const MINE_LEAD = 1.2;
+/** 머리(MITE 궁극기): 적이 이 거리(타일) 안일 때 던진다 */
+export const HEAD_TRIGGER_DIST = 6;
+/** 기계(ARCADE 궁극기): 적 쪽으로 이만큼(타일) 앞에 세워 아군 싸움터를 덮는다 */
+export const CABINET_FORWARD = 2;
 
 // ── VELIKA ──
 /** 근접 결투사형(바깥 고리 1.6~2.5칸을 노린다): 유지 거리를 기본 공격 사거리의 이 비율로 */
@@ -389,6 +398,16 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       const at = { x: target.pos.x + lead.x * TRAP_LEAD, y: target.pos.y + lead.y * TRAP_LEAD };
       return jitteredAim(sim, f.pos, at, dist(f.pos, at) / s.range);
     }
+    case 'head':
+      // 시한폭탄 머리(MITE): 머리가 있고 적이 가까이 있을 때(쫓아가므로 시야는 필요 없다)
+      return !f.headless && !retreating && d <= HEAD_TRIGGER_DIST ? jitteredAim(sim, f.pos, target.pos) : undefined;
+    case 'cabinet': {
+      // 오락실 기계(ARCADE): 적과 싸울 만한 거리면 적 쪽 CABINET_FORWARD칸 앞에 세운다
+      const c = s.cabinet;
+      if (!c || retreating || !los || d > def.attack.range + 1) return undefined;
+      const at = { x: f.pos.x + ((target.pos.x - f.pos.x) / Math.max(1e-6, d)) * CABINET_FORWARD, y: f.pos.y + ((target.pos.y - f.pos.y) / Math.max(1e-6, d)) * CABINET_FORWARD };
+      return jitteredAim(sim, f.pos, at, CABINET_FORWARD / c.maxAimRange);
+    }
     case 'turret':
       // 자동 포탑(SPARK): 적이 포탑 사거리 근처에 있고 시야가 트였으면 그쪽으로 세운다
       return !retreating && los && s.turret && d <= s.turret.range + 1 ? jitteredAim(sim, f.pos, target.pos) : undefined;
@@ -662,8 +681,13 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   const reach = m.retreating ? range * SELF_DEFENSE : range * 0.95;
   // lob은 벽을 넘으므로 시야가 없어도 되고, 조준 길이 = 거리 비율
   const lob = def.attack.kind === 'lob';
-  if (f.ammo >= 1 && tick >= m.nextAttackTick && (los || lob) && d - target.radius <= reach) {
-    input.attack = { aim: jitteredAim(sim, f.pos, target.pos, lob ? d / range : 1) };
+  // 폭탄(MITE)은 벽 너머로 던지고, 적이 가는 쪽 앞에 놓는다
+  const mine = def.attack.kind === 'mine';
+  if (f.ammo >= 1 && tick >= m.nextAttackTick && (los || lob || mine) && d - target.radius <= reach) {
+    if (mine) {
+      const at = { x: target.pos.x + Math.cos(target.facing) * MINE_LEAD, y: target.pos.y + Math.sin(target.facing) * MINE_LEAD };
+      input.attack = { aim: jitteredAim(sim, f.pos, at, Math.min(1, dist(f.pos, at) / range)) };
+    } else input.attack = { aim: jitteredAim(sim, f.pos, target.pos, lob ? d / range : 1) };
     m.nextAttackTick = tick + randInt(sim, ATTACK_GAP_MIN_TICKS, ATTACK_GAP_MAX_TICKS);
   }
   return input;

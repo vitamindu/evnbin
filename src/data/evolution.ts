@@ -34,6 +34,8 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   bastion: '수풀에 있으면 궁극기 충전, 체력 회복, 피해가 +10%.',
   spark: '포탑이 0.2초마다 500 피해를 주고, 궁극기 충전 속도 +20%.',
   snare: '궁극기 덫의 폭발에 넉백 대신 2초 기절이 붙는다.',
+  mite: '궁극기 머리가 폭발하면 그 자리에 육각형 모양으로 폭탄 여섯 개가 깔린다.',
+  arcade: '궁극기 영역 안의 아군은 이동 속도 +25%.',
   velika: 'E2 돌진의 기절이 1.25초가 되고, 궁극기 영역에 갇힌 대상은 영역이 끝날 때까지 벨리카의 모든 피해를 25% 더 받는다.',
 };
 
@@ -95,6 +97,10 @@ export const EVOLUTION_ABILITY = {
   snare: { stunSec: 2 },
   /** VELIKA: E2 돌진 기절 e2StunSec초(기본 0.75), 궁극기 영역에 갇힌 대상이 영역이 끝날 때까지 VELIKA의 모든 피해원에 대해 받는 추가 피해 비율(0.25 = +25%) */
   velika: { e2StunSec: 1.25, rTargetBonus: 0.25 },
+  /** MITE: 궁극기 머리가 폭발하면(부서진 경우 제외) 그 자리에 sides각형(한 변 spacing)으로 접촉 폭탄을 깐다(평타 폭탄과 같은 성질) */
+  mite: { sides: 6, spacing: 1.6 },
+  /** ARCADE: 궁극기 영역 안 아군(자신 포함)의 이동속도 배율(1.25 = +25%) */
+  arcade: { moveSpeedMult: 1.25 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -26,7 +26,7 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist';
+export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist' | 'mine' | 'buffer';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
@@ -36,7 +36,8 @@ export type AttackKind =
   | 'melee' // 전방 부채꼴 범위 즉시 판정
   | 'lob' // 지점 조준, 벽을 넘는 포물선
   | 'radial' // 자기 주변 360도로 발사
-  | 'chain'; // 직선 사슬과 지연 폭발
+  | 'chain' // 직선 사슬과 지연 폭발
+  | 'mine'; // 삼각형 꼭짓점 3곳에 접촉 지뢰를 던진다(MITE)
 
 export type SuperKind =
   | AttackKind
@@ -51,7 +52,9 @@ export type SuperKind =
   | 'guard' // 이동 없이 방패 상태만: 일정 시간 받는 피해 감소(BASTION)
   | 'turret' // 자동 포탑 설치: 가장 가까운 적을 조준 사격하는 소환물(SPARK)
   | 'trap' // 숨은 덫 3개 설치: 적이 밟으면 깜빡인 뒤 폭발(SNARE)
-  | 'cage'; // 락온한 적에게 도약해 8각형 구속 영역을 세운다(VELIKA)
+  | 'cage' // 락온한 적에게 도약해 8각형 구속 영역을 세운다(VELIKA)
+  | 'head' // 자기 머리(시한폭탄)를 던진다: 가장 가까운 적을 끝까지 추적해 닿으면 폭발(MITE)
+  | 'cabinet'; // 오락실 기계를 세운다: 반경 안 아군의 모든 피해 증가(ARCADE)
 
 export interface AttackDef {
   name: string;
@@ -127,6 +130,16 @@ export interface AttackDef {
   outerDamage?: number;
   outerSlow?: { sec: number; amount: number };
   lifestealOuter?: number;
+  /**
+   * mine(MITE): 조준 지점(최대 range칸, 벽 너머 가능) 둘레에 정sides각형(한 변 spacing)으로 접촉 폭탄 sides개를 던진다.
+   * 폭탄은 flightSec 뒤 착지하고(그 전에는 닿아도 무반응), 착지 후 lifeSec초 유지. 반지름 radius(몸 중심 기준)에 적(파이터·허수아비, 소환물 제외)이 닿으면 즉시 폭발해
+   * 그중 한 명에게만 damage(1레벨 기본값). lifeSec가 지나면 피해 없이 소멸(연출 반경 blastRadius). 아군은 통과
+   */
+  mine?: { sides: number; spacing: number; radius: number; lifeSec: number; flightSec: number; blastRadius: number };
+  /** 탄 보이는 길이(타일, 진행 방향 총길이). 렌더용이자 연사 간격 설계 근거(탄속×발사 간격 − 길이 = 탄 사이 틈) */
+  projectileLength?: number;
+  /** burst: 발사 순간마다 조준 방향에 ±이 각도(도)의 시드 난수 퍼짐을 더한다(ARCADE). 탄마다 roll(보이는 회전)도 시드 난수로 다르다 */
+  spreadJitterDeg?: number;
 }
 
 export interface SuperDef {
@@ -182,6 +195,17 @@ export interface SuperDef {
    * 도착한 순간 대상 위치를 중심으로 sides각형(안쪽 반지름 innerRadius) 구속 영역을 세운다(고정, durationSec초). 락온한 대상은 영역 밖으로 못 나간다
    */
   cage?: { lockRadius: number; innerRadius: number; durationSec: number; leapSec: number; sides: number };
+  /**
+   * head(MITE): 자기 머리(별도 소환물, hp는 1레벨 기본값·레벨 배율)를 던진다. 가장 가까운 적을 speed로 끝까지 추적(길을 돌아서),
+   * 닿으면 폭발: blastRadius 안 모든 적(소환물 포함)에게 damage + knockback. 적이 때려 부수면 터지지 않는다.
+   * 폭발·파괴 때까지 MITE는 머리가 없다(궁극기 사용 불가)
+   */
+  head?: { hp: number; radius: number; speed: number; blastRadius: number; damage: number; knockback: number; spawnDist: number };
+  /**
+   * cabinet(ARCADE): 조준 지점(최대 maxAimRange칸, 벽 너머 가능)에 오락실 기계(hp는 1레벨 기본값·레벨 배율, 수명 없음, 시전자당 1대)를 세운다.
+   * 적 탄을 막지만 이동은 막지 않는다. 반경 auraRadius 안의 아군(시전자 포함)이 주는 모든 피해가 damageBonus만큼 늘어난다
+   */
+  cabinet?: { hp: number; radius: number; maxAimRange: number; auraRadius: number; damageBonus: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** dash(BOULDER): true면 물 타일을 만나도 멈추지 않는다. 끝난 자리가 물이면 가장 가까운 이동 가능한 타일 중심으로 순간이동 */
@@ -344,6 +368,9 @@ export interface FighterDef {
   superChargePerSec?: number;
 }
 
+/** BOULDER 궁극기 넉백(타일). MITE 머리 폭발도 같은 값을 쓴다 */
+const BOULDER_SUPER_KNOCKBACK = 2.5;
+
 /** ORBIT 평타 한 발 피해(1레벨 기본값, 11레벨 2350). 궁극기 포격 1발당 피해도 이 값으로 같다(패치 2.0.0) */
 const ORBIT_ROCKET_DAMAGE = 1175;
 
@@ -466,7 +493,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 4.5,
       range: 6.3,
       breaksWalls: true,
-      knockback: 2.5,
+      knockback: BOULDER_SUPER_KNOCKBACK,
       waterWalk: true, // 패치 1.1.0: 물 타일을 만나도 멈추지 않고, 끝난 자리가 물이면 가까운 땅으로 순간이동
     },
   },
@@ -1249,6 +1276,90 @@ export const FIGHTERS: readonly FighterDef[] = [
       dashDamage: 625, // 11레벨 1250
       stunSec: 0.75,
       strike: { windowSec: 5, uses: 2, kickRange: 0.5, q1Damage: 900, q2Mult: 1.5, q2MaxHpRatio: 0.1, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // Q1 11레벨 1800, Q2 = Q1×1.5 + 대상 최대 체력 10%(요청: 25% → 10%), 단일 대상 발차기 0.5칸
+    },
+  },
+  {
+    id: 'mite',
+    model: { type: 'primitive' },
+    name: 'MITE',
+    role: 'mine',
+    roleLabel: '지뢰형',
+    group: 'dealer',
+    tagline: '굴러다니는 꼬마 폭탄. 발밑을 조심해, 곧 터질 테니까.',
+    palette: { primary: '#e8b73a', secondary: '#3d4654', accent: '#ff4d3d', skin: '#c9ccd2', dark: '#1c2028' },
+    hp: 2750, // 11레벨 5500
+    moveSpeed: 2.5,
+    attack: {
+      name: 'Tick Mine',
+      description: '삼각형 모양으로 폭탄 세 개를 던져요. 적이 닿으면 바로 터지고, 5초 뒤엔 저절로 사라져요.',
+      kind: 'mine',
+      damage: 1000, // 11레벨 2000(접촉한 적 1명)
+      count: 3,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 5,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 2.0,
+      superChargePerHit: 0.1,
+      mine: { sides: 3, spacing: 1.6, radius: 1.0, lifeSec: 5, flightSec: 0.3, blastRadius: 1.2 },
+    },
+    super: {
+      name: 'Time Bomb Head',
+      description: '자기 머리를 던져요. 머리는 가장 가까운 적을 끝까지 쫓아가 닿으면 크게 터지고, 부서지면 터지지 않아요.',
+      kind: 'head',
+      damage: 2000, // 11레벨 4000
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5,
+      breaksWalls: false,
+      knockback: BOULDER_SUPER_KNOCKBACK,
+      head: { hp: 2250, radius: 0.45, speed: 4.0, blastRadius: 1.5, damage: 2000, knockback: BOULDER_SUPER_KNOCKBACK, spawnDist: 0.8 }, // 11레벨 체력 4500
+    },
+  },
+  {
+    id: 'arcade',
+    model: { type: 'primitive' },
+    name: 'ARCADE',
+    role: 'buffer',
+    roleLabel: '버프형',
+    group: 'dealer',
+    tagline: '동전 한 닢이면 충분해. 게임은 이제부터야.',
+    palette: { primary: '#8a4dff', secondary: '#1c1b3a', accent: '#34e6d0', skin: '#e9b98f', dark: '#0d0c22' },
+    hp: 4950, // 11레벨 9900(탱커 기준 10000 미만)
+    moveSpeed: 2.3,
+    attack: {
+      name: 'Pixel Burst',
+      description: '가는 빛줄기 여섯 발을 차례로 쏴요. 멀리서도 좁게 모여 날아가요.',
+      kind: 'burst',
+      damage: 340, // 11레벨 680 × 6발
+      count: 6,
+      spreadDeg: 0,
+      burstInterval: 0.07,
+      range: 7.5,
+      projectileSpeed: 14,
+      projectileRadius: 0.13, // 처음 0.10 × 1.3(맞히는 반지름과 보이는 굵기 모두)
+      projectileLength: 0.84, // 탄 사이 간격 = 14 × 0.07 = 0.98칸 → 끝과 끝 사이 0.14칸
+      spreadJitterDeg: 2,
+      ammo: 3,
+      reload: 1.9,
+      superChargePerHit: 0.04,
+    },
+    super: {
+      name: 'Cabinet Deploy',
+      description: '오락실 기계를 세워요. 기계 주변의 아군은 모든 피해가 늘어나요. 기계는 적 탄을 막고, 부서질 때까지 남아요.',
+      kind: 'cabinet',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5,
+      breaksWalls: false,
+      knockback: 0,
+      cabinet: { hp: 2800, radius: 0.6, maxAimRange: 5, auraRadius: 3, damageBonus: 0.35 }, // 11레벨 체력 5600
     },
   },
 ];

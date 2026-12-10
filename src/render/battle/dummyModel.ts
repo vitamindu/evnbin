@@ -19,7 +19,7 @@ export interface DummyModel {
   dispose(): void;
 }
 
-const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0', golem: '#6f9a3c' };
+const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0', golem: '#6f9a3c', head: '#e8b73a', cabinet: '#8a4dff' };
 
 /** sentry: SPARK가 세운 자동 포탑(turret 더미 중 ownerId가 있는 것). 연습장 turret 더미는 false */
 export function buildDummyModel(behavior: DummyBehavior, sentry = false): DummyModel {

@@ -99,6 +99,7 @@ import {
   type Crystal,
   type Zone,
   type Trap,
+  type Mine,
   type Cage,
   type MatchState,
 } from './types';
@@ -203,6 +204,16 @@ export interface ShotSpec {
   burstFan?: boolean;
   /** cage(VELIKA 궁극기) */
   cage?: NonNullable<SuperDef['cage']>;
+  /** mine(MITE 평타) */
+  mine?: NonNullable<AttackDef['mine']>;
+  /** head(MITE 궁극기) */
+  head?: NonNullable<SuperDef['head']>;
+  /** cabinet(ARCADE 궁극기) */
+  cabinet?: NonNullable<SuperDef['cabinet']>;
+  /** 탄 보이는 길이(ARCADE) */
+  projectileLength?: number;
+  /** burst: 발사 순간 방향 퍼짐 ±도(ARCADE) */
+  spreadJitterDeg?: number;
   /** melee 외곽 판정(VELIKA 기본 공격) */
   outer?: { from: number; damage: number; slow?: { sec: number; amount: number }; lifesteal: number };
   /** 기본 공격 연쇄(SPARK) */
@@ -253,6 +264,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.turret ? { turret: s.turret } : {}),
       ...(s.trap ? { trap: s.trap } : {}),
       ...(s.cage ? { cage: s.cage } : {}),
+      ...(s.head ? { head: s.head } : {}),
+      ...(s.cabinet ? { cabinet: s.cabinet } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
       ...(s.waterWalk ? { waterWalk: true } : {}),
       ...(superSourceId ? { superSourceId } : {}),
@@ -282,6 +295,9 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.puddle ? { puddle: a.puddle } : {}),
     ...(a.chain ? { chain: a.chain } : {}),
     ...(a.burstFan ? { burstFan: true } : {}),
+    ...(a.mine ? { mine: a.mine } : {}),
+    ...(a.projectileLength ? { projectileLength: a.projectileLength } : {}),
+    ...(a.spreadJitterDeg ? { spreadJitterDeg: a.spreadJitterDeg } : {}),
     ...(a.outerFrom !== undefined && a.outerDamage !== undefined ? { outer: { from: a.outerFrom, damage: a.outerDamage, ...(a.outerSlow ? { slow: a.outerSlow } : {}), lifesteal: a.lifestealOuter ?? 0 } } : {}),
     ...(a.bounceRange ? { bounceRange: a.bounceRange } : {}),
     ...(a.bounceRangeMax !== undefined ? { bounceRangeMax: a.bounceRangeMax } : {}),
@@ -328,6 +344,8 @@ type DashAction = Extract<FighterAction, { kind: 'dash' }>;
 const NEVER = -9999;
 /** 사라진 골렘은 다시 나타나지 않는다(다음 소환에서 같은 개체를 다시 세운다) */
 const GOLEM_NEVER = 1e9;
+/** ARCADE 탄 visual roll 범위(±라디안, 약 ±29도) */
+const ARCADE_ROLL_MAX = 0.5;
 
 export class Sim implements SimView {
   /** 경기 진행 상태(점수·시간). teamfight 규칙은 Gameplay 담당 */
@@ -341,6 +359,13 @@ export class Sim implements SimView {
   traps: Trap[] = [];
   /** 구속 영역(VELIKA 궁극기). 규칙은 Gameplay 담당 */
   cages: Cage[] = [];
+  /** 접촉 폭탄(MITE). 양 팀 모두에게 보인다 */
+  mines: Mine[] = [];
+  private nextSet = 1;
+  /** MITE 머리 길찾기 캐시(머리 id → 계산한 틱·목표 타일·타일 중심 경로) */
+  private readonly headPaths = new Map<EntityId, { tick: number; gx: number; gy: number; path: Vec2[] }>();
+  /** 이번 피해를 준 쪽의 위치(ARCADE 영역 판정). 소환물이 준 피해일 때만 켠다. 없으면 sourceId의 유닛 */
+  private damageOrigin: Unit | null = null;
   match: MatchState = { mode: 'training', score: [0, 0], targetScore: 0, ticksLeft: -1, winner: null };
   readonly grid: Grid;
   readonly rng: Rng;
@@ -480,10 +505,12 @@ export class Sim implements SimView {
     const over = this.over;
     if (!over) for (const u of this.units) if (!u.alive && this.tick >= u.respawnTick) this.respawn(u);
     for (const u of this.units) if (u.alive) this.stepKnockback(u);
+    this.stepArcade();
     for (const u of this.units) if (u.alive && u.type === 'fighter') this.stepFighter(u, over ? undefined : inputs.get(u.id));
     if (!over) for (const u of this.units) if (u.alive && u.type === 'dummy') this.stepDummy(u);
     if (!over) this.stepCages();
     if (!over) this.stepTraps();
+    if (!over) this.stepMines();
     this.stepShockwaves();
     this.stepProjectiles();
     this.stepLobs();
@@ -1055,6 +1082,14 @@ export class Sim implements SimView {
       trapSpots = this.planTraps(f, spec, dir, ratio);
       if (!trapSpots.length) return;
     }
+    // MITE 평타: 놓을 수 있는 폭탄 자리가 하나도 없으면 취소(탄창 유지)
+    let minePlan: { center: Vec2; spots: Vec2[] } | null = null;
+    if (!isSuper && spec.kind === 'mine') {
+      minePlan = this.planMines(f, spec.mine!, dir, ratio, spec.range);
+      if (!minePlan.spots.length) return;
+    }
+    // MITE 궁극기: 머리가 이미 나가 있으면(머리 없음) 쓸 수 없다(게이지 유지). CHAINER 복사는 본체에 머리가 없으므로 해당 없음
+    if (isSuper && spec.kind === 'head' && f.headless && !superSourceId) return;
     if (isSuper) {
       f.superCharge = 0;
       // VELIKA: 벽에 붙어 있다가 R을 쓰면 E는 거기서 끝난다(쿨다운 시작)
@@ -1166,6 +1201,15 @@ export class Sim implements SimView {
       case 'cage':
         this.startCageLeap(f, spec, cageTarget!);
         break;
+      case 'mine':
+        this.throwMines(f, spec, dir, minePlan!);
+        break;
+      case 'head':
+        this.throwHead(f, spec, dir);
+        break;
+      case 'cabinet':
+        this.deployCabinet(f, spec, dir, ratio);
+        break;
     }
     this.heavyNext = false;
   }
@@ -1256,7 +1300,7 @@ export class Sim implements SimView {
 
   /** 소환물인가(골렘, 또는 ownerId가 있는 포탑). 연습장 turret 더미는 ownerId가 없어 소환물이 아니다 */
   private isSummon(u: Unit): boolean {
-    return u.type === 'dummy' && (u.behavior === 'golem' || (u.behavior === 'turret' && u.ownerId !== undefined));
+    return u.type === 'dummy' && (u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || (u.behavior === 'turret' && u.ownerId !== undefined));
   }
 
   /** SPARK 포탑(ownerId가 있는 turret 더미)인가 */
@@ -1476,6 +1520,388 @@ export class Sim implements SimView {
     if (hits > 0 && owner?.type === 'fighter' && owner.alive && !t.superSourceId) this.addSuperCharge(owner, T.chargePerEnemy * hits);
   }
 
+  // ───────────── MITE 평타: 접촉 폭탄 ─────────────
+
+  /** 중심 center 둘레 정sides각형(외접 반지름 R = spacing / (2 sin(π/sides)), 꼭짓점 하나가 phase 방향)의 꼭짓점 중 맵 밖·이동 불가 타일을 뺀 자리 */
+  private polygonSpots(center: Vec2, sides: number, spacing: number, phase: number): Vec2[] {
+    const R = spacing / (2 * Math.sin(Math.PI / sides));
+    const spots: Vec2[] = [];
+    for (let k = 0; k < sides; k++) {
+      const a = phase + (k * Math.PI * 2) / sides;
+      const p = { x: center.x + Math.cos(a) * R, y: center.y + Math.sin(a) * R };
+      if (p.x < 0 || p.y < 0 || p.x >= this.grid.width || p.y >= this.grid.height) continue;
+      if (this.grid.blocksMovement(Math.floor(p.x), Math.floor(p.y))) continue;
+      spots.push(p);
+    }
+    return spots;
+  }
+
+  /** 폭탄 자리 계산(상태를 바꾸지 않는다). 조준 지점 = dir 방향 range×ratio(최소 LOB_MIN_DIST). 벽 너머도 되고, 이동 불가 꼭짓점만 건너뛴다 */
+  private planMines(f: Fighter, mk: NonNullable<AttackDef['mine']>, dir: number, ratio: number, range: number): { center: Vec2; spots: Vec2[] } {
+    const d = Math.max(LOB_MIN_DIST, Math.min(range, range * Math.max(0, Math.min(1, ratio))));
+    const center = this.clampToMap({ x: f.pos.x + Math.cos(dir) * d, y: f.pos.y + Math.sin(dir) * d });
+    return { center, spots: this.polygonSpots(center, mk.sides, mk.spacing, dir) };
+  }
+
+  /** 폭탄 세트를 만든다(착지는 flightSec 뒤). 이전 폭탄은 지우지 않는다 */
+  private makeMineSet(owner: Fighter, mk: NonNullable<AttackDef['mine']>, spots: Vec2[], flightSec: number, hex: boolean): { setId: number; ids: EntityId[]; landTick: number } {
+    const setId = this.nextSet++;
+    const landTick = this.tick + Math.max(1, secToTicks(flightSec));
+    const expireTick = landTick + Math.max(1, secToTicks(mk.lifeSec));
+    const ids: EntityId[] = [];
+    for (const p of spots) {
+      const id = this.nextId++;
+      ids.push(id);
+      this.mines.push({ id, type: 'mine', ownerId: owner.id, team: owner.team, pos: { ...p }, radius: mk.radius, setId, throwTick: this.tick, landTick, expireTick, ...(hex ? { hex: true } : {}) });
+    }
+    return { setId, ids, landTick };
+  }
+
+  private throwMines(f: Fighter, spec: ShotSpec, dir: number, plan: { center: Vec2; spots: Vec2[] }) {
+    const mk = spec.mine;
+    if (!mk) return;
+    const from = { ...f.pos };
+    const { setId, ids, landTick } = this.makeMineSet(f, mk, plan.spots, mk.flightSec, false);
+    this.events.push({ type: 'mineThrow', unitId: f.id, setId, mineIds: ids, from, to: { ...plan.center }, dir, landTick });
+    this.events.push({ type: 'mineSetPlaced', unitId: f.id, setId, mineIds: ids, pos: { ...plan.center }, from, shape: 'triangle', landTick });
+  }
+
+  /**
+   * 폭탄 한 틱(mines 배열 순서 = 결정적). 착지한 폭탄: 수명이 다 되면 피해 없이 소멸(mineBlast auto),
+   * 아니면 적 파이터·허수아비(소환물 제외, 몸 중심이 반지름 안)가 닿으면 즉시 폭발해 가장 가까운(같으면 units 순서가 앞선) 1명만 피해.
+   * 한 폭탄이 터져도 나머지는 그대로다(겹친 폭탄은 다음 틱에 각자 닿은 적에게 터진다)
+   */
+  private stepMines() {
+    if (!this.mines.length) return;
+    const mk = getFighter('mite').attack.mine!;
+    const gone: Array<{ m: Mine; target: Unit | null }> = [];
+    for (const m of this.mines) {
+      if (this.tick < m.landTick) continue;
+      if (this.tick >= m.expireTick) {
+        gone.push({ m, target: null });
+        continue;
+      }
+      let best: Unit | null = null;
+      let bestD = Infinity;
+      for (const u of this.units) {
+        if (!isHittable(u) || u.team === m.team || this.isSummon(u)) continue;
+        const d = dist(u.pos, m.pos);
+        if (d <= m.radius && d < bestD) {
+          best = u;
+          bestD = d;
+        }
+      }
+      if (best) gone.push({ m, target: best });
+    }
+    if (!gone.length) return;
+    this.mines = this.mines.filter((m) => !gone.some((g) => g.m === m));
+    for (const { m, target } of gone) {
+      if (!target) {
+        this.events.push({ type: 'mineBlast', mineId: m.id, unitId: m.ownerId, pos: { ...m.pos }, auto: true, targetId: null, radius: mk.blastRadius });
+        continue;
+      }
+      this.events.push({ type: 'mineBlast', mineId: m.id, unitId: m.ownerId, pos: { ...m.pos }, auto: false, targetId: target.id, radius: 0 });
+      const owner = this.getUnit(m.ownerId);
+      if (!target.alive) continue; // 같은 틱 앞선 폭탄에 이미 쓰러졌다
+      const dead = !owner || !owner.alive;
+      if (dead) this.suppressCharge = true;
+      this.damage(target, getFighter('mite').attack.damage, m.ownerId, false);
+      this.suppressCharge = false;
+    }
+  }
+
+  // ───────────── MITE 궁극기: 시한폭탄 머리 ─────────────
+
+  /** 머리를 던진다: MITE 본체는 headless가 되고, 머리 개체(소환물)가 가장 가까운 적을 쫓는다. 소유자당 머리 1개(CHAINER 복사로 다시 던지면 이전 머리를 지운다) */
+  private throwHead(f: Fighter, spec: ShotSpec, dir: number) {
+    const hk = spec.head;
+    if (!hk) return;
+    const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * hk.spawnDist, y: f.pos.y + Math.sin(dir) * hk.spawnDist });
+    const pos = this.findLanding(f.pos, want, hk.radius);
+    const hp = Math.round(hk.hp * powerMult(f.power));
+    let g = this.units.find((u): u is SimDummy => u.type === 'dummy' && u.behavior === 'head' && u.ownerId === f.id);
+    const replaced = !!g && g.alive;
+    if (!g) {
+      g = {
+        id: this.nextId++,
+        type: 'dummy',
+        behavior: 'head',
+        team: f.team,
+        pos: { ...pos },
+        spawn: { ...pos },
+        radius: hk.radius,
+        hp,
+        maxHp: hp,
+        alive: true,
+        respawnTick: GOLEM_NEVER,
+        facing: dir,
+        lastCombatTick: NEVER,
+        knock: null,
+      };
+      this.addUnit(g);
+    }
+    g.team = f.team;
+    g.pos = { ...pos };
+    g.spawn = { ...pos };
+    g.radius = hk.radius;
+    g.hp = hp;
+    g.maxHp = hp;
+    g.alive = true;
+    g.respawnTick = GOLEM_NEVER;
+    g.facing = dir;
+    g.lastCombatTick = NEVER;
+    g.knock = null;
+    g.stunnedUntilTick = undefined;
+    g.ownerId = f.id;
+    g.chaseTargetId = undefined;
+    if (spec.superSourceId) g.superSourceId = spec.superSourceId;
+    else g.superSourceId = undefined;
+    this.headPaths.delete(g.id);
+    if (!spec.superSourceId) f.headless = true;
+    this.events.push({ type: 'headThrown', unitId: f.id, headId: g.id, from: { ...f.pos }, pos: { ...pos }, dir, replaced });
+  }
+
+  /** 이 틱에 머리가 다시 돋는다: 소유자가 MITE 본인(복사 아님)이면 headless를 푼다 */
+  private regrowHead(h: SimDummy) {
+    if (h.superSourceId || h.ownerId === undefined) return;
+    const owner = this.getUnit(h.ownerId);
+    if (owner?.type === 'fighter' && owner.headless) {
+      owner.headless = undefined;
+      this.events.push({ type: 'headRegrow', unitId: owner.id });
+    }
+  }
+
+  /** 머리가 적에게 맞아 부서졌다(터지지 않는다) */
+  private headDied(h: Unit) {
+    const d = h as SimDummy;
+    this.headPaths.delete(d.id);
+    if (d.ownerId !== undefined) this.events.push({ type: 'headKilled', headId: d.id, unitId: d.ownerId, pos: { ...d.pos } });
+    this.regrowHead(d);
+  }
+
+  /** 길이 막히지 않았는가(원 반지름 r로 a→b를 훑는다, 이동 불가 타일 기준) */
+  private moveClear(a: Vec2, b: Vec2, r: number): boolean {
+    const n = Math.max(1, Math.ceil(dist(a, b) / 0.2));
+    for (let i = 1; i <= n; i++) {
+      const p = lerpVec(a, b, i / n);
+      if (circleBlocked(this.grid, p.x, p.y, r)) return false;
+    }
+    return true;
+  }
+
+  /** from 타일 → to 타일 4방향 최단 경로(타일 중심 목록, 시작 타일 제외). 결정적(이웃 순서 고정). 못 가면 빈 배열 */
+  private findPath(from: Vec2, to: Vec2): Vec2[] {
+    const W = this.grid.width;
+    const H = this.grid.height;
+    const sx = Math.max(0, Math.min(W - 1, Math.floor(from.x)));
+    const sy = Math.max(0, Math.min(H - 1, Math.floor(from.y)));
+    const gx = Math.max(0, Math.min(W - 1, Math.floor(to.x)));
+    const gy = Math.max(0, Math.min(H - 1, Math.floor(to.y)));
+    const start = sy * W + sx;
+    const goal = gy * W + gx;
+    if (start === goal) return [];
+    const prev = new Int32Array(W * H).fill(-2);
+    const queue = new Int32Array(W * H);
+    let qh = 0;
+    let qt = 0;
+    queue[qt++] = start;
+    prev[start] = -1;
+    const DX = [1, -1, 0, 0];
+    const DY = [0, 0, 1, -1];
+    while (qh < qt && prev[goal] === -2) {
+      const cur = queue[qh++]!;
+      const cx = cur % W;
+      const cy = (cur - cx) / W;
+      for (let k = 0; k < 4; k++) {
+        const nx = cx + DX[k]!;
+        const ny = cy + DY[k]!;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const ni = ny * W + nx;
+        if (prev[ni] !== -2 || this.grid.blocksMovement(nx, ny)) continue;
+        prev[ni] = cur;
+        queue[qt++] = ni;
+      }
+    }
+    if (prev[goal] === -2) return [];
+    const path: Vec2[] = [];
+    for (let c = goal; c !== start; c = prev[c]!) path.push({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
+    return path.reverse();
+  }
+
+  /** 머리가 지금 향할 곳: 곧장 갈 수 있으면 목표, 아니면 길찾기 경로에서 곧장 갈 수 있는 가장 먼 지점(5틱마다 다시 계산) */
+  private headWaypoint(d: SimDummy, goal: Vec2): Vec2 {
+    if (this.moveClear(d.pos, goal, d.radius)) return goal;
+    const gx = Math.floor(goal.x);
+    const gy = Math.floor(goal.y);
+    let c = this.headPaths.get(d.id);
+    if (!c || this.tick - c.tick >= 5 || c.gx !== gx || c.gy !== gy) {
+      c = { tick: this.tick, gx, gy, path: this.findPath(d.pos, goal) };
+      this.headPaths.set(d.id, c);
+    }
+    for (let i = c.path.length - 1; i >= 0; i--) if (this.moveClear(d.pos, c.path[i]!, d.radius)) return c.path[i]!;
+    return c.path[0] ?? goal;
+  }
+
+  /**
+   * 머리 한 틱: 쫓던 적이 아직 유효(살아 있고 보이는 비소환물 적)하면 계속, 아니면 가장 가까운 적으로 바꾼다(없으면 제자리).
+   * 속도 speed로 길을 돌아 쫓고, 몸이 닿은 적(소환물 제외)이 있으면 폭발한다. 기절·넉백 중에는 움직이지 않는다
+   */
+  private stepHead(d: SimDummy) {
+    if (d.knock || (d.stunnedUntilTick ?? 0) > this.tick) return;
+    const H = getFighter('mite').super.head!;
+    const valid = (u: Unit | undefined): u is Unit => !!u && isHittable(u) && u.team !== d.team && !this.isSummon(u) && isVisibleTo(this, u, d.team);
+    let target = d.chaseTargetId !== undefined ? this.getUnit(d.chaseTargetId) : undefined;
+    if (!valid(target)) {
+      target = undefined;
+      let best = Infinity;
+      for (const u of this.units) {
+        if (!valid(u)) continue;
+        const dd = dist(d.pos, u.pos);
+        if (dd < best) {
+          best = dd;
+          target = u;
+        }
+      }
+    }
+    d.chaseTargetId = target?.id;
+    if (!target) return;
+    const goal = this.headWaypoint(d, target.pos);
+    const toward = angleOf({ x: goal.x - d.pos.x, y: goal.y - d.pos.y });
+    d.facing = angleOf({ x: target.pos.x - d.pos.x, y: target.pos.y - d.pos.y });
+    const step = Math.min(H.speed * TICK_DT, dist(d.pos, goal));
+    if (step > 1e-6) {
+      for (const off of [0, 0.6, -0.6, 1.2, -1.2]) {
+        const a = toward + off;
+        const next = moveCircle(this.grid, d.pos, d.radius, Math.cos(a) * step, Math.sin(a) * step);
+        if (dist(next, d.pos) >= step * 0.5) {
+          d.pos = next;
+          break;
+        }
+      }
+    }
+    // 닿으면 폭발: 가장 가까이 닿은 비소환물 적 1명
+    let touched: Unit | null = null;
+    let bestD = Infinity;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === d.team || this.isSummon(u)) continue;
+      const dd = dist(d.pos, u.pos);
+      if (dd <= d.radius + u.radius && dd < bestD) {
+        touched = u;
+        bestD = dd;
+      }
+    }
+    if (touched) this.blastHead(d, touched, H);
+  }
+
+  /** 머리 폭발: 반경 안 모든 적(소환물 포함)에게 피해 + 넉백, 머리 개체는 사라지고 MITE 머리가 돋는다. 진화 MITE(복사 제외)면 그 자리에 육각형 폭탄 */
+  private blastHead(d: SimDummy, touched: Unit, H: NonNullable<SuperDef['head']>) {
+    const ownerId = d.ownerId ?? d.id;
+    const owner = this.getUnit(ownerId);
+    this.events.push({ type: 'headBlast', headId: d.id, unitId: ownerId, pos: { ...d.pos }, radius: H.blastRadius, targetId: touched.id });
+    this.damageOrigin = d;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === d.team) continue;
+      if (dist(u.pos, d.pos) > H.blastRadius + u.radius) continue;
+      this.damage(u, H.damage, ownerId, true, d.superSourceId);
+      if (this.over || !u.alive) continue;
+      this.applyKnockback(u, u.pos.x - d.pos.x, u.pos.y - d.pos.y, H.knockback, 0);
+    }
+    this.damageOrigin = null;
+    const at = { ...d.pos };
+    d.alive = false;
+    d.hp = 0;
+    d.knock = null;
+    d.chaseTargetId = undefined;
+    this.headPaths.delete(d.id);
+    this.events.push({ type: 'death', unitId: d.id, pos: { ...at } });
+    this.regrowHead(d);
+    if (!this.over && owner?.type === 'fighter' && owner.evolved && owner.fighterId === 'mite' && !d.superSourceId) {
+      const E = EVOLUTION_ABILITY.mite;
+      const mk = getFighter('mite').attack.mine!;
+      const spots = this.polygonSpots(at, E.sides, E.spacing, 0);
+      if (spots.length) {
+        const { setId, ids, landTick } = this.makeMineSet(owner, mk, spots, mk.flightSec, true);
+        this.events.push({ type: 'mineSetPlaced', unitId: owner.id, setId, mineIds: ids, pos: at, from: at, shape: 'hexagon', landTick });
+      }
+    }
+  }
+
+  // ───────────── ARCADE 궁극기: 오락실 기계 ─────────────
+
+  /** 기계 설치: 조준 지점(최대 maxAimRange칸, 벽 너머 가능, 막힌 자리면 가까운 빈 곳)에 세운다. 시전자당 1대(다시 세우면 이전 기계는 사라진다) */
+  private deployCabinet(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
+    const c = spec.cabinet;
+    if (!c) return;
+    const aimDist = Math.min(c.maxAimRange, spec.range) * Math.max(0, Math.min(1, ratio));
+    const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * aimDist, y: f.pos.y + Math.sin(dir) * aimDist });
+    const pos = this.findLanding(f.pos, want, c.radius);
+    const hp = Math.round(c.hp * powerMult(f.power));
+    let g = this.units.find((u): u is SimDummy => u.type === 'dummy' && u.behavior === 'cabinet' && u.ownerId === f.id);
+    const replaced = !!g && g.alive;
+    if (!g) {
+      g = {
+        id: this.nextId++,
+        type: 'dummy',
+        behavior: 'cabinet',
+        team: f.team,
+        pos: { ...pos },
+        spawn: { ...pos },
+        radius: c.radius,
+        hp,
+        maxHp: hp,
+        alive: true,
+        respawnTick: GOLEM_NEVER,
+        facing: dir,
+        lastCombatTick: NEVER,
+        knock: null,
+      };
+      this.addUnit(g);
+    }
+    g.team = f.team;
+    g.pos = { ...pos };
+    g.spawn = { ...pos };
+    g.radius = c.radius;
+    g.hp = hp;
+    g.maxHp = hp;
+    g.alive = true;
+    g.respawnTick = GOLEM_NEVER;
+    g.facing = dir;
+    g.lastCombatTick = NEVER;
+    g.knock = null;
+    g.stunnedUntilTick = undefined;
+    g.ownerId = f.id;
+    g.superSourceId = spec.superSourceId;
+    this.events.push({ type: 'cabinetDeployed', unitId: f.id, cabinetId: g.id, pos: { ...pos }, replaced, auraRadius: c.auraRadius });
+  }
+
+  /** 살아 있는 아군 기계 중 영역(중심 거리 ≤ auraRadius)에 p가 들어 있는 것(없으면 null) */
+  private cabinetAt(team: Team, p: Vec2): SimDummy | null {
+    const C = getFighter('arcade').super.cabinet!;
+    for (const u of this.units) {
+      if (u.type === 'dummy' && u.behavior === 'cabinet' && u.alive && u.team === team && dist(u.pos, p) <= C.auraRadius) return u as SimDummy;
+    }
+    return null;
+  }
+
+  /** 피해를 준 쪽이 아군 기계 영역 안이면 1 + damageBonus(영역이 여럿이어도 한 번만). 소환물이 준 피해는 소환물 위치 기준 */
+  private arcadeMult(origin: Unit | undefined | null): number {
+    if (!origin || !origin.alive || !this.units.some((u) => u.type === 'dummy' && u.behavior === 'cabinet' && u.alive)) return 1;
+    return this.cabinetAt(origin.team, origin.pos) ? 1 + getFighter('arcade').super.cabinet!.damageBonus : 1;
+  }
+
+  /** 매 틱 시작: 영역 안 아군에게 arcadeBuffed(표시)와, 진화 ARCADE(복사 제외)의 기계면 arcadeSpeed(이동 +25%)를 건다 */
+  private stepArcade() {
+    let any = false;
+    for (const u of this.units) if (u.type === 'dummy' && u.behavior === 'cabinet' && u.alive) any = true;
+    for (const u of this.units) {
+      if (u.type !== 'fighter') continue;
+      const cab = any && u.alive ? this.cabinetAt(u.team, u.pos) : null;
+      u.arcadeBuffed = cab ? true : undefined;
+      const owner = cab && cab.ownerId !== undefined ? this.getUnit(cab.ownerId) : undefined;
+      u.arcadeSpeed = cab && !cab.superSourceId && owner?.type === 'fighter' && owner.evolved && owner.fighterId === 'arcade' ? true : undefined;
+    }
+  }
+
   // ───────────── TOTEM 궁극기: 이끼 골렘 소환 ─────────────
 
   /**
@@ -1566,6 +1992,7 @@ export class Sim implements SimView {
       d.lastCombatTick = this.tick;
       this.events.push({ type: 'melee', unitId: d.id, isSuper: false, dir: toward, range: S.reach + d.radius, spreadDeg: 360 });
       this.suppressCharge = true;
+      this.damageOrigin = d;
       for (const u of this.units) {
         if (!isHittable(u) || u.team === d.team) continue;
         if (dist(d.pos, u.pos) - u.radius - d.radius > S.reach) continue;
@@ -1573,6 +2000,7 @@ export class Sim implements SimView {
         this.damage(u, S.damage, d.ownerId ?? d.id, false);
       }
       this.suppressCharge = false;
+      this.damageOrigin = null;
       return;
     }
     // 걷기: 곧장 가고, 막혔으면 조금씩 꺾어 본다(결정적인 순서)
@@ -2584,6 +3012,13 @@ export class Sim implements SimView {
         // 부채꼴 순차 발사(SNARE): 발 순서대로 -spread/2 ... +spread/2. 기준 방향 act.dir은 발사 시작 순간에 고정돼 있다
         const k = index / (spec.count - 1) - 0.5;
         this.spawnShot(f, spec, act.dir + k * ((spec.spreadDeg * Math.PI) / 180), side);
+      } else if (spec.spreadJitterDeg) {
+        // ARCADE: 발사 순간마다 조준 방향에 ±spreadJitterDeg 시드 난수 퍼짐 + 탄마다 다른 roll.
+        // 발사 시각(act.nextTick)이 틱 사이면 그만큼 앞서 간 자리에서 시작해 탄 사이 간격이 틱 단위로 흔들리지 않는다
+        const jitter = (this.rng.next() * 2 - 1) * ((spec.spreadJitterDeg * Math.PI) / 180);
+        const roll = (this.rng.next() * 2 - 1) * ARCADE_ROLL_MAX;
+        const lead = Math.max(0, this.tick - act.nextTick) * TICK_DT * spec.projectileSpeed;
+        this.spawnShot(f, spec, act.dir + jitter, side, 1, undefined, { roll, lead });
       } else this.spawnShot(f, spec, act.dir, side);
       act.remaining--;
       act.nextTick += interval;
@@ -2596,7 +3031,7 @@ export class Sim implements SimView {
    * 직선 투사체 하나. 몸 중심에서 출발한다(벽에 붙어 있어도 벽 안에서 시작하지 않게).
    * lateral: 진행 방향 기준 옆으로 띄우는 거리(+ = 진행 방향의 오른쪽, 화면 기준).
    */
-  private spawnShot(owner: Unit, spec: ShotSpec, dir: number, lateral: number, speedMul = 1, groupId?: number) {
+  private spawnShot(owner: Unit, spec: ShotSpec, dir: number, lateral: number, speedMul = 1, groupId?: number, extra?: { roll: number; lead: number }) {
     const baseRadius = spec.projectileRadius ?? (spec.isSuper ? SUPER_PROJECTILE_RADIUS : PROJECTILE_RADIUS);
     const heavy = this.heavyNext && !spec.isSuper;
     const radius = heavy ? baseRadius * EVOLUTION_ABILITY.orbit.hitRadiusMult : baseRadius;
@@ -2604,12 +3039,20 @@ export class Sim implements SimView {
     const lat = Math.sign(lateral) * Math.min(Math.abs(lateral), maxLat);
     const c = Math.cos(dir);
     const s = Math.sin(dir);
+    let start = { x: owner.pos.x - s * lat, y: owner.pos.y + c * lat };
+    if (extra && extra.lead > 1e-9) {
+      const ahead = { x: start.x + c * extra.lead, y: start.y + s * extra.lead };
+      // 벽 앞에 붙어 쏠 때는 앞서 간 자리가 벽 안일 수 있다: 그때는 몸 중심에서 그대로 시작
+      if (!circleBlocked(this.grid, ahead.x, ahead.y, Math.min(PROJECTILE_RADIUS, baseRadius))) start = ahead;
+    }
     this.projectiles.push({
       id: this.nextId++,
       type: 'projectile',
       ownerId: owner.id,
       team: owner.team,
-      pos: { x: owner.pos.x - s * lat, y: owner.pos.y + c * lat },
+      pos: start,
+      ...(extra ? { roll: extra.roll } : {}),
+      ...(spec.projectileLength ? { length: spec.projectileLength } : {}),
       vel: fromAngle(dir, spec.projectileSpeed * speedMul),
       radius,
       ...(radius > PROJECTILE_RADIUS + 1e-6 && !spec.isSuper ? { wallRadius: Math.min(PROJECTILE_RADIUS, baseRadius) } : {}),
@@ -2957,6 +3400,11 @@ export class Sim implements SimView {
       this.stepSentry(d as SimDummy);
       return;
     }
+    if (d.behavior === 'head') {
+      this.stepHead(d as SimDummy);
+      return;
+    }
+    if (d.behavior === 'cabinet') return; // 기계는 가만히 서 있다(영역은 stepArcade·damage가 읽는다)
     if ((d as SimDummy).knock) return; // 밀려나는 중에는 아무것도 하지 않는다
     if ((d.stunnedUntilTick ?? 0) > this.tick) return; // 기절 중에도
     if (d.behavior === 'patrol') this.stepPatrol(d);
@@ -3280,9 +3728,13 @@ export class Sim implements SimView {
       amount = Math.round(amount * mult);
       this.events.push({ type: 'bounceBoost', unitId: sourceId, targetId: u.id, mult });
     }
-    if (p.creditId !== undefined) this.suppressCharge = true;
+    if (p.creditId !== undefined) {
+      this.suppressCharge = true;
+      this.damageOrigin = this.getUnit(p.ownerId) ?? null; // 포탑이 준 피해는 포탑 위치로 ARCADE 영역을 판정
+    }
     this.damage(u, amount, sourceId, p.isSuper, p.superSourceId);
     this.suppressCharge = false;
+    this.damageOrigin = null;
     this.nextHitCrit = false;
     if (p.chain) this.chainFrom(p, u, sourceId);
     if (owner?.type === 'fighter' && owner.evolved) this.evolveOnProjectileHit(owner, p, u);
@@ -3532,7 +3984,7 @@ export class Sim implements SimView {
     const src = this.getUnit(sourceId);
     if (scaleByPower && src?.type === 'fighter' && src.power && src.power > 1) amount = Math.round(amount * powerMult(src.power));
     // 진화: 레벨 배율 뒤에 모든 피해 ×1.1(대상 최대 체력 비례분 포함. 비례분의 대상 체력은 진화 후 u.maxHp 그대로)
-    amount = Math.round(amount * this.evolveMult(src) * this.cageBonusMult(src, u));
+    amount = Math.round(amount * this.evolveMult(src) * this.cageBonusMult(src, u) * this.arcadeMult(this.damageOrigin ?? src));
     // BASTION 방패: 받는 피해 감소(레벨 배율을 먼저 곱한 뒤 줄인다. 화면의 피해 숫자도 줄어든 값)
     if (u.type === 'fighter' && (u.damageReduceUntilTick ?? 0) > this.tick) amount = Math.round(amount * (1 - (u.damageReduceAmount ?? 0)));
     if (amount <= 0) return 0;
@@ -3591,6 +4043,8 @@ export class Sim implements SimView {
     u.empowerLeft = undefined;
     u.cageQ2 = undefined;
     u.sweep = undefined;
+    // MITE: 죽거나 부활하면 머리가 다시 있다(이미 던진 머리 개체는 남아 있을 수 있다)
+    u.headless = undefined;
   }
 
   /** 연쇄 구슬(원래 평타 구슬만, 연쇄 중인 구슬 제외)이 내 포탑에 닿는가: SPARK 자기 포탑 치유 */
@@ -3634,6 +4088,8 @@ export class Sim implements SimView {
       (u as SimDummy).knock = null;
     }
     this.events.push({ type: 'death', unitId: u.id, pos: { ...u.pos } });
+    if (u.type === 'dummy' && u.behavior === 'head') this.headDied(u);
+    if (u.type === 'dummy' && u.behavior === 'cabinet' && u.ownerId !== undefined) this.events.push({ type: 'cabinetBroken', cabinetId: u.id, unitId: u.ownerId, pos: { ...u.pos } });
     this.dropCages(u);
     this.evolveOnKill(u, sourceId);
     if (u.type === 'fighter') this.dropCrystals(u);
@@ -3650,7 +4106,7 @@ export class Sim implements SimView {
     if (!isHittable(u) || distance <= 0 || this.over) return;
     // 돌진 중, 그리고 VELIKA의 끌려가기(외부 이동)는 넉백을 무시한다
     if (u.type === 'fighter' && (u.action?.kind === 'dash' || u.action?.kind === 'pull')) return;
-    if (this.isSentry(u)) return; // 설치된 포탑은 밀리지 않는다
+    if (this.isSentry(u) || (u.type === 'dummy' && u.behavior === 'cabinet')) return; // 설치된 포탑·기계는 밀리지 않는다
     let l = Math.hypot(dirX, dirY);
     if (l < 1e-6) {
       dirX = Math.cos(fallbackDir);

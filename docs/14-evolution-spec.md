@@ -40,6 +40,8 @@
 | SPARK | 포탑이 0.2초마다 500 피해, 궁극기 충전 속도 +20% | **해석**: 포탑의 발사 간격 0.5초 → 0.2초(6틱), 한 발 피해 data 250(11레벨 500, 기존과 같음 — 간격만 빨라짐), 공통 ×1.1. 궁극기 충전은 SPARK의 모든 충전량(적중·피격) ×1.2. 설치 직후 지연·사거리·체력은 불변. 수치 `EVOLUTION_ABILITY.spark`, 공용 `superChargeMult(f)` |
 | SNARE | 궁극기 덫의 폭발에 넉백 대신 2초 기절이 붙는다 | **해석**: 진화한 SNARE(CHAINER가 복사한 덫은 해당 없음)의 덫 폭발은 범위 안 적에게 넉백을 주지 않고 `stunnedUntilTick = 폭발 틱 + 60`(2초)을 건다(`stun` 사건, 진행 중이던 행동은 끊긴다). 피해는 공통 ×1.1(11레벨 1600 → 1760). 소환물·연습장 더미도 기절한다. 진화하지 않으면 넉백 1.25만. 수치 `EVOLUTION_ABILITY.snare = { stunSec: 2 }`, 설명 `EVOLUTION_TEXT.snare`(19번째 능력) |
 | VELIKA | E2 돌진 기절 1.25초 + 구속 영역 안 대상에게 피해 +25% | **해석**: 진화한 VELIKA의 E2 돌진 기절 0.75초 → 1.25초(`stunSec` 대신 `e2StunSec`). R 구속 영역이 서 있는 동안 **그 영역의 대상**에게 주는 **VELIKA의 모든 피해**(기본·강화 평타 Q1·Q2·E2 돌진 포함)에 ×1.25가 공통 ×1.1과 **같은 반올림 안에서 곱해진다**(`cageBonusMult`). 영역이 풀리면 사라진다. CHAINER가 복사한 R·미진화는 해당 없음. 수치 `EVOLUTION_ABILITY.velika = { e2StunSec: 1.25, rTargetBonus: 0.25 }`, 설명 `EVOLUTION_TEXT.velika`(20번째 능력, 엔진·데이터 구현 완료 / 렌더·UI는 후속 단계) |
+| MITE | 궁극기 머리가 폭발하면 그 자리에 육각형 모양으로 폭탄 6개 | **해석**: 진화한 MITE(CHAINER 복사 제외)의 머리가 **폭발**했을 때(적이 부숴 사라진 경우 제외) 폭발 자리를 중심으로 한 변 1.6칸 정육각형 꼭짓점 6곳(이동 불가 타일은 건너뜀)에 평타 폭탄과 같은 성질(착지 0.3초 뒤 가동, 반지름 1.0, 닿으면 1명 단일 대상 1000×레벨×1.1, 5초 뒤 피해 없이 소멸)의 폭탄을 놓는다(`mineSetPlaced` shape 'hexagon'). 수치 `EVOLUTION_ABILITY.mite` |
+| ARCADE | 궁극기 영역 안 아군 이동 속도 +25% | **해석**: 진화한 ARCADE가 세운 기계(CHAINER 복사 제외)의 영역(반경 3) 안 **아군 전원(본인 포함)**의 이동 속도 ×1.25. `Fighter.arcadeSpeed`를 매 틱 채우고 `effectiveMoveSpeed`가 읽는다(다른 진화 속도와 곱). 수치 `EVOLUTION_ABILITY.arcade` |
 
 설명 텍스트는 `EVOLUTION_TEXT`(`src/data/evolution.ts`)와 같게 유지한다.
 
@@ -55,7 +57,7 @@
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 1 | 틀: 데이터·서버·코인·진화 API·경기 전달·엔진 공통(체력·피해) | 완료 |
-| 2 | 파이터별 능력 20개(20번째 VELIKA는 엔진·데이터 구현 완료, 렌더·UI는 후속 단계. 19번째 SNARE는 파이터 추가와 함께 엔진·데이터 구현 완료, 렌더·UI는 SNARE 3단계): **2-1단계(RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD)·2-2단계(GRIZZLE·PRISM·REAPER·FISTER·CHAINER·KARIA) 완료**, **2-3단계(TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK) 완료** → 능력 18개 모두 구현 | 완료 |
+| 2 | 파이터별 능력 22개(21·22번째 MITE·ARCADE는 파이터 추가와 함께 엔진·데이터 구현, 렌더·UI는 후속 단계. 20번째 VELIKA는 엔진·데이터 구현 완료, 렌더·UI는 후속 단계. 19번째 SNARE는 파이터 추가와 함께 엔진·데이터 구현 완료, 렌더·UI는 SNARE 3단계): **2-1단계(RIVET·VOLLEY·BOULDER·HINAKO·FUSE·SHARD)·2-2단계(GRIZZLE·PRISM·REAPER·FISTER·CHAINER·KARIA) 완료**, **2-3단계(TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK) 완료** → 능력 18개 모두 구현 | 완료 |
 | 3 | (옛 계획 3단계: UI) → 5단계에서 구현 | 5단계로 이동 |
 | 4 | 패치노트·버전 2.1.0 | 예정 |
 | 5 | UI·렌더·클라 예측: 진화 화면, 결과 코인, 연보라 원, 능력 연출, 조준·예측 정합, 가짜 계정 | 완료 |

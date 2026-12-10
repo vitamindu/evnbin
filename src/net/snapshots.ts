@@ -7,7 +7,7 @@
  *  - lob: startTick ≤ 틱 < endTick 인 것.
  *  - 가장 최근 snap보다 뒤를 물으면 조금만(maxExtrapolate 틱) 앞질러 그린다.
  */
-import type { Ball, EntityId, Lob, MatchState, Projectile, Shockwave, SimEvent, SimView, Unit, Vec2 , Crystal, Zone, Trap, Cage, Fighter } from '../game/types';
+import type { Ball, EntityId, Lob, MatchState, Projectile, Shockwave, SimEvent, SimView, Unit, Vec2 , Crystal, Zone, Trap, Cage, Mine, Fighter } from '../game/types';
 import { TICK_DT } from '../game/types';
 
 export interface BufferedSnap {
@@ -25,6 +25,8 @@ export interface BufferedSnap {
   traps?: readonly Trap[];
   /** VELIKA 구속 영역(움직이지 않는다) */
   cages?: readonly Cage[];
+  /** MITE 접촉 폭탄(움직이지 않는다) */
+  mines?: readonly Mine[];
   /** 파이터 볼의 공 */
   ball?: Ball | null;
   match: MatchState;
@@ -47,6 +49,7 @@ export class NetSimView implements SimView {
     readonly shockwaves: Shockwave[] = [],
     readonly traps: Trap[] = [],
     readonly cages: Cage[] = [],
+    readonly mines: Mine[] = [],
   ) {
     for (const u of units) this.byId.set(u.id, u);
   }
@@ -170,6 +173,7 @@ function fromSnap(s: BufferedSnap, tick: number): NetSimView {
     (s.shockwaves ?? []).map(copyWave),
     (s.traps ?? []).map((t) => ({ ...t })),
     (s.cages ?? []).map((c) => ({ ...c, pos: { ...c.pos } })),
+    (s.mines ?? []).map((m) => ({ ...m, pos: { ...m.pos } })),
   );
 }
 
@@ -255,7 +259,7 @@ function interpolate(a: BufferedSnap, b: BufferedSnap, t: number): NetSimView {
     if (l.startTick <= t && t < l.endTick) lobs.push({ ...l });
   }
 
-  return new NetSimView(t, units, projectiles, lobs, a.match, (b.crystals ?? []).map((c) => ({ ...c })), (b.zones ?? []).map((z) => ({ ...z })), lerpBall(a.ball ?? null, b.ball ?? null, t - a.tick, span), lerpWaves(a, b, t, span), (b.traps ?? []).map((x) => ({ ...x })), (b.cages ?? []).map((x) => ({ ...x, pos: { ...x.pos } })));
+  return new NetSimView(t, units, projectiles, lobs, a.match, (b.crystals ?? []).map((c) => ({ ...c })), (b.zones ?? []).map((z) => ({ ...z })), lerpBall(a.ball ?? null, b.ball ?? null, t - a.tick, span), lerpWaves(a, b, t, span), (b.traps ?? []).map((x) => ({ ...x })), (b.cages ?? []).map((x) => ({ ...x, pos: { ...x.pos } })), (b.mines ?? []).map((x) => ({ ...x, pos: { ...x.pos } })));
 }
 
 function extrapolate(prev: BufferedSnap | null, last: BufferedSnap, t: number): NetSimView {

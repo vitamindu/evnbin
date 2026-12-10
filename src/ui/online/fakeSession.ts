@@ -96,6 +96,9 @@ export class FakeOnlineSession implements BattleLike {
       get traps() {
         return sim.traps;
       },
+      get mines() {
+        return sim.mines;
+      },
       get ball() {
         return sim.ball;
       },
@@ -224,7 +227,7 @@ export class FakeOnlineSession implements BattleLike {
         if (src && dst && src.team !== dst.team) {
           this.stats.get(src.id)!.damage += e.damage;
           // 소환물(골렘, SPARK 포탑)을 부순 것은 처치로 세지 않는다
-          if (e.killed && !(dst.type === 'dummy' && (dst.behavior === 'golem' || (dst.behavior === 'turret' && dst.ownerId !== undefined)))) {
+          if (e.killed && !(dst.type === 'dummy' && dst.ownerId !== undefined)) {
             this.stats.get(src.id)!.kills++;
             if (this.ownRules) {
               const team = src.team as Team;
