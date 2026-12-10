@@ -6,7 +6,7 @@ import type { Trap, Vec2 } from '../../game/types';
  * - 화살: 가늘고 긴 막대 + 촉 + 깃 + 꼬리 줄기(탄환 색 규칙: 막대·꼬리는 팀 색 = 우리 파랑 / 상대 빨강), 발사 순간 잎 조각이 튀는 머즐
  * - 덫(docs/15 §4·§6): 소유 팀(소유자·아군)에게는 가동 전·후 모두 옅게 은신한 반투명 원으로 보이고,
  *   적 팀에게는 덫이 목록에 오더라도(서버가 깜빡이는 것만 보낸다) armed 상태는 아무것도 그리지 않는다.
- *   깜빡이는(blinking) 덫은 모두에게 경고 빛이 세 번 깜빡이고(상태 기반: blinkStartTick부터 6틱 간격), 폭발 범위 링이 같이 반짝인다.
+ *   깜빡이는(blinking) 덫은 모두에게 경고 빛이 세 번 깜빡이고(상태 기반: blinkStartTick부터 5틱 간격), 폭발 범위 링이 같이 반짝인다.
  *   폭발(trapBlast)은 먼지·잎 조각·충격 링. 덫이 그냥 사라질 때(새 설치로 교체 등)는 아무 흔적도 남기지 않는다.
  * 적에게 보이는 단서는 깜빡임뿐이다: 설치 이펙트(trapPlaced)는 소유 팀에게만 그린다.
  */
@@ -36,7 +36,7 @@ interface TrapView {
 
 /** 덫 폭발 반지름(패치 2.2.1: 1.5 → 1.0; 실제 폭발 이펙트는 trapBlast 사건의 radius를 쓴다). 덫 판정 반지름은 trap.radius(1.2) */
 export const TRAP_BLAST_RADIUS = 1.0;
-const TICKS_PER_BLINK = 6;
+const TICKS_PER_BLINK = 5;
 
 const DUST = '#cdbf9a';
 const LEAF_COLORS = ['#3f7d3a', '#7fd24a', '#b6ec6e', '#2c5a2a'];

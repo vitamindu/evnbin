@@ -1185,7 +1185,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 6,
       breaksWalls: false,
       knockback: 1.25,
-      trap: { count: 3, spacing: 1.6, radius: 1.2, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.0, damage: 800, knockback: 1.25, maxAimRange: 6, chargePerEnemy: 0.05, revealSec: 1, fadeSec: 0.5 },
+      trap: { count: 3, spacing: 1.6, radius: 1.2, armSec: 0.5, blinkCount: 3, blinkSec: 0.1667, blastRadius: 1.0, damage: 800, knockback: 1.25, maxAimRange: 6, chargePerEnemy: 0.05, revealSec: 1, fadeSec: 0.5 },
     },
   },
   {

@@ -81,9 +81,9 @@ describe('SNARE 스탯·분류', () => {
     expect(A.superChargePerHit).toBe(0.08);
   });
 
-  it('궁극기: trap, 덫 3개·한 변 1.6·판정 반지름 1.2·가동 0.5초·깜빡임 3번 0.2초·폭발 1.0·피해 800(11레벨 1600)·넉백 1.25·조준 6.0', () => {
+  it('궁극기: trap, 덫 3개·한 변 1.6·판정 반지름 1.2·가동 0.5초·깜빡임 3번 0.1667초(총 0.5초)·폭발 1.0·피해 800(11레벨 1600)·넉백 1.25·조준 6.0', () => {
     expect(S.kind).toBe('trap');
-    expect(T).toMatchObject({ count: 3, spacing: 1.6, radius: 1.2, armSec: 0.5, blinkCount: 3, blinkSec: 0.2, blastRadius: 1.0, damage: 800, knockback: 1.25, maxAimRange: 6, revealSec: 1, fadeSec: 0.5 });
+    expect(T).toMatchObject({ count: 3, spacing: 1.6, radius: 1.2, armSec: 0.5, blinkCount: 3, blinkSec: 0.1667, blastRadius: 1.0, damage: 800, knockback: 1.25, maxAimRange: 6, revealSec: 1, fadeSec: 0.5 });
     expect(T.damage * powerMult(11)).toBe(1600);
   });
 
@@ -311,7 +311,7 @@ describe('SNARE 덫 발동·폭발', () => {
     expect(ofType(evs2, 'trapBlink')).toEqual([{ type: 'trapBlink', trapId: s.trap0.id, pos: s.trap0.pos, step: 1 }]);
   });
 
-  it('밟으면 깜빡임 3번(0.2초 간격: 0·6·12틱) → 0.6초(18틱) 뒤 폭발. 폭발한 덫은 삭제된다', () => {
+  it('밟으면 깜빡임 3번(0.1667초 간격: 0·5·10틱) → 0.5초(15틱) 뒤 폭발. 폭발한 덫은 삭제된다', () => {
     const s = trapScene();
     runUntil(s.sim, () => s.sim.tick >= s.trap0.armTick - 1);
     s.mover.pos = { ...s.trap0.pos };
@@ -327,11 +327,11 @@ describe('SNARE 덫 발동·폭발', () => {
     }
     expect(log).toEqual([
       [0, 'blink', 1],
-      [6, 'blink', 2],
-      [12, 'blink', 3],
-      [18, 'blast'],
+      [5, 'blink', 2],
+      [10, 'blink', 3],
+      [15, 'blast'],
     ]);
-    expect(18 * TICK_DT).toBeCloseTo(T.blinkCount * T.blinkSec, 9);
+    expect(15 * TICK_DT).toBeCloseTo(T.blinkCount * T.blinkSec, 3);
     expect(s.sim.traps.map((t) => t.id)).not.toContain(s.trap0.id);
     expect(s.sim.traps).toHaveLength(2);
   });
@@ -489,23 +489,23 @@ describe('SNARE 덫 탈출 타이밍(이동 속도 2.4)', () => {
     return foe.maxHp - foe.hp;
   }
 
-  it('밟은 직후 곧장 반대로 달리면 피한다(밟는 경계 1.2 → 범위 밖 1.0+0.4까지 0.2칸이라 약 0.083초, 폭발까지 0.6초)', () => {
+  it('밟은 직후 곧장 반대로 달리면 피한다(밟는 경계 1.2 → 범위 밖 1.0+0.4까지 0.2칸이라 약 0.083초, 폭발까지 0.5초)', () => {
     expect(getFighter('spark').moveSpeed).toBe(2.4); // 도망가는 쪽은 이동 속도 2.4
     expect(escape(0)).toBe(0);
   });
 
-  it('여유는 14틱(약 0.47초): 14틱까지 쉬어도 피하고, 15틱(0.5초) 이상 늦으면 맞는다', () => {
-    expect(escape(14)).toBe(0);
-    expect(escape(15)).toBe(T.damage);
+  it('여유는 11틱(약 0.37초): 11틱까지 쉬어도 피하고, 12틱 이상 늦으면 맞는다', () => {
+    expect(escape(11)).toBe(0);
+    expect(escape(12)).toBe(T.damage);
     expect(escape(18)).toBe(T.damage);
   });
 
-  it('수치 확인: 밟는 경계에서 범위 밖까지 0.2칸 = 약 0.083초(2.5틱), 폭발까지 0.6초(18틱)', () => {
+  it('수치 확인: 밟는 경계에서 범위 밖까지 0.2칸 = 약 0.083초(2.5틱), 폭발까지 0.5초(15틱)', () => {
     const toEscape = (T.blastRadius + 0.4 - T.radius) / SNARE.moveSpeed;
     expect(toEscape).toBeCloseTo(0.0833, 3);
     expect(toEscape).toBeLessThan(T.blinkCount * T.blinkSec);
-    // 판정 경계(1.2)가 폭발 범위 끝(1.4)과 거의 같아서 밟는 순간 이미 거의 범위 밖이다. 남는 여유 ≈ 18틱 − 3틱 ≈ 15틱
-    expect((T.blinkCount * T.blinkSec - toEscape) / TICK_DT).toBeGreaterThan(15);
+    // 판정 경계(1.2)가 폭발 범위 끝(1.4)과 거의 같아서 밟는 순간 이미 거의 범위 밖이다. 남는 여유 ≈ 15틱 − 3틱 ≈ 12틱
+    expect((T.blinkCount * T.blinkSec - toEscape) / TICK_DT).toBeGreaterThan(12);
   });
 });
 
