@@ -238,14 +238,16 @@ export class SnareFx {
    * 덫 목록을 화면과 맞춘다(없어진 덫은 흔적 없이 지운다). 적 팀의 가동 전·가동된(armed) 덫은 그리지 않는다(서버가 안 보내지만 한 번 더 막는다).
    * 오프라인(fakeSession)은 모든 덫이 목록에 오므로 이 필터가 실제로 쓰인다.
    */
-  syncTraps(list: readonly Trap[], myTeam: number, teamColor: (team: number) => string) {
+  syncTraps(list: readonly Trap[], myTeam: number, teamColor: (team: number) => string): Trap[] {
     const seen = new Set<number>();
+    const fresh: Trap[] = [];
     for (const t of list) {
       seen.add(t.id);
       let v = this.traps.get(t.id);
       if (!v) {
         v = this.buildTrap(t, t.team === myTeam, teamColor(t.team));
         this.traps.set(t.id, v);
+        fresh.push(t);
       }
       v.trap = t;
       v.mine = t.team === myTeam;
@@ -255,6 +257,7 @@ export class SnareFx {
       this.removeTrap(v);
       this.traps.delete(id);
     }
+    return fresh;
   }
 
   private buildTrap(t: Trap, mine: boolean, teamColor: string): TrapView {
@@ -319,8 +322,9 @@ export class SnareFx {
         mBlastRing.opacity = 0.35 + 0.6 * flash;
         continue;
       }
-      // 대기(armed): 소유 팀에게만 옅게 보인다. 적에게는 그리지 않는다
-      if (!v.mine) {
+      // 대기(armed): 설치 직후 1초는 적·아군 모두 또렷하게, 이어 0.5초 동안 페이드. 이후 적에게는 안 그리고 아군은 옅은 은신 표시
+      const k = tickF <= tr.revealUntilTick ? 1 : tickF >= tr.fadeUntilTick ? 0 : 1 - (tickF - tr.revealUntilTick) / Math.max(1, tr.fadeUntilTick - tr.revealUntilTick);
+      if (!v.mine && k <= 0) {
         v.group.visible = false;
         continue;
       }
@@ -330,18 +334,21 @@ export class SnareFx {
       mBlastRing.opacity = 0;
       const armed = tickF >= tr.armTick;
       if (armed && v.armedAt < 0) v.armedAt = t;
-      // 가동 순간 짧게 번쩍(0.35초)하고 옅은 상태로 가라앉는다
-      const pop = armed ? clamp01(1 - (t - v.armedAt) / 0.35) : 0;
+      const pop = armed && v.mine ? clamp01(1 - (t - v.armedAt) / 0.35) : 0;
       const shimmer = 0.85 + 0.15 * Math.sin(t * 2.4 + tr.id);
-      const base = armed ? 1 : 0.5;
-      mDisc.opacity = (0.17 * shimmer + 0.25 * pop) * base;
-      mRing.opacity = (0.34 * shimmer + 0.4 * pop) * base;
-      mDot.opacity = (0.3 + 0.3 * pop) * base;
+      const base = armed || k > 0 ? 1 : 0.5;
+      // 옅은 은신(아군 평상시) ↔ 또렷한 공개(k)
+      const sub = { disc: 0.17 * shimmer + 0.25 * pop, ring: 0.34 * shimmer + 0.4 * pop, dot: 0.3 + 0.3 * pop };
+      const bright = { disc: 0.6, ring: 1, dot: 0.9 };
+      const mix = (lo: number, hi: number) => (v.mine ? lo + (hi - lo) * k : hi * k);
+      mDisc.opacity = mix(sub.disc, bright.disc) * base;
+      mRing.opacity = mix(sub.ring, bright.ring) * base;
+      mDot.opacity = mix(sub.dot, bright.dot) * base;
       v.ring.scale.setScalar(R * (1 + 0.12 * pop));
     }
   }
 
-  /** 덫 설치(소유 팀에게만): 설치 자리에 먼지와 잎이 살짝 일고 옅은 원이 스며든다 */
+  /** 덫이 처음 보일 때(공개 구간 안): 설치 자리에 먼지와 잎이 살짝 일고 옅은 원이 스며든다 */
   trapPlaced(spots: readonly Vec2[]) {
     for (const s of spots) {
       this.groundRing(s, 0.8, '#d4efc8', 0.4, 0.4, 0.08, true);

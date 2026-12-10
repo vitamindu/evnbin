@@ -144,28 +144,35 @@ test('궁극기: 덫 3개(아군에게 옅게 보임) → 적이 밟으면 깜�
   await expect.poll(async () => (await snareView(page)).visible, { timeout: 15_000 }).toBe(3);
   const mineOnly = (await snareView(page)).views;
   expect(mineOnly.every((v) => v.mine && v.state === 'armed')).toBe(true);
-  await page.waitForTimeout(600);
-  await shot(page, testInfo, 'snare-r-traps-ally.png');
+  await shot(page, testInfo, 'snare-r-traps-reveal.png'); // 공개 구간(설치 직후 1초): 또렷하게
+  await page.waitForFunction(() => { const b = (window as QaWindow).__fgBattle!; return b.sim.tick >= b.sim.traps[0]!.fadeUntilTick + 3; }, null, { timeout: 30_000 });
+  await shot(page, testInfo, 'snare-r-traps-ally.png'); // 페이드 뒤: 아군에게만 옅게
 
-  // 적 팀 시점 확인: 같은 덫 목록을 팀 1 시점으로 동기화하면 대기 중인 덫은 하나도 안 그려진다(오프라인 연습장 방어선)
+  // 적 팀 시점 확인(설치 직후 1초 공개 → 0.5초 페이드 → 비공개 → 깜빡임 때 다시 보임, 아군은 계속 보임)
   const enemyView = await page.evaluate(() => {
     const b = (window as QaWindow).__fgBattle!;
     const v = b.view as unknown as SnareView;
     const list = b.sim.traps.map((t) => ({ ...t }));
-    const out: { armedVisible: number; blinkVisible: number } = { armedVisible: -1, blinkVisible: -1 };
+    const out = { revealVisible: -1, fadedVisible: -1, blinkVisible: -1, allyLate: -1 };
+    const t0 = list[0]!.placedTick;
     v.snare.syncTraps(list, 1, () => '#e03030');
-    v.snare.update(b.sim.tick + 30, 5);
-    out.armedVisible = v.snare.visibleTraps;
-    const blinking = list.map((t, i) => (i === 0 ? { ...t, state: 'blinking', blinkStartTick: b.sim.tick, blinkUntilTick: b.sim.tick + 18 } : t));
+    v.snare.update(t0 + 5, 5); // 설치 직후 1초: 적에게도 또렷하게 보인다
+    out.revealVisible = v.snare.visibleTraps;
+    v.snare.update(t0 + 60, 6); // 1.5초 뒤: 적에게는 안 보인다
+    out.fadedVisible = v.snare.visibleTraps;
+    const blinking = list.map((t, i) => (i === 0 ? { ...t, state: 'blinking', blinkStartTick: t0 + 60, blinkUntilTick: t0 + 78 } : t));
     v.snare.syncTraps(blinking, 1, () => '#e03030');
-    v.snare.update(b.sim.tick + 3, 5);
-    out.blinkVisible = v.snare.visibleTraps;
-    // 원래대로(내 팀 시점)
-    v.snare.syncTraps(b.sim.traps.map((t) => ({ ...t })), 0, () => '#1e63f0');
+    v.snare.update(t0 + 63, 7);
+    out.blinkVisible = v.snare.visibleTraps; // 깜빡일 때는 다시 보인다
+    v.snare.syncTraps(list, 0, () => '#1e63f0'); // 아군 시점: 페이드 뒤에도 계속 보인다
+    v.snare.update(t0 + 60, 8);
+    out.allyLate = v.snare.visibleTraps;
     return out;
   });
-  expect(enemyView.armedVisible).toBe(0); // 적에게 대기 중인 덫은 아무것도 안 보인다
-  expect(enemyView.blinkVisible).toBe(1); // 깜빡이는 덫만 보인다
+  expect(enemyView.revealVisible).toBe(3);
+  expect(enemyView.fadedVisible).toBe(0); // 공개·페이드가 끝나면 적에게 대기 중인 덫은 아무것도 안 보인다
+  expect(enemyView.blinkVisible).toBe(1); // 깜빡이는 덫만 다시 보인다
+  expect(enemyView.allyLate).toBe(3);
 
   // 적(연습 허수아비)을 덫 위로 옮긴다 → 밟힘 → 깜빡임
   await page.evaluate(() => {

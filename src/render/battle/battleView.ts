@@ -555,7 +555,9 @@ export class BattleView {
       const live = new Set((sim.traps ?? []).map((t) => t.id));
       for (const id of this.trapTeam.keys()) if (!live.has(id)) this.trapTeam.delete(id);
     }
-    this.snare.syncTraps(sim.traps ?? [], myTeam, (team) => (team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!));
+    const freshTraps = this.snare.syncTraps(sim.traps ?? [], myTeam, (team) => (team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!));
+    const placedNow = freshTraps.filter((t) => t.state === 'armed' && sim.tick <= t.revealUntilTick && t.placedTick >= sim.tick - 2);
+    if (placedNow.length) this.snare.trapPlaced(placedNow.map((t) => t.pos));
 
     const lobSeen = new Set<EntityId>();
     for (const l of sim.lobs) {
@@ -953,13 +955,9 @@ export class BattleView {
           this.nfx.barrageReticle(e.center, b?.scatter ?? 1.6, secs, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
         }
-        case 'trapPlaced': {
-          // 소유 팀에게만(서버도 적에게는 이 사건을 안 보낸다. 오프라인 연습장은 한 번 더 막는다)
-          if (this.units.get(e.unitId)?.unit.team !== this.myTeam) break;
-          const spots = e.trapIds.map((id) => this.lastSim?.traps?.find((t) => t.id === id)?.pos).filter((q): q is Vec2 => !!q);
-          this.snare.trapPlaced(spots.length ? spots : [e.pos]);
+        case 'trapPlaced':
+          // 설치 먼지는 덫이 처음 스냅샷에 나타날 때(공개 구간이면 적에게도) 그린다: snapshot 참고
           break;
-        }
         case 'trapBlink': {
           const tr = this.lastSim?.traps?.find((t) => t.id === e.trapId);
           this.snare.trapBlink(e.pos, e.step, tr && tr.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!);
