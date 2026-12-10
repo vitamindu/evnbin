@@ -74,6 +74,8 @@ export interface Fighter extends UnitBase {
   copiedSuperId?: FighterId;
   copiedSuperExpiresTick?: number;
   /** VELIKA E(닻 갈고리): 이 틱 전까지 벽에 붙어 있다(ATTACHED). 이동 불가·평타 가능, 이 안에 E를 누르면 E2 돌진. 없으면 붙어 있지 않다 */
+  /** VELIKA 평타 선딜: fireTick에 from·dir로 판정(시작 순간 고정). 기절하면 취소 */
+  sweep?: { fireTick: number; from: Vec2; dir: number };
   hookAttachedUntilTick?: number;
   /** VELIKA E: 갈고리가 박힌 벽 위의 점(벽에 붙은 동안, 끌려가는 동안 사슬 표시용) */
   hookAnchor?: Vec2;
@@ -350,6 +352,10 @@ export type SimEvent =
   /** SNARE 덫 폭발(radius = 폭발 반지름). 이 틱에 덫은 목록에서 삭제된다. 피해는 일반 hit 사건(isSuper), 진화 시 stun 사건으로 온다 */
   | { type: 'trapBlast'; trapId: EntityId; pos: Vec2; radius: number }
   /** VELIKA E1: 갈고리 발사(from → to, hit = 벽에 닿는가. 아니면 사거리 끝에서 헛스윙). 적에게는 아무 효과 없음 */
+  /** VELIKA 평타 선딜 시작(모두에게 보인다): from에서 dir 방향 부채꼴(range, arc도), 중심 거리 outerFrom 이상이 바깥 고리. fireTick에 판정(그때 melee 사건) */
+  | { type: 'velikaSweepWarn'; unitId: EntityId; from: Vec2; dir: number; range: number; arc: number; outerFrom: number; startTick: number; fireTick: number }
+  /** VELIKA 강화 평타 발차기(단일 대상). strike 1 = Q1, 2 = Q2(치명타) */
+  | { type: 'velikaKick'; unitId: EntityId; targetId: EntityId; dir: number; strike: 1 | 2 }
   | { type: 'hookLaunch'; unitId: EntityId; from: Vec2; to: Vec2; hit: boolean; speed: number; endTick: number }
   /** VELIKA E1: 갈고리가 벽에 박혔다(pos = 벽 위의 점) */
   | { type: 'hookAttach'; unitId: EntityId; pos: Vec2 }

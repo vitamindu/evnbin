@@ -1659,7 +1659,7 @@ export class BattleView {
     let st: VelikaAimState | null = null;
     if (a.which === 'attack' && srcId === f.fighterId) {
       const strike = !!f.cageQ2 || ((f.empowerLeft ?? 0) > 0 && sim.tick < (f.empowerUntilTick ?? 0));
-      st = { ...base, mode: strike ? 'strike' : 'attack', range: def.attack.range, spreadDeg: strike ? kit.strike.spreadDeg : def.attack.spreadDeg };
+      st = { ...base, mode: strike ? 'strike' : 'attack', range: strike ? kit.strike.kickRange : def.attack.range, spreadDeg: strike ? 0 : def.attack.spreadDeg };
     } else if (a.which === 'skill') {
       if ((f.hookAttachedUntilTick ?? 0) > sim.tick) {
         const cone = THREE.MathUtils.degToRad(kit.aimConeDeg) + 1e-9;

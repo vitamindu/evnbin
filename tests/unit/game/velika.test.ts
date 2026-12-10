@@ -42,6 +42,12 @@ const polar = (deg: number): Aim => ({ x: Math.cos((deg * Math.PI) / 180), y: Ma
 const E = (aim?: Aim): FighterInput => ({ move: { x: 0, y: 0 }, skill: { aim: aim ?? null } });
 const W = (aim?: Aim): FighterInput => ({ move: { x: 0, y: 0 }, attack: { aim: aim ?? null } });
 const R = (aim?: Aim): FighterInput => ({ move: { x: 0, y: 0 }, super: { aim: aim ?? null } });
+/** 평타(W) 누름 + 선딜(windupSec)까지 진행하고 모은 사건 */
+const sweep = (ctx: { sim: Sim; me: Fighter }, aim: Aim = polar(0)) => {
+  const ev = tick(ctx.sim, { [ctx.me.id]: W(aim) });
+  ev.push(...run(ctx.sim, secToTicks(A.windupSec!)));
+  return ev;
+};
 const attached = (sim: Sim, f: Fighter) => (f.hookAttachedUntilTick ?? 0) > sim.tick;
 
 /** 오른쪽 벽(5칸 앞 단단한 벽)에 갈고리를 걸어 붙을 때까지. 벽 타일 (10, 5) */
@@ -76,7 +82,7 @@ describe('근접 바깥 고리', () => {
     const ctx = arena({ foes: [{ x: 7.0, y: 5.5 }, { id: 'rivet', x: 7.8, y: 5.5 }] });
     const [inner, outer] = ctx.foes;
     ctx.me.hp = 1000;
-    const ev = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    const ev = sweep(ctx);
     const hits = ofType(ev, 'hit');
     expect(hits.find((h) => h.targetId === inner!.id)!.damage).toBe(A.damage);
     expect(hits.find((h) => h.targetId === outer!.id)!.damage).toBe(A.outerDamage);
@@ -88,7 +94,7 @@ describe('근접 바깥 고리', () => {
   it('안쪽만 맞히면 회복·둔화 없음', () => {
     const ctx = arena({ foes: [{ x: 6.8, y: 5.5 }] });
     ctx.me.hp = 1000;
-    tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    sweep(ctx);
     expect(ctx.me.hp).toBe(1000);
     expect(ctx.foes[0]!.slowedUntilTick ?? 0).toBeLessThanOrEqual(ctx.sim.tick);
   });
@@ -97,19 +103,24 @@ describe('근접 바깥 고리', () => {
     const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }] });
     ctx.foes[0]!.hp = 100;
     ctx.me.hp = ctx.me.maxHp - 10;
-    tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    sweep(ctx);
     expect(ctx.me.hp).toBe(ctx.me.maxHp);
     const c2 = arena({ foes: [{ x: 7.8, y: 5.5 }] });
     c2.foes[0]!.hp = 100;
     c2.me.hp = 1000;
-    tick(c2.sim, { [c2.me.id]: W(polar(0)) });
-    expect(c2.me.hp).toBe(1000 + Math.round(100 * A.lifestealOuter!));
+    // 선딜 동안 대상이 자연 회복하므로 판정 직전에 체력을 다시 100으로 맞춘다
+    const ev2 = tick(c2.sim, { [c2.me.id]: W(polar(0)) });
+    run(c2.sim, secToTicks(A.windupSec!) - 1);
+    c2.foes[0]!.hp = 100;
+    ev2.push(...run(c2.sim, 1));
+    const heals = ofType(ev2, 'heal').filter((h) => h.targetId === c2.me.id);
+    expect(heals[0]!.amount).toBe(Math.round(100 * A.lifestealOuter!));
   });
 
   it('바깥 고리에 맞은 적이 여럿이면 합산해서 회복', () => {
     const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }, { x: 7.8, y: 6.1 }] });
     ctx.me.hp = 1000;
-    tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    sweep(ctx);
     expect(ctx.me.hp).toBe(1000 + Math.round(A.outerDamage! * 2 * A.lifestealOuter!));
   });
 });
@@ -241,7 +252,7 @@ describe('E2 벽 뚫고 돌진', () => {
   });
 });
 
-describe('강화 평타 Q1·Q2', () => {
+describe('강화 평타 Q1·Q2 (단일 대상 발차기)', () => {
   const empowered = (o: Opts = {}) => {
     const ctx = wallArena(o);
     hookToWall(ctx);
@@ -249,26 +260,55 @@ describe('강화 평타 Q1·Q2', () => {
     runUntil(ctx.sim, () => ctx.me.action?.kind !== 'hookDash', 60);
     return ctx;
   };
+  /** 적을 몸 가장자리 간격 gap으로 붙여 둔다 */
+  const near = (ctx: ReturnType<typeof arena>, foe: Fighter, gap = 0.3) => {
+    foe.pos = { x: ctx.me.pos.x + ctx.me.radius + foe.radius + gap, y: ctx.me.pos.y };
+  };
 
-  it('E2 시작 후 5초·2회: Q1 900 → Q2 = Q1×1.5 + 대상 최대 체력 25%(치명타 표시), 이후 소진', () => {
+  it('E2 시작 후 5초·2회: Q1 900 → Q2 = Q1×1.5 + 대상 최대 체력 10%(치명타 표시), 이후 소진', () => {
     const ctx = empowered();
     expect(ctx.me.empowerLeft).toBe(ST.uses);
     const foe = ctx.foes[0]!;
-    foe.pos = { x: ctx.me.pos.x + 1.5, y: ctx.me.pos.y };
+    near(ctx, foe);
     const q1 = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
-    expect(ofType(q1, 'melee')[0]!.strike).toBe(1);
+    expect(ofType(q1, 'velikaKick')[0]).toMatchObject({ targetId: foe.id, strike: 1 });
+    expect(ofType(q1, 'melee')).toHaveLength(0);
     expect(ofType(q1, 'hit')[0]!.damage).toBe(ST.q1Damage);
     expect(ofType(q1, 'hit')[0]!.crit).toBeUndefined();
     run(ctx.sim, secToTicks(ST.recoverSec) + 1);
     const q2 = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
-    expect(ofType(q2, 'melee')[0]!.strike).toBe(2);
+    expect(ofType(q2, 'velikaKick')[0]!.strike).toBe(2);
     const h = ofType(q2, 'hit')[0]!;
     expect(h.crit).toBe(true);
+    expect(ST.q2MaxHpRatio).toBe(0.1);
     expect(h.damage).toBe(Math.round(ST.q1Damage * ST.q2Mult) + Math.round(foe.maxHp * ST.q2MaxHpRatio));
     expect(ctx.me.empowerLeft ?? 0).toBe(0);
     run(ctx.sim, secToTicks(ST.recoverSec) + 1);
     const norm = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
-    expect(ofType(norm, 'melee')[0]!.strike).toBeUndefined();
+    expect(ofType(norm, 'velikaKick')).toHaveLength(0);
+    expect(ofType(norm, 'velikaSweepWarn')).toHaveLength(1);
+  });
+
+  it('사거리는 몸 가장자리 간격 0.5: 0.45는 맞고 0.55는 불발(횟수 유지), 단일 대상·가장 가까운 적', () => {
+    const ctx = empowered({ foes: [{ x: 17.5, y: 1.5 }, { x: 17.5, y: 9.5 }] });
+    const [a, b] = ctx.foes;
+    near(ctx, a!, ST.kickRange + 0.05);
+    b!.pos = { x: ctx.me.pos.x, y: ctx.me.pos.y + ctx.me.radius + b!.radius + 0.1 };
+    const miss = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    expect(ofType(miss, 'velikaKick')[0]!.targetId).toBe(b!.id); // b가 더 가깝다
+    run(ctx.sim, secToTicks(ST.recoverSec) + 1);
+    // 이제 a만 0.55 거리 → 불발, 횟수 유지
+    b!.pos = { x: 17.5, y: 9.5 };
+    near(ctx, a!, ST.kickRange + 0.05);
+    const left = ctx.me.empowerLeft;
+    const none = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    expect(ofType(none, 'velikaKick')).toHaveLength(0);
+    expect(ofType(none, 'hit')).toHaveLength(0);
+    expect(ctx.me.empowerLeft).toBe(left);
+    near(ctx, a!, ST.kickRange - 0.05);
+    const ok = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    expect(ofType(ok, 'velikaKick')[0]!.targetId).toBe(a!.id);
+    expect(ofType(ok, 'hit')).toHaveLength(1);
   });
 
   it('5초가 지나면 강화가 사라진다', () => {
@@ -280,7 +320,7 @@ describe('강화 평타 Q1·Q2', () => {
   it('Q2의 비례분은 레벨 배율이 없고, 진화 공격자는 ×1.1', () => {
     const lv = empowered({ power: 11 });
     const foe = lv.foes[0]!;
-    foe.pos = { x: lv.me.pos.x + 1.5, y: lv.me.pos.y };
+    near(lv, foe);
     tick(lv.sim, { [lv.me.id]: W(polar(0)) });
     run(lv.sim, secToTicks(ST.recoverSec) + 1);
     const h = ofType(tick(lv.sim, { [lv.me.id]: W(polar(0)) }), 'hit')[0]!;
@@ -288,7 +328,7 @@ describe('강화 평타 Q1·Q2', () => {
 
     const ev = empowered({ evolved: true });
     const f2 = ev.foes[0]!;
-    f2.pos = { x: ev.me.pos.x + 1.5, y: ev.me.pos.y };
+    near(ev, f2);
     tick(ev.sim, { [ev.me.id]: W(polar(0)) });
     run(ev.sim, secToTicks(ST.recoverSec) + 1);
     const h2 = ofType(tick(ev.sim, { [ev.me.id]: W(polar(0)) }), 'hit')[0]!;
@@ -297,29 +337,97 @@ describe('강화 평타 Q1·Q2', () => {
   });
 });
 
+describe('평타(W) 선딜 0.3초 텔레그래프', () => {
+  it('누르면 velikaSweepWarn(범위 표시), 0.3초 뒤에 판정(melee), 탄창은 누른 순간 소모', () => {
+    const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }] });
+    const start = ctx.sim.tick;
+    const ev = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    const warn = ofType(ev, 'velikaSweepWarn');
+    expect(warn).toHaveLength(1);
+    expect(warn[0]).toMatchObject({ unitId: ctx.me.id, range: A.range, arc: A.spreadDeg, outerFrom: A.outerFrom, from: { x: 5.5, y: 5.5 } });
+    expect(warn[0]!.fireTick - warn[0]!.startTick).toBe(secToTicks(A.windupSec!));
+    expect(ctx.me.ammo).toBe(A.ammo - 1);
+    expect(ofType(ev, 'hit')).toHaveLength(0);
+    const rest = run(ctx.sim, secToTicks(A.windupSec!) - 1);
+    expect(ofType(rest, 'melee')).toHaveLength(0);
+    expect(ofType(rest, 'hit')).toHaveLength(0);
+    const fire = run(ctx.sim, 1);
+    expect(ofType(fire, 'melee')).toHaveLength(1);
+    expect(ofType(fire, 'hit')).toHaveLength(1);
+    expect(ctx.sim.tick - start).toBe(secToTicks(A.windupSec!) + 1);
+  });
+
+  it('판정은 시작 순간의 위치·방향으로 고정된다(그동안 움직이면 빗나갈 수 있다)', () => {
+    const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }] });
+    tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    const ev = run(ctx.sim, secToTicks(A.windupSec!), { [ctx.me.id]: { move: { x: 0, y: -1 }, ...{} } });
+    expect(ctx.me.pos.y).toBeLessThan(5.5);
+    const hits = ofType(ev, 'hit');
+    expect(hits).toHaveLength(1);
+    expect(ofType(ev, 'melee')[0]!.dir).toBe(0);
+  });
+
+  it('선딜 중 기절하면 취소(탄창은 소모된 채)', () => {
+    const ctx = arena({ foes: [{ x: 7.8, y: 5.5 }] });
+    tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    run(ctx.sim, 3);
+    ctx.me.stunnedUntilTick = ctx.sim.tick + 40;
+    const ev = run(ctx.sim, secToTicks(A.windupSec!) + 5);
+    expect(ofType(ev, 'melee')).toHaveLength(0);
+    expect(ofType(ev, 'hit')).toHaveLength(0);
+    expect(ctx.me.sweep).toBeUndefined();
+    expect(ctx.me.ammo).toBeLessThan(A.ammo);
+  });
+});
+
 describe('E2 돌진 중·벽에 붙은 중 평타(W)', () => {
-  it('돌진 중 W를 눌러도 즉시 나가고 돌진은 끊기지 않는다', () => {
+  it('돌진 중 W를 눌러도 즉시 나가고(강화 Q1 발차기) 돌진은 끊기지 않는다', () => {
     const ctx = wallArena({ foes: [{ x: 14.5, y: 5.5 }] });
     hookToWall(ctx);
     tick(ctx.sim, { [ctx.me.id]: E(polar(0)) });
     expect(ctx.me.action?.kind).toBe('hookDash');
     const x0 = ctx.me.pos.x;
+    const foe = ctx.foes[0]!;
+    foe.pos = { x: ctx.me.pos.x, y: ctx.me.pos.y + ctx.me.radius + foe.radius + 0.3 }; // 벽 맞은편이 아닌 옆
     const ev = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
-    expect(ofType(ev, 'melee')).toHaveLength(1);
-    expect(ofType(ev, 'melee')[0]!.strike).toBe(1); // 강화가 켜져 있으니 Q1
+    expect(ofType(ev, 'velikaKick')).toHaveLength(1);
+    expect(ofType(ev, 'velikaKick')[0]!.strike).toBe(1);
     expect(ctx.me.action?.kind).toBe('hookDash');
     expect(ctx.me.pos.x).toBeGreaterThan(x0);
     runUntil(ctx.sim, () => ctx.me.action?.kind !== 'hookDash', 60);
     expect(ctx.me.pos.x - x0).toBeGreaterThan(KIT.dashRange - 0.5);
   });
 
+  it('돌진 중 W(일반 평타)도 즉시 시작되고 돌진은 끊기지 않는다', () => {
+    const ctx = wallArena();
+    hookToWall(ctx);
+    tick(ctx.sim, { [ctx.me.id]: E(polar(0)) });
+    ctx.me.empowerLeft = undefined; // 강화 없이: 일반 평타 선딜
+    const ev = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
+    expect(ofType(ev, 'velikaSweepWarn')).toHaveLength(1);
+    expect(ctx.me.action?.kind).toBe('hookDash');
+  });
+
   it('벽에 붙어 있는 동안에도 평타가 나가고 붙은 상태는 유지된다', () => {
     const ctx = wallArena();
     hookToWall(ctx);
     const ev = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
-    expect(ofType(ev, 'melee')).toHaveLength(1);
+    expect(ofType(ev, 'velikaSweepWarn')).toHaveLength(1);
     expect(attached(ctx.sim, ctx.me)).toBe(true);
     expect(ctx.me.ammo).toBe(A.ammo - 1);
+    const fire = run(ctx.sim, secToTicks(A.windupSec!));
+    expect(ofType(fire, 'melee')).toHaveLength(1);
+    expect(attached(ctx.sim, ctx.me)).toBe(true);
+  });
+
+  it('E2 돌진 속도는 15타일/초(요청: 75%)', () => {
+    expect(KIT.dashSpeed).toBe(15);
+    const ctx = wallArena();
+    hookToWall(ctx);
+    const x0 = ctx.me.pos.x;
+    tick(ctx.sim, { [ctx.me.id]: E(polar(0)) });
+    run(ctx.sim, 1);
+    expect(ctx.me.pos.x - x0).toBeCloseTo(15 / 30, 5);
   });
 });
 
@@ -390,13 +498,16 @@ describe('R 구속 영역', () => {
     cast(ctx, { x: 4 / V.super.range, y: 0 });
     runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30);
     expect(ctx.me.cageQ2).toBe(true);
+    foe.pos = { x: ctx.me.pos.x + ctx.me.radius + foe.radius + 0.2, y: ctx.me.pos.y };
     const ev = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
     const h = ofType(ev, 'hit').find((x) => x.targetId === foe.id)!;
     expect(h.crit).toBe(true);
+    expect(ofType(ev, 'velikaKick')[0]!.strike).toBe(2);
     expect(ctx.me.cageQ2).toBeFalsy();
     run(ctx.sim, secToTicks(ST.recoverSec) + 1);
     const n = tick(ctx.sim, { [ctx.me.id]: W(polar(0)) });
-    expect(ofType(n, 'melee')[0]!.strike).toBeUndefined();
+    expect(ofType(n, 'velikaKick')).toHaveLength(0);
+    expect(ofType(n, 'velikaSweepWarn')).toHaveLength(1);
   });
 
   it('영역 안 대상에게 진화 VELIKA는 피해 +25%(rTargetBonus)', () => {
@@ -407,8 +518,30 @@ describe('R 구속 영역', () => {
     ctx.me.cageQ2 = undefined;
     ctx.me.nextAttackTick = 0;
     foe.pos = { x: ctx.me.pos.x + 1.0, y: ctx.me.pos.y };
-    const h = ofType(tick(ctx.sim, { [ctx.me.id]: W(polar(0)) }), 'hit').find((x) => x.targetId === foe.id)!;
+    const h = ofType(sweep(ctx), 'hit').find((x) => x.targetId === foe.id)!;
     expect(h.damage).toBe(Math.round(A.damage * 1.1 * (1 + EVOLUTION_ABILITY.velika.rTargetBonus)));
+  });
+});
+
+describe('R 영역 통과 규칙', () => {
+  it('락온 대상만 못 나가고, 다른 적·아군·시전자는 자유롭게 드나든다', () => {
+    const ctx = arena({ foes: [{ x: 9.5, y: 5.5 }, { x: 9.5, y: 8.5 }] });
+    ctx.me.superCharge = 1;
+    tick(ctx.sim, { [ctx.me.id]: R({ x: 4 / V.super.range, y: 0 }) });
+    runUntil(ctx.sim, () => ctx.sim.cages.length > 0, 30);
+    const c = ctx.sim.cages[0]!;
+    const [locked, other] = ctx.foes;
+    expect(c.targetId).toBe(locked!.id);
+    // 다른 적: 영역 안으로 들어오고 밖으로 나가는 이동이 막히지 않는다
+    other!.pos = { x: c.pos.x + c.apothem + 1.5, y: c.pos.y + 2.0 };
+    run(ctx.sim, 45, { [other!.id]: { move: { x: -1, y: 0 } } });
+    expect(other!.pos.x).toBeLessThan(c.pos.x + c.apothem - 0.1); // 안으로 들어왔다
+    run(ctx.sim, 90, { [other!.id]: { move: { x: -1, y: 0 } } });
+    expect(other!.pos.x).toBeLessThan(c.pos.x - c.apothem); // 반대편 밖으로 나갔다
+    // 시전자도 영역 안을 지나 밖으로 나가면 영역이 풀릴 뿐 막히지 않는다
+    const before = ctx.me.pos.x;
+    run(ctx.sim, 10, { [ctx.me.id]: { move: { x: -1, y: 0 } } });
+    expect(ctx.me.pos.x).toBeLessThan(before);
   });
 });
 
@@ -444,7 +577,7 @@ describe('결정성·레벨', () => {
 
   it('11레벨은 피해 ×2', () => {
     const ctx = arena({ power: 11, foes: [{ x: 7.8, y: 5.5 }] });
-    const h = ofType(tick(ctx.sim, { [ctx.me.id]: W(polar(0)) }), 'hit')[0]!;
+    const h = ofType(sweep(ctx), 'hit')[0]!;
     expect(h.damage).toBe(Math.round(A.outerDamage! * powerMult(11)));
   });
 });

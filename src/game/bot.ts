@@ -442,7 +442,7 @@ function velikaCombat(sim: Sim, f: Fighter, def: ReturnType<typeof getFighter>, 
     input.skill = { aim: aimAt(f.pos, target.pos) };
     return true;
   }
-  if (strikeReady(f, tick) && los && d - target.radius <= kit.strike.range * 0.95) {
+  if (strikeReady(f, tick) && los && d - f.radius - target.radius <= kit.strike.kickRange * 0.9) {
     input.attack = { aim: jitteredAim(sim, f.pos, target.pos) };
     return true;
   }
@@ -543,7 +543,7 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   if (def.hookKit && f.action?.kind === 'hookDash') {
     m.lastMoveLen = 0;
     const foe = nearestVisibleEnemy(sim, f);
-    if (foe && (strikeReady(f, tick) || f.ammo >= 1) && dist(f.pos, foe.pos) - foe.radius <= def.hookKit.strike.range) {
+    if (foe && (strikeReady(f, tick) || f.ammo >= 1) && dist(f.pos, foe.pos) - f.radius - foe.radius <= def.hookKit.strike.kickRange) {
       return { move: { x: 0, y: 0 }, attack: { aim: aimAt(f.pos, foe.pos) } };
     }
     return IDLE;
@@ -609,7 +609,8 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     want = dirTo(f.pos, crystalGoal);
   } else if (target) {
     const to = dirTo(f.pos, target.pos);
-    const keep = range * (def.attack.burstFan ? KEEP_RANGE_FAN : def.hookKit ? KEEP_RANGE_DUELIST : KEEP_RANGE);
+    // VELIKA 강화 평타(발차기, 0.5칸)가 켜져 있으면 붙는다(몸이 맞닿는 거리)
+    const keep = def.hookKit && strikeReady(f, sim.tick) ? f.radius + target.radius + def.hookKit.strike.kickRange * 0.5 : range * (def.attack.burstFan ? KEEP_RANGE_FAN : def.hookKit ? KEEP_RANGE_DUELIST : KEEP_RANGE);
     let radial = 0;
     if (!los || d > keep + RANGE_BAND) radial = 1;
     else if (d < keep - RANGE_BAND) radial = -1;

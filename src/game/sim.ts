@@ -885,6 +885,7 @@ export class Sim implements SimView {
     }
     if (f.hookAttachedUntilTick !== undefined && this.tick >= f.hookAttachedUntilTick && def.hookKit) this.endHook(f, def, 'timeout', def.hookKit.skillCooldown);
     if (f.stunnedUntilTick && this.tick < f.stunnedUntilTick) {
+      f.sweep = undefined; // VELIKA 평타 선딜 중 기절하면 취소(탄창은 이미 소모)
       if (f.action?.kind === 'queenDash') this.interruptQueenDash(f, f.action);
       else if (f.action?.kind === 'pull') {
         // 외부 이동(끌려가기)은 기절이 걸려도 계속 간다
@@ -897,6 +898,7 @@ export class Sim implements SimView {
       return;
     }
     if (f.stunnedUntilTick && this.tick >= f.stunnedUntilTick) f.stunnedUntilTick = undefined;
+    if (f.sweep && this.tick >= f.sweep.fireTick) this.fireSweep(f, def);
 
     // 점프·넉백(2단계에서 이미 밀려남)·돌진 중에는 이동·공격 입력을 받지 않는다
     if (f.action?.kind === 'leap') {
@@ -1005,6 +1007,18 @@ export class Sim implements SimView {
     else this.events.push({ type: 'noAmmo', unitId: f.id });
   }
 
+  /** VELIKA 평타 선딜이 끝났다: 시작 순간의 위치·방향으로 부채꼴 판정(외곽 고리 규칙 그대로) */
+  private fireSweep(f: Fighter, def: FighterDef) {
+    const sw = f.sweep!;
+    f.sweep = undefined;
+    this.markCombat(f);
+    const spec = this.specOf(f, def, false);
+    const at = f.pos;
+    f.pos = { ...sw.from };
+    this.doMelee(f, spec, sw.dir);
+    f.pos = at;
+  }
+
   /** 이 파이터가 실제로 쓰는 공격 사양: shotSpec에 진화 사거리(VOLLEY +1칸)를 반영한다 */
   private specOf(f: Fighter, def: FighterDef, isSuper: boolean, superSourceId?: FighterId): ShotSpec {
     const spec = shotSpec(def, isSuper, superSourceId);
@@ -1079,6 +1093,14 @@ export class Sim implements SimView {
     if (!isSuper && def.chainKit && f.passiveStacks && f.passiveStacks > 0) {
       f.passiveStacks--;
       this.doMelee(f, { ...spec, kind: 'melee', damage: def.chainKit.passiveDamage, range: def.chainKit.passiveRadius, spreadDeg: 360 }, dir);
+      return;
+    }
+    // VELIKA 평타: 선딜(windupSec) 동안 범위를 보여 준 뒤 시작 순간의 위치·방향으로 판정한다
+    if (!isSuper && def.hookKit && spec.kind === 'melee' && def.attack.windupSec) {
+      const fireTick = this.tick + Math.max(1, secToTicks(def.attack.windupSec));
+      f.sweep = { fireTick, from: { ...f.pos }, dir };
+      f.nextAttackTick = Math.max(f.nextAttackTick ?? 0, fireTick);
+      this.events.push({ type: 'velikaSweepWarn', unitId: f.id, from: { ...f.pos }, dir, range: spec.range, arc: spec.spreadDeg, outerFrom: spec.outer?.from ?? spec.range, startTick: this.tick, fireTick });
       return;
     }
     switch (spec.kind) {
@@ -2149,15 +2171,6 @@ export class Sim implements SimView {
     this.events.push({ type: 'hookEnd', unitId: f.id, reason });
   }
 
-  /** 근접 부채꼴 안(몸 반지름 포함)이고 벽에 가리지 않는 대상인가 */
-  private inCone(f: Unit, u: Unit, dir: number, range: number, half: number): boolean {
-    const d = dist(f.pos, u.pos);
-    if (d - u.radius > range) return false;
-    const tol = d > u.radius ? Math.asin(u.radius / d) : Math.PI;
-    if (Math.abs(angleDiff(angleOf({ x: u.pos.x - f.pos.x, y: u.pos.y - f.pos.y }), dir)) > half + tol) return false;
-    return hasLineOfSight(this.grid, f.pos, u.pos);
-  }
-
   /** 둔화(시간제): 이미 더 센 둔화가 남아 있으면 그 값·더 긴 시간을 유지한다(합산 없음). 파이터만 */
   private applySlow(u: Unit, sec: number, amount: number) {
     if (u.type !== 'fighter' || !u.alive) return;
@@ -2323,8 +2336,11 @@ export class Sim implements SimView {
    * Q1 = q1Damage. Q2 = Q1 × q2Mult + 대상 최대 체력 × q2MaxHpRatio(비례분은 레벨 배율 없음, 진화 공격자 ×1.1)이고 치명타 표시(hit.crit).
    * 궁극기 충전은 Q1 q1Charge / Q2 q2Charge(적중당)
    */
-  private startStrike(f: Fighter, def: FighterDef, aim: Aim, stage: 1 | 2) {
+  private startStrike(f: Fighter, def: FighterDef, _aim: Aim, stage: 1 | 2) {
     const st = def.hookKit!.strike;
+    // 단일 대상 발차기: 몸 가장자리 간격이 kickRange 이하인 가장 가까운 적 1명. 없으면 불발(횟수·Q2 유지)
+    const u = this.kickTarget(f, st.kickRange);
+    if (!u) return;
     if (f.cageQ2) f.cageQ2 = undefined;
     else {
       f.empowerLeft = (f.empowerLeft ?? 1) - 1;
@@ -2333,27 +2349,39 @@ export class Sim implements SimView {
         f.empowerUntilTick = undefined;
       }
     }
-    const { dir } = resolveAim(this, f, aim, st.range);
+    const dir = angleOf({ x: u.pos.x - f.pos.x, y: u.pos.y - f.pos.y });
     f.facing = dir;
     f.nextAttackTick = this.tick + Math.max(1, secToTicks(st.recoverSec));
     this.markCombat(f);
     this.events.push({ type: 'attack', unitId: f.id, isSuper: false, dir });
-    this.events.push({ type: 'melee', unitId: f.id, isSuper: false, dir, range: st.range, spreadDeg: st.spreadDeg, strike: stage });
-    const half = (st.spreadDeg * Math.PI) / 360;
-    for (const u of this.units) {
-      if (!isHittable(u) || u.team === f.team || !this.inCone(f, u, dir, st.range, half)) continue;
-      this.suppressCharge = true;
-      let dealt: number;
-      if (stage === 1) dealt = this.damage(u, st.q1Damage, f.id, false);
-      else {
-        const fixed = Math.round(Math.round(st.q1Damage * st.q2Mult) * powerMult(f.power));
-        this.nextHitCrit = true;
-        dealt = this.damage(u, fixed + Math.round(u.maxHp * st.q2MaxHpRatio), f.id, false, undefined, false);
-        this.nextHitCrit = false;
-      }
-      this.suppressCharge = false;
-      if (dealt > 0 && !this.isSummon(u)) this.addSuperCharge(f, stage === 1 ? st.q1Charge : st.q2Charge);
+    this.events.push({ type: 'velikaKick', unitId: f.id, targetId: u.id, dir, strike: stage });
+    this.suppressCharge = true;
+    let dealt: number;
+    if (stage === 1) dealt = this.damage(u, st.q1Damage, f.id, false);
+    else {
+      const fixed = Math.round(Math.round(st.q1Damage * st.q2Mult) * powerMult(f.power));
+      this.nextHitCrit = true;
+      dealt = this.damage(u, fixed + Math.round(u.maxHp * st.q2MaxHpRatio), f.id, false, undefined, false);
+      this.nextHitCrit = false;
     }
+    this.suppressCharge = false;
+    if (dealt > 0 && !this.isSummon(u)) this.addSuperCharge(f, stage === 1 ? st.q1Charge : st.q2Charge);
+  }
+
+  /** 발차기 대상: 맞힐 수 있는 가장 가까운 적(소환물·연습장 더미 포함, 기존 근접과 같은 규칙). 몸 가장자리 사이 간격 ≤ range, 시야가 트여야 한다 */
+  private kickTarget(f: Fighter, range: number): Unit | null {
+    let best: Unit | null = null;
+    let bestD = Infinity;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team) continue;
+      const d = dist(f.pos, u.pos);
+      const gap = d - f.radius - u.radius;
+      if (gap > range + 1e-9 || d >= bestD - 1e-9) continue;
+      if (!hasLineOfSight(this.grid, f.pos, u.pos)) continue;
+      best = u;
+      bestD = d;
+    }
+    return best;
   }
 
   // ── R: 8각형 구속 영역 ──
@@ -3562,6 +3590,7 @@ export class Sim implements SimView {
     u.empowerUntilTick = undefined;
     u.empowerLeft = undefined;
     u.cageQ2 = undefined;
+    u.sweep = undefined;
   }
 
   /** 연쇄 구슬(원래 평타 구슬만, 연쇄 중인 구슬 제외)이 내 포탑에 닿는가: SPARK 자기 포탑 치유 */

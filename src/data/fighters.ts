@@ -122,6 +122,8 @@ export interface AttackDef {
    * 안쪽(outerFrom 미만)은 damage만 주고 회복·둔화 없음. 한 대상은 안쪽 또는 외곽 중 한 곳으로만 판정한다
    */
   outerFrom?: number;
+  /** 근접 선딜(초, VELIKA 평타): 누르면 부채꼴 범위가 먼저 보이고(velikaSweepWarn) 이 시간 뒤 시작 순간의 위치·방향으로 판정한다. 탄창은 누른 순간 소모 */
+  windupSec?: number;
   outerDamage?: number;
   outerSlow?: { sec: number; amount: number };
   lifestealOuter?: number;
@@ -298,8 +300,8 @@ export interface FighterDef {
       /** 활성 시간(초)·횟수 */
       windowSec: number;
       uses: number;
-      range: number;
-      spreadDeg: number;
+      /** 발차기 사거리(타일): 시전자 몸 가장자리와 대상 몸 가장자리 사이 간격(중심 거리 − 두 반지름)이 이 값 이하인 가장 가까운 적 1명. 부채꼴 없음 */
+      kickRange: number;
       /** Q1 피해(1레벨 기본값). Q2 = Q1 × q2Mult + 대상 최대 체력 × q2MaxHpRatio(비례분은 레벨 배율 없음) */
       q1Damage: number;
       q2Mult: number;
@@ -1211,6 +1213,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       reload: 1.4,
       superChargePerHit: 0.12,
       outerFrom: 1.6,
+      windupSec: 0.3,
       outerDamage: 1000, // 외곽 적중 총 피해, 11레벨 2000
       outerSlow: { sec: 1.5, amount: 0.3 },
       lifestealOuter: 0.3,
@@ -1240,12 +1243,12 @@ export const FIGHTERS: readonly FighterDef[] = [
       missCooldown: 3.5,
       dashRange: 2,
       dashRangeLocked: 4,
-      dashSpeed: 20,
+      dashSpeed: 15, // 요청: 75%(20 → 15)
       aimConeDeg: 10,
       aimSearchRange: 5,
       dashDamage: 625, // 11레벨 1250
       stunSec: 0.75,
-      strike: { windowSec: 5, uses: 2, range: 2.5, spreadDeg: 70, q1Damage: 900, q2Mult: 1.5, q2MaxHpRatio: 0.25, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // Q1 11레벨 1800, Q2 = Q1×1.5 + 대상 최대 체력 25%
+      strike: { windowSec: 5, uses: 2, kickRange: 0.5, q1Damage: 900, q2Mult: 1.5, q2MaxHpRatio: 0.1, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // Q1 11레벨 1800, Q2 = Q1×1.5 + 대상 최대 체력 10%(요청: 25% → 10%), 단일 대상 발차기 0.5칸
     },
   },
 ];
