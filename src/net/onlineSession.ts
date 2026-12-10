@@ -5,7 +5,7 @@ import { TICK_DT, type Aim, type EntityId, type Fighter, type MatchState, type S
 import { Grid, Tile, isInBush } from '../game/world';
 import { BattleView } from '../render/battle/battleView';
 import { ServerClock } from './clock';
-import { Predictor, isDashAction } from './predict';
+import { Predictor, isDashAction, isHookAction } from './predict';
 import type { ClientMsg, MatchResult, MatchStartInfo, Snapshot } from './protocol';
 import { rosterSpawns } from './roster';
 import { NetSimView, SnapshotBuffer } from './snapshots';
@@ -261,7 +261,7 @@ export class OnlineSession implements BattleLike {
           this.netStats.corrections++;
           this.netStats.maxCorrection = Math.max(this.netStats.maxCorrection, d);
         }
-        const dashing = this.predictor.dashing || (server?.type === 'fighter' && isDashAction(server.action));
+        const dashing = this.predictor.dashing || (server?.type === 'fighter' && (isDashAction(server.action) || isHookAction(server.action)));
         if (d < (dashing ? DASH_SMOOTH_MAX_DIST : SMOOTH_MAX_DIST)) {
           this.meOffset = { x: this.meOffset.x - corr.x, y: this.meOffset.y - corr.y };
           if (dashing && d > SMOOTH_MAX_DIST * 0.2) this.offsetDash = true;

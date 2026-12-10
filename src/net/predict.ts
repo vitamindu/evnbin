@@ -16,7 +16,8 @@ import { effectiveMoveSpeed } from '../game/evolution';
 import { shotSpec } from '../game/sim';
 import { TICK_DT, type Fighter, type FighterAction, type Vec2 } from '../game/types';
 import { angleOf, clampLen, len } from '../game/vec';
-import { Tile, circleBlocked, moveCircle, type Grid } from '../game/world';
+import { Tile, circleBlocked, moveCircle, resolveCircle, type Grid } from '../game/world';
+import { secToTicks } from '../game/rules';
 
 export interface PendingInput {
   seq: number;
@@ -29,11 +30,77 @@ export function isDashAction(a: FighterAction | null | undefined): a is DashActi
   return !!a && (a.kind === 'dash' || a.kind === 'chainDash' || a.kind === 'queenDash');
 }
 
-/** 서버 상태에서 이어서 예측할 수 있는가(일반 이동 또는 돌진) */
+/** VELIKA 갈고리 계열 행동(서버 권위 이동): 비행·끌려가기·E2 돌진, 그리고 R 도약 */
+export function isHookAction(a: FighterAction | null | undefined): boolean {
+  return !!a && (a.kind === 'hookFlight' || a.kind === 'pull' || a.kind === 'hookDash' || a.kind === 'cageLeap');
+}
+
+/** 서버 상태에서 이어서 예측할 수 있는가(일반 이동·돌진·VELIKA 갈고리 이동) */
 export function isPredictable(f: Fighter | undefined, predictDash = true, tick?: number): f is Fighter {
-  // VELIKA: 벽에 붙어 있는 동안은 이동 입력이 무시되므로 예측하지 않는다(서버 위치 그대로). 갈고리 비행·끌려가기·E2 돌진·R 도약은 action이 있어 이미 제외
-  if (f && tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick) return false;
-  return !!f && f.alive && (f.action === null || f.action.kind === 'burst' || (predictDash && isDashAction(f.action)));
+  if (!f || !f.alive) return false;
+  const attached = tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick;
+  if (isHookAction(f.action) || attached) return predictDash;
+  return f.action === null || f.action.kind === 'burst' || (predictDash && isDashAction(f.action));
+}
+
+/**
+ * VELIKA의 서버 권위 이동(입력과 무관): 벽에 붙어 있기(lock), 갈고리 비행(flight: 끝나면 끌려감), 끌려가기(pull),
+ * E2 돌진(hookDash), R 도약(leap). 예측하지 않으면 이 구간에서 내 캐릭터가 서버 상태(보간 지연만큼 늦게)로 바뀌었다가
+ * 끝나는 순간 예측 위치로 튀어서 끊겨 보인다. 서버 sim.ts의 stepHookFlight·stepPull·stepHookDash·stepCageLeap과 같은 규칙.
+ */
+export type HookMove =
+  | { kind: 'lock'; until: number }
+  | { kind: 'flight'; endTick: number; hit: boolean; dest: Vec2; pullSpeed: number; attachTicks: number }
+  | { kind: 'pull'; to: Vec2; speed: number; attachTicks: number }
+  | { kind: 'hookDash'; dir: number; remaining: number; speed: number }
+  | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number };
+
+export function hookMoveOf(f: Fighter, tick: number | undefined, fighterId: FighterId): HookMove | null {
+  const kit = getFighter(fighterId).hookKit;
+  const a = f.action;
+  const attachTicks = secToTicks(kit?.attachSec ?? 2);
+  if (a?.kind === 'hookFlight') return { kind: 'flight', endTick: a.endTick, hit: a.hit, dest: { ...a.dest }, pullSpeed: kit?.pullSpeed ?? 14, attachTicks };
+  if (a?.kind === 'pull') return { kind: 'pull', to: { ...a.to }, speed: a.speed, attachTicks };
+  if (a?.kind === 'hookDash') return { kind: 'hookDash', dir: a.dir, remaining: a.remaining, speed: a.speed };
+  if (a?.kind === 'cageLeap') return { kind: 'leap', from: { ...a.from }, to: { ...a.to }, startTick: a.startTick, endTick: a.endTick };
+  if (!a && tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick) return { kind: 'lock', until: f.hookAttachedUntilTick! };
+  return null;
+}
+
+/** 갈고리 계열 이동 한 틱(서버가 틱 T에 처리하는 것과 같게). next = 이어지는 상태(null이면 자유 이동으로 돌아감) */
+export function stepHookMove(grid: Grid, pos: Vec2, radius: number, h: HookMove, T: number | undefined): { pos: Vec2; moved: boolean; next: HookMove | null; free: boolean } {
+  switch (h.kind) {
+    case 'lock':
+      if (T !== undefined && T >= h.until) return { pos, moved: false, next: null, free: true };
+      return { pos, moved: false, next: h, free: false };
+    case 'flight': {
+      if (T === undefined || T <= h.endTick) return { pos, moved: false, next: h, free: false };
+      if (!h.hit) return { pos, moved: false, next: null, free: true };
+      return stepHookMove(grid, pos, radius, { kind: 'pull', to: h.dest, speed: h.pullSpeed, attachTicks: h.attachTicks }, T);
+    }
+    case 'pull': {
+      const dx = h.to.x - pos.x;
+      const dy = h.to.y - pos.y;
+      const l = Math.sqrt(dx * dx + dy * dy);
+      const step = h.speed * TICK_DT;
+      if (l <= step + 1e-6) return { pos: { ...h.to }, moved: l > 1e-6, next: { kind: 'lock', until: (T ?? 0) + h.attachTicks }, free: false };
+      return { pos: { x: pos.x + (dx / l) * step, y: pos.y + (dy / l) * step }, moved: true, next: h, free: false };
+    }
+    case 'hookDash': {
+      const stepLen = Math.min(h.speed * TICK_DT, h.remaining);
+      const to = { x: Math.max(0, Math.min(grid.width, pos.x + Math.cos(h.dir) * stepLen)), y: Math.max(0, Math.min(grid.height, pos.y + Math.sin(h.dir) * stepLen)) };
+      const remaining = h.remaining - stepLen;
+      if (remaining <= 1e-6) return { pos: resolveCircle(grid, to, radius), moved: true, next: null, free: false };
+      return { pos: to, moved: true, next: { ...h, remaining }, free: false };
+    }
+    case 'leap': {
+      const span = Math.max(1, h.endTick - h.startTick);
+      const k = T === undefined ? 1 : Math.max(0, Math.min(1, (T - h.startTick) / span));
+      const p = { x: h.from.x + (h.to.x - h.from.x) * k, y: h.from.y + (h.to.y - h.from.y) * k };
+      const done = T === undefined || T >= h.endTick;
+      return { pos: p, moved: true, next: done ? null : h, free: false };
+    }
+  }
 }
 
 /** 돌진 한 가지의 예측 상태. 서버 Sim의 stepDash·stepChainDash·stepQueenDash 이동 부분과 같은 규칙 */
@@ -135,6 +202,8 @@ export class Predictor {
   private lockFacing = false;
   /** 돌진 예측 중이면 그 상태(이동 입력은 무시하고 틱마다 돌진이 진행) */
   private dash: DashState | null = null;
+  /** VELIKA 서버 권위 이동 예측 중이면 그 상태 */
+  private hook: HookMove | null = null;
 
   constructor(
     private readonly grid: Grid,
@@ -166,6 +235,7 @@ export class Predictor {
     this.active = false;
     this.moving = false;
     this.dash = null;
+    this.hook = null;
     this.boostUntil = undefined;
     this.arcadeSpeed = false;
     this.serverTick = undefined;
@@ -173,7 +243,7 @@ export class Predictor {
 
   /** 지금 돌진을 예측하고 있는가 */
   get dashing(): boolean {
-    return this.dash !== null;
+    return this.dash !== null || this.hook !== null;
   }
 
   /** 이번 틱 입력을 보냈다: 기록하고 바로 움직인다 */
@@ -182,6 +252,14 @@ export class Predictor {
     // 서버가 오래 답하지 않을 때 무한히 쌓이지 않게(약 4초)
     if (this.pending.length > 120) this.pending.shift();
     if (!this.active) return;
+    if (this.hook) {
+      const T = this.tickOf(this.pending.length - 1);
+      const r = stepHookMove(this.grid, this.pos, this.radius, this.hook, T);
+      this.pos = r.pos;
+      this.moving = r.moved;
+      this.hook = r.next;
+      if (!r.free) return;
+    }
     if (this.dash) {
       const r = stepDashTick(this.grid, this.pos, this.radius, this.dash);
       this.pos = r.pos;
@@ -210,14 +288,23 @@ export class Predictor {
       this.active = false;
       this.moving = false;
       this.dash = null;
+      this.hook = null;
       return null;
     }
     let dash = dashStateOf(server);
-    this.lockFacing = server.action?.kind === 'burst' || dash !== null;
+    let hook = hookMoveOf(server, tick, this.fighterId);
+    this.lockFacing = server.action?.kind === 'burst' || dash !== null || hook !== null;
     let p = { ...server.pos };
     let facing = server.facing;
     let moving = server.moving;
     for (const [i, inp] of this.pending.entries()) {
+      if (hook) {
+        const r = stepHookMove(this.grid, p, this.radius, hook, this.tickOf(i));
+        p = r.pos;
+        moving = r.moved;
+        hook = r.next;
+        if (!r.free) continue;
+      }
       if (dash) {
         // 돌진 중에는 서버가 이동 입력을 무시하고 틱마다 돌진만 진행한다
         const r = stepDashTick(this.grid, p, this.radius, dash);
@@ -232,6 +319,7 @@ export class Predictor {
       if (r.dir !== null && !this.lockFacing) facing = r.dir;
     }
     this.dash = dash;
+    this.hook = hook;
     this.pos = p;
     this.facing = facing;
     this.moving = moving;
