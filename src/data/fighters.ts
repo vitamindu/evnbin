@@ -359,7 +359,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.28,
     attack: {
       name: 'Rivet Spray',
-      description: '리벳 5발을 부채꼴로 쏜다. 가까울수록 많이 맞는다.',
+      description: '리벳을 부채꼴로 쏜다. 가까울수록 많이 맞는다.',
       kind: 'spread',
       damage: 300,
       count: 5,
@@ -373,7 +373,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Scrap Cannon',
-      description: '더 넓고 멀리 무거운 리벳 7발을 쏜다. 벽을 부수고 적을 밀쳐 낸다.',
+      description: '더 넓고 멀리 무거운 리벳을 쏜다. 벽을 부수고 적을 밀쳐 낸다.',
       kind: 'spread',
       damage: 320,
       count: 7,
@@ -398,7 +398,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.52,
     attack: {
       name: 'Pulse Burst',
-      description: '좌우로 번갈아 가며 6발을 일직선으로 빠르게 쏜다.',
+      description: '좌우로 번갈아 가며 일직선으로 빠르게 쏜다.',
       kind: 'burst',
       damage: 288,
       count: 6,
@@ -414,7 +414,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Overdrive',
-      description: '사거리가 늘어난 12발을 길게 퍼붓는다. 벽도 뚫고 부순다.',
+      description: '사거리가 늘어난 탄을 길게 퍼붓는다. 벽도 뚫고 부순다.',
       kind: 'burst',
       damage: 288,
       count: 12,
@@ -497,7 +497,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Petal Leap',
-      description: '벽 너머 원하는 곳으로 멀리 뛰어오르며, 뛴 자리에 벚꽃 폭탄 4개를 남긴다.',
+      description: '벽 너머 원하는 곳으로 멀리 뛰어오르며, 뛴 자리에 벚꽃 폭탄을 남긴다.',
       kind: 'leap',
       damage: 1000,
       count: 4,
@@ -525,7 +525,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.35,
     attack: {
       name: 'Popper Toss',
-      description: '작은 폭죽 폭탄 2개를 벽 너머로 던져요. 떨어진 자리에서 터져요.',
+      description: '작은 폭죽 폭탄을 벽 너머로 던져요. 떨어진 자리에서 터져요.',
       kind: 'lob',
       damage: 560,
       count: 2,
@@ -568,7 +568,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.35,
     attack: {
       name: 'Shatter Shot',
-      description: '얼음 탄이 맞거나 끝까지 날아가면 6갈래 파편으로 갈라져요.',
+      description: '얼음 탄이 맞거나 끝까지 날아가면 파편으로 갈라져요.',
       kind: 'burst',
       damage: 1248, // 패치 2.0.0: +20%(1040 → 1248, 11레벨 2496)
       count: 1,
@@ -584,7 +584,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Frost Field',
-      description: '조준한 곳에 서리 지대를 깔아요. 안에 있는 적은 4초 동안 느려지고 0.5초마다 피해를 받아요.',
+      description: '조준한 곳에 서리 지대를 깔아요. 안에 있는 적은 느려지고 계속 피해를 받아요.',
       kind: 'zone',
       damage: 0,
       count: 1,
@@ -610,7 +610,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.45,
     attack: {
       name: 'Paw Flurry',
-      description: '앞발로 4번 빠르게 후려쳐요. 아주 가까이 있어야 맞아요.',
+      description: '앞발로 빠르게 후려쳐요. 아주 가까이 있어야 맞아요.',
       kind: 'burst',
       damage: 360,
       count: 4,
@@ -653,7 +653,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.35,
     attack: {
       name: 'Bounce Beam',
-      description: '빛 구슬 7발을 간격을 두고 쏘아요. 벽에 닿으면 튕겨 나가고, 튕길 때마다 2칸 더 멀리 날아가요(늘어나는 사거리는 최대 2칸, 튕김은 최대 4번).',
+      description: '빛 구슬을 간격을 두고 쏘아요. 벽에 닿으면 튕겨 나가요.',
       kind: 'burst',
       damage: 250, // 패치 1.1.0: 11레벨 500 × 7발 (240 × 5에서)
       count: 7,
@@ -671,7 +671,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Mirror Storm',
-      description: '빛 구슬 12발을 길게 쏟아내요. 벽마다 튕기며 멀리 날아가요.',
+      description: '빛 구슬을 길게 쏟아내요. 벽마다 튕기며 멀리 날아가요.',
       kind: 'burst',
       damage: 260,
       count: 12,
@@ -741,7 +741,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     superChargePerSec: 0.05,
     attack: {
       name: 'Rapid Jab',
-      description: '아주 가까이에서 두 번 빠르게 때리고, 준 피해의 25%만큼 체력을 회복한다.',
+      description: '아주 가까이에서 빠르게 때리고, 준 피해의 일부만큼 체력을 회복한다.',
       kind: 'burst',
       damage: 600, // 11레벨(×2) 기준 1200×2연타
       count: 2,
@@ -783,7 +783,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.5,
     attack: {
       name: 'Chain Burst',
-      description: '조준한 바닥(최대 5칸)을 사슬로 내리쳐요. 사슬에 닿으면 225, 0.75초 뒤 사슬이 만난 자리가 터져 작은 원 안의 모든 적이 동시에 675 피해를 받아요.',
+      description: '조준한 바닥을 사슬로 내리쳐요. 사슬에 닿으면 피해를 주고, 잠시 뒤 사슬이 만난 자리가 터져요.',
       kind: 'chain',
       damage: 675, // 패치(모든 딜 -10%): 750 → 675, 11레벨 1350
       count: 1,
@@ -798,7 +798,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Stolen Force',
-      description: '사거리 7칸의 사슬로 처음 맞힌 적의 궁극기를 빼앗아요. 복사한 궁극기는 15초 안에 한 번 써야 해요.',
+      description: '사슬로 처음 맞힌 적의 궁극기를 빼앗아요. 복사한 궁극기는 제한 시간 안에 한 번 써야 해요.',
       kind: 'steal',
       damage: 0,
       count: 1,
@@ -920,7 +920,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Rootbound Guardian',
-      description: '이끼 골렘을 불러내요. 10초 동안 가장 가까운 적에게 걸어가 내리쳐요. 골렘은 체력이 있어 적이 부술 수 있고, 새로 부르면 이전 골렘은 사라져요.',
+      description: '이끼 골렘을 불러내요. 골렘은 가장 가까운 적에게 걸어가 내리쳐요. 적이 부술 수 있고, 새로 부르면 이전 골렘은 사라져요.',
       kind: 'summon',
       damage: 0,
       count: 1,
@@ -947,7 +947,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.3,
     attack: {
       name: 'Rail Rocket',
-      description: '느리게 날아가는 로켓 한 발. 터진 자리에 3초 동안 타는 불길이 남아요. 느리게 다시 채워져요.',
+      description: '느리게 날아가는 로켓 한 발. 터진 자리에 타는 불길이 남아요.',
       kind: 'burst',
       damage: ORBIT_ROCKET_DAMAGE, // 11레벨 2350(패치 1.0.11: 2000 → 2350)
       count: 1,
@@ -963,7 +963,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Orbital Barrage',
-      description: '조준한 곳 주변에 잠시 뒤 포격 6발이 연달아 떨어져요. 한 발의 피해는 기본 공격과 같아요. 아군은 다치지 않아요.',
+      description: '조준한 곳 주변에 잠시 뒤 포격이 연달아 떨어져요. 아군은 다치지 않아요.',
       kind: 'barrage',
       damage: ORBIT_ROCKET_DAMAGE, // 패치 2.0.0: 포격 1발당 피해 = 평타 한 발(11레벨 2350)
       count: 1,
@@ -990,7 +990,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.3,
     attack: {
       name: 'Ember Flask',
-      description: '병을 벽 너머로 던져요. 터진 자리에 4초 동안 타는 불길 웅덩이가 남아요.',
+      description: '병을 벽 너머로 던져요. 터진 자리에 타는 불길 웅덩이가 남아요.',
       kind: 'lob',
       damage: 400, // 패치 2.0.0: 2배(200 → 400), 11레벨 800(폭발)
       count: 1,
@@ -1007,7 +1007,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Grand Alembic',
-      description: '큰 플라스크를 던져 크게 터뜨리고, 넓은 불길 웅덩이를 6초 동안 남겨요.',
+      description: '큰 플라스크를 던져 크게 터뜨리고, 넓은 불길 웅덩이를 남겨요.',
       kind: 'lob',
       damage: 1200, // 패치 2.0.0: 2배(600 → 1200), 11레벨 2400
       count: 1,
@@ -1035,7 +1035,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Echo Wave',
-      description: '앞쪽으로 넓게 퍼지는 음파를 쏴요. 부채꼴(120도) 안의 적이 한꺼번에 맞고, 아군은 다치지 않아요.',
+      description: '앞쪽으로 넓게 퍼지는 음파를 쏴요. 부채꼴 안의 적이 한꺼번에 맞고, 아군은 다치지 않아요.',
       kind: 'melee',
       damage: 1025, // 11레벨 2050 (패치 2.0.0: 1800 → 2050)
       count: 1,
@@ -1049,7 +1049,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Grand Resonance',
-      description: '기본 공격보다 크고 멀리 가는 초록 치유파를 앞쪽으로 퍼뜨려요. 벽을 뚫고 지나가며 닿은 아군(자신 포함)은 최대 체력의 30%를 회복해요. 적에게는 아무 효과가 없어요.',
+      description: '크고 멀리 가는 초록 치유파를 퍼뜨려요. 닿은 아군은 체력을 회복하고, 적에게는 아무 효과가 없어요.',
       kind: 'wave',
       damage: 0,
       count: 1,
@@ -1075,7 +1075,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.3,
     attack: {
       name: 'Plate Jabs',
-      description: '방패 모서리로 3번 빠르게 후려쳐요. 아주 가까이 있어야 맞고, 앞쪽 부채꼴 안의 적이 모두 맞아요.',
+      description: '방패 모서리로 빠르게 후려쳐요. 아주 가까이 있어야 맞고, 앞쪽 부채꼴 안의 적이 모두 맞아요.',
       kind: 'melee',
       damage: 300, // 11레벨 600 × 3연타
       count: 3,
@@ -1089,7 +1089,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Bulwark Rush',
-      description: '방패를 펼쳐요. 움직이지 않고 5초 동안 받는 피해가 60% 줄어요.',
+      description: '방패를 펼쳐요. 움직이지 않는 동안 받는 피해가 크게 줄어요.',
       kind: 'guard',
       damage: 0,
       count: 1,
@@ -1115,7 +1115,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Arc Bolt',
-      description: '전기 구슬을 쏴요. 맞은 적에게서 가장 가까운 다른 적에게 똑같은 구슬이 다시 날아가요(벽·시야 무관, 최대 2번, 피해 그대로). 구슬은 항상 같은 속도로 날아가요.',
+      description: '전기 구슬을 쏴요. 맞은 적에게서 가장 가까운 다른 적에게 구슬이 다시 날아가요.',
       kind: 'burst',
       damage: 1000, // 11레벨 2000(연쇄 구슬도 같은 피해, 패치 1.1.0)
       count: 1,
@@ -1130,7 +1130,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Auto Sentry',
-      description: '자동 포탑을 설치해요. 부서질 때까지 가장 가까운 적을 알아서 쏘고, 적이 부술 수 있어요. 내 구슬로 포탑을 때리면 피해의 절반만큼 포탑이 회복되고 구슬은 적에게 튕겨요. 1개만 세울 수 있고 다시 설치하면 이전 포탑이 사라져요.',
+      description: '자동 포탑을 설치해요. 부서질 때까지 가까운 적을 알아서 쏘고, 적이 부술 수 있어요. 한 번에 하나만 세울 수 있어요.',
       kind: 'turret',
       damage: 0,
       count: 1,
@@ -1157,7 +1157,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Jungle Volley',
-      description: '활로 부채꼴 세 발을 왼쪽, 가운데, 오른쪽 순서로 차례로 쏴요. 화살은 처음 맞은 적에서 멈춰요. 가까울수록 많이 맞아요.',
+      description: '활로 부채꼴 세 발을 차례로 쏴요. 가까울수록 많이 맞아요.',
       kind: 'burst',
       damage: 625, // 11레벨 1250 × 3발
       count: 3,
@@ -1173,7 +1173,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Hidden Snare Field',
-      description: '조준한 곳에 삼각형으로 숨은 덫 3개를 깔아요. 적에게는 보이지 않아요. 적이 밟으면 세 번 깜빡인 뒤 터져서 범위 안의 모든 적에게 피해를 주고 밀쳐 내요. 새로 깔면 이전 덫은 사라져요.',
+      description: '조준한 곳에 숨은 덫을 깔아요. 적이 밟으면 잠시 뒤 터져서 피해를 주고 밀쳐 내요. 새로 깔면 이전 덫은 사라져요.',
       kind: 'trap',
       damage: 800, // 11레벨 1600(덫 하나의 폭발 1회, 대상마다)
       count: 1,
@@ -1199,7 +1199,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.45,
     attack: {
       name: 'Crescent Sweep',
-      description: '앞쪽 100도 부채꼴을 벤다. 바깥 고리(1.6칸 이상)에 맞은 적은 더 큰 피해와 둔화를 받고, 그 실제 피해의 30%를 회복한다.',
+      description: '앞쪽 부채꼴을 벤다. 바깥쪽에 맞은 적은 더 큰 피해와 둔화를 받고, 그만큼 체력을 회복한다.',
       kind: 'melee',
       damage: 750, // 안쪽 적중, 11레벨 1500
       count: 1,
@@ -1217,7 +1217,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Octagon Lock',
-      description: '궁극기 스틱을 끌어 적을 락온하면 그 적에게 도약해 8각형 구속 영역을 세운다. 락온한 적은 4초 동안 영역 밖으로 나갈 수 없다. 영역을 세운 직후의 평타는 치명타(Q2)가 된다.',
+      description: '적을 락온해 도약하고 8각형 구속 영역을 세운다. 락온한 적은 영역 밖으로 나갈 수 없다. 영역을 세운 직후의 평타는 치명타가 된다.',
       kind: 'cage',
       damage: 0,
       count: 1,

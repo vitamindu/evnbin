@@ -44,7 +44,7 @@ test('목록 20명: VELIKA 카드(인파이터)·초상화·상세, CHAINER도 �
   await expect(page.locator('.detail-name')).toHaveText('VELIKA');
   await page.waitForTimeout(900);
   await expect(page.locator('.detail .role-chip')).toHaveText('인파이터');
-  await expect(page.locator('.detail')).toContainText('Anchor Hook');
+  await expect(page.locator('.detail')).not.toContainText('Anchor Hook');
   await expect(page.locator('.detail')).toContainText('Crescent Sweep');
   await expect(page.locator('.detail')).toContainText('Octagon Lock');
   await shot(page, testInfo, 'velika-detail.png');

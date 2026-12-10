@@ -139,7 +139,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     evoCount.textContent = done ? '' : `${p.admin ? '∞' : have.toLocaleString()} / ${EVOLVE_COST.toLocaleString()}`;
     evoFill.style.width = `${p.admin ? 100 : Math.max(0, Math.min(100, (have / EVOLVE_COST) * 100))}%`;
     evoBar.hidden = done;
-    evoDesc.textContent = `체력 +10%, 피해 +10%. ${EVOLUTION_TEXT[id]}`;
+    evoDesc.textContent = EVOLUTION_TEXT[id];
     evoBtn.hidden = done;
     evoDone.hidden = !done;
     const can = !guest && (!!p.admin || have >= EVOLVE_COST);
@@ -284,7 +284,6 @@ export function createFighterDetailScreen(ctx: AppContext) {
     abilities.replaceChildren(
       abilityCard('기본 공격', a.name, a.description, 'ab-attack'),
       abilityCard('궁극기', f.super.name, f.super.description, 'ab-super'),
-      ...(f.hookKit ? [abilityCard('스킬 E', f.hookKit.skillName, f.hookKit.skillDescription, 'ab-skill')] : []),
     );
     renderSelect();
     renderLevel();
