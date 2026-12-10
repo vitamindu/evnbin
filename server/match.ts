@@ -175,9 +175,9 @@ export class Match {
   /** 지금 상태를 사람들에게 보낸다(본문은 팀별로 한 번만 문자열로 + 클라이언트별 ack). 덫은 팀별로 걸러 보낸다(server/visibility.ts) */
   broadcastSnap() {
     const sim = this.sim;
-    const priv = hasPrivateTraps(sim.traps, this.events);
+    const priv = hasPrivateTraps(sim.traps, this.events, sim.tick);
     const bodyOf = (team: Team | null, extra: SimEvent[] = []): string => {
-      const traps = visibleTraps(sim.traps, team);
+      const traps = visibleTraps(sim.traps, team, sim.tick);
       const events = [...extra, ...(priv ? visibleEvents(this.events, sim.units, team) : this.events)];
       const state = {
         units: sim.units,

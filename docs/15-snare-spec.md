@@ -79,12 +79,12 @@
 - **렌더가 필요한 것**: 덫 위치·반지름 0.6·state/armTick(옅은 은신 원은 소유 팀만), 깜빡임 3번(`trapBlink`)·폭발 이펙트(`trapBlast` radius), 화살은 일반 `Projectile`(탄 색 규칙), 부채꼴 조준선 3개(45도, `burstFan`)·궁극기 삼각형 점 3개 미리보기(중심 = 조준 지점 최대 6.0, 꼭짓점 반지름 `spacing/√3`, 꼭짓점 하나는 조준 방향), 기절 표시는 기존 `stun` 사건. `ROLE_ICON`(`hunter`)·모델 빌더(`BUILDERS.snare`)는 아직 없다(`BUILDERS`는 Partial이라 기본 모델로 대체됨).
 - **해석·가정**: 깜빡임 1회째는 밟힌 틱에 시작(0.2초 구간 3개 = 0.6초), 폭발은 +18틱 · 연사 간격 0.12초는 틱에 맞춰 0·4·8틱(3.6틱 올림) · 벽 앞에서 막힌 조준 지점과 중심 시야가 막힌 꼭짓점은 건너뜀 · 소환물(골렘·포탑)은 덫을 못 밟지만 폭발에는 맞는다(피해만, 포탑은 밀리지 않음) · 폭발이 적을 맞히면 충전은 소환물을 뺀 적 1명당 0.05(소유자가 죽었거나 CHAINER 복사면 없음) · 이동 2.4로 곧장 달리면 피하고 3틱(0.1초) 늦으면 맞는다.
 
-## 5-2. 서버 필터 구현 기록(2단계)
-- `server/visibility.ts`(순수 함수) + `server/match.ts broadcastSnap`: 클라이언트 팀마다 본문을 따로 만든다(팀당 한 번만 문자열화, 비공개 덫이 없는 틱은 기존처럼 한 본문을 공유). 관전/팀 없음(null)은 안전하게 깜빡이는 덫만.
-- 덫: 보는 팀의 덫은 전부, 상대 팀 덫은 `state === 'blinking'`만. 적에게 덫이 하나도 안 보이면 `traps` 필드 자체가 없다. 한 덫이 깜빡이면 그 덫만 나타나고 나머지 armed 덫은 계속 숨는다(폭발한 덫은 삭제되므로 사라짐). 클라이언트(`onlineSession`·`SnapshotBuffer`)는 덫을 snap마다 통째로 갈아끼우므로 덫이 없다가 생기는 경우를 그대로 처리한다(수정 불필요).
-- 사건: `trapPlaced`는 설치한 유닛의 팀에게만. **같은 틱에 trapPlaced를 낸 유닛의 궁극기 `attack`(isSuper) 사건도 상대 팀에게서 뺀다**(조준 방향이 덫 자리를 드러내므로). `trapBlink`·`trapBlast`는 모두에게.
-- 점검한 다른 경로: 델타 스냅샷 없음(매번 전체). `hit`·`stun`은 폭발 때(공개 이후)만. 상대에게 남는 단서는 SNARE 궁극기 게이지가 0으로 떨어지는 `units[].superCharge`(궁극기를 썼다는 사실만, 위치는 아님)와 엔티티 id 번호 건너뜀(덫 3개분) 정도로, 위치 정보가 아니라 그대로 둔다.
-- 테스트: `tests/unit/net/trapPrivacy.test.ts`(순수 함수 + 실제 Match 흐름: 설치 후 적 snap에 덫·trapPlaced·궁극기 attack 없음, 아군·소유자에게 있음, 밟아서 깜빡이면 적에게 blinking만·trapBlink 도착).
+## 5-2. 서버 필터 구현 기록(2단계, 새 가시성 규칙 반영)
+- `server/visibility.ts`(순수 함수) + `server/match.ts broadcastSnap`: 클라이언트 팀마다 본문을 따로 만든다(팀당 한 번만 문자열화, 팀별로 다른 내용이 없는 틱은 한 본문을 공유). 관전/팀 없음(null)은 상대 팀 취급.
+- 덫: 보는 팀의 덫은 전부. 상대 팀 덫은 `tick <= fadeUntilTick`(설치 직후 1초 공개 + 0.5초 페이드)이거나 `state === 'blinking'`일 때만. 그 외 armed 덫은 아예 안 보낸다. 보이는 덫이 없으면 `traps` 필드 자체가 없다. 클라이언트(`onlineSession`·`SnapshotBuffer`)는 snap마다 덫을 통째로 갈아끼우므로 덫이 사라졌다 깜빡일 때 다시 나타나는 경우도 수정 없이 처리한다.
+- 사건: `trapPlaced`만 설치한 유닛의 팀에게 보낸다. 설치 직후 위치는 공개라 궁극기 `attack`은 모두에게 간다. `trapBlink`·`trapBlast`는 모두에게.
+- 공개 구간이 지난 뒤 위치가 새는 경로 점검: 델타 스냅샷 없음(매번 전체), `hit`·`stun`은 폭발 때만(이미 공개), 덫이 snap에서 빠지는 것 말고 덫 위치를 담은 사건 없음. 남는 단서는 엔티티 id 건너뜀과 SNARE `superCharge` 하락뿐(위치 아님).
+- 테스트: `tests/unit/net/trapPrivacy.test.ts`(순수 함수 + 실제 Match 흐름: 설치 직후 적 snap에도 덫, 페이드 뒤엔 없음, 밟으면 blinking으로 다시, 적에겐 trapPlaced 없음, 아군·소유자는 항상).
 
 ## 6. 렌더·UI(`src/render/`, `src/ui/`)
 - **임시 도형 모델**(`docs/07` 방식): 녹색 몸 + 깃털 머리 장식 + 주황 얼굴 칠 + 등에 큰 활. 정식 glb·스킨은 나중.
