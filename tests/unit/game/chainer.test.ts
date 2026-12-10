@@ -12,14 +12,14 @@ const duel = (distance: number, enemy: 'rivet' | 'boulder' = 'rivet') =>
   ], { dummies: false });
 
 describe('CHAINER', () => {
-  it('패치: 모든 딜 -10%(기본값에 ×0.9)이고 분류는 인파이터다', () => {
+  it('패치: 평타·사슬·패시브만 -10%(E2·W는 제외)이고 분류는 인파이터다', () => {
     expect(CHAINER.group).toBe('fighter');
     expect(Q.damage).toBe(675); // 750 → 675(11레벨 1350)
     expect(Q.chainSlam!.chainDamage).toBe(225); // 250 → 225(11레벨 450)
     expect(KIT.passiveDamage).toBe(450); // 500 → 450(11레벨 900)
-    expect(KIT.chainDamage).toBe(562.5); // 625 → 562.5(11레벨 1125)
-    expect(KIT.wFlatDamage).toBe(562.5); // 625 → 562.5(11레벨 1125)
-    expect(KIT.wLostHpDamage).toBeCloseTo(0.225, 10); // 0.25 → 0.225(잃은 체력 비례도 -10%)
+    expect(KIT.chainDamage).toBe(625); // 감소 제외
+    expect(KIT.wFlatDamage).toBe(625); // 감소 제외
+    expect(KIT.wLostHpDamage).toBe(0.25); // 감소 제외
   });
 
   const SLAM = Q.chainSlam!;
@@ -138,7 +138,7 @@ describe('CHAINER', () => {
     tick(sim, skill(me!.id)); // E2
     expect(sim.projectiles[0]).toMatchObject({ chainSkill: true, damage: KIT.chainDamage });
     const events = runUntil(sim, () => me!.chainSkillPhase === 'w', 40);
-    expect(foe!.maxHp - foe!.hp).toBe(Math.round(KIT.chainDamage)); // 562.5 → 563
+    expect(foe!.maxHp - foe!.hp).toBe(Math.round(KIT.chainDamage)); // 625
     expect(ofType(events, 'stun')).toHaveLength(1);
     expect(me!.action?.kind).toBe('chainDash'); // 대상에게 날아간다
     runUntil(sim, () => me!.action === null, 30);
@@ -185,9 +185,9 @@ describe('CHAINER', () => {
       tick(sim, skill(me!.id));
       return 3000 - foe!.hp;
     };
-    const lost = Math.round(2600 * KIT.wLostHpDamage); // 585(레벨과 무관, 22.5%)
-    expect(wDamage(1)).toBe(Math.round(KIT.wFlatDamage) + lost); // 563 + 585
-    expect(wDamage(11)).toBe(Math.round(KIT.wFlatDamage * 2) + lost); // 11레벨: 깡딜 1125 + 585
+    const lost = Math.round(2600 * KIT.wLostHpDamage); // 650(레벨과 무관, 25%)
+    expect(wDamage(1)).toBe(Math.round(KIT.wFlatDamage) + lost); // 625 + 650
+    expect(wDamage(11)).toBe(Math.round(KIT.wFlatDamage * 2) + lost); // 11레벨: 깡딜 1250 + 650
   });
 
   it('W: 체력이 가득 찬 대상에게는 깡딜만 들어간다(잃은 체력이 없다), 콤보는 끝난다', () => {

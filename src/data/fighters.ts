@@ -819,12 +819,12 @@ export const FIGHTERS: readonly FighterDef[] = [
       comboWindow: 5,
       pullSpeed: 16,
       chainRange: 4.5,
-      chainDamage: 562.5, // E2 사슬. 11레벨(×2) 기준 1125(패치: 모든 딜 -10%)
+      chainDamage: 625, // E2 사슬. 11레벨(×2) 기준 1250(-10% 패치 제외)
       stunDuration: 1,
       wRange: 1.5,
       wDash: 0.8,
-      wFlatDamage: 562.5, // 11레벨(×2) 기준 1125(패치: 모든 딜 -10%, 1250 → 1125)
-      wLostHpDamage: 0.225, // 잃은 체력 비례도 -10%(0.25 → 0.225)
+      wFlatDamage: 625, // 11레벨(×2) 기준 1250(-10% 패치 제외)
+      wLostHpDamage: 0.25, // 잃은 체력 비례(-10% 패치 제외)
       wHealFraction: 1,
       stealRange: 7,
       copiedSuperDuration: 15,

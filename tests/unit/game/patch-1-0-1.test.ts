@@ -59,6 +59,6 @@ describe('패치 1.0.1', () => {
     expect(getFighter('fuse').attack.fuse).toBe(0.25);
     expect(getFighter('fuse').super.fuse).toBe(0.25);
     expect(getFighter('hinako').super.fuse).toBe(1);
-    expect(getFighter('chainer').chainKit!.wFlatDamage).toBe(562.5); // 이후 패치: 모든 딜 -10%(625 → 562.5)
+    expect(getFighter('chainer').chainKit!.wFlatDamage).toBe(625); // -10% 패치에서 제외
   });
 });
