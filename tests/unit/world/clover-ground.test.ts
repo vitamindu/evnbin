@@ -10,6 +10,7 @@ describe('CLOVER GROUND 맵', () => {
     expect(getMap('clover-ground')).toBe(CLOVER_GROUND);
     expect(isMapForMode('ball', 'clover-ground')).toBe(true);
     expect(isMapForMode('teamfight', 'clover-ground')).toBe(false);
+    expect(g().theme).toBe('park');
   });
 
   it('줄 길이가 같고 좌우·위아래 대칭이며 골대·공·출발 지점이 갖춰져 있다', () => {

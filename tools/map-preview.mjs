@@ -22,6 +22,7 @@ const PAL = {
   spring: { yard: '#e9d3a0', grass: '#7fc45a', bg: '#000' },
   winter: { yard: '#e4ecf6', grass: '#d2e3f1', bg: '#000' },
   neon: { yard: '#2b2f4a', grass: '#3a2a63', bg: '#000' },
+  park: { yard: '#d8c7a0', grass: '#7ea266', bg: '#000' },
 };
 const b = await chromium.launch();
 const p = await b.newPage();

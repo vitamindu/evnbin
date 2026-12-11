@@ -8,6 +8,7 @@ import type { MapDef } from '../../game/world';
 export const CLOVER_GROUND: MapDef = {
   id: 'clover-ground',
   name: 'CLOVER GROUND',
+  theme: 'park',
   rows: [
     'XXXXXXXXXXXXXXXXXXXXX',
     'XXXXXXXXXhhhXXXXXXXXX',

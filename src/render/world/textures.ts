@@ -55,6 +55,15 @@ const WINTER_FLOOR: typeof SPRING_FLOOR = {
   laneLine: '#ffffff',
   shoreLip: '#ffffff',
 };
+/** 공원(CLOVER GROUND): 봄 팔레트에서 채도·밝기를 낮춘 차분한 잔디 */
+const PARK_FLOOR: typeof SPRING_FLOOR = {
+  yard: ['#e0cfa8', '#d8c7a0'],
+  dirt: '#c4a47c',
+  grass: ['#86a96c', '#7ea266'],
+  lane: ['#aab3c6', '#a2abbf'],
+  laneLine: '#f7f9ff',
+  shoreLip: '#e4d8bc',
+};
 /** 네온 옥상: 어두운 콘크리트 바닥, 보랏빛 패널(','), 청록 눈금선 */
 const NEON_FLOOR: typeof SPRING_FLOOR = {
   yard: ['#2b2f4a', '#262a43'],
@@ -71,7 +80,7 @@ export type WorldTheme = MapTheme;
 let THEME: WorldTheme = 'spring';
 export function setWorldTheme(t: WorldTheme) {
   THEME = t;
-  FLOOR = t === 'winter' ? WINTER_FLOOR : t === 'neon' ? NEON_FLOOR : SPRING_FLOOR;
+  FLOOR = t === 'winter' ? WINTER_FLOOR : t === 'neon' ? NEON_FLOOR : t === 'park' ? PARK_FLOOR : SPRING_FLOOR;
 }
 export const worldTheme = (): WorldTheme => THEME;
 
@@ -555,7 +564,7 @@ export function buildOuterGrassTexture(): THREE.CanvasTexture {
     for (let k = 0; k < 24; k++) ctx.fillRect(hash(k, 4, 300) * S, hash(k, 5, 300) * S, 2, 2);
     return canvasTexture(c, true);
   }
-  ctx.fillStyle = THEME === 'winter' ? '#e8f0f8' : '#74bf58';
+  ctx.fillStyle = THEME === 'winter' ? '#e8f0f8' : THEME === 'park' ? '#699455' : '#74bf58';
   ctx.fillRect(0, 0, S, S);
   const wrap = (fn: (ox: number, oy: number) => void) => {
     for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) fn(ox, oy);
@@ -564,7 +573,7 @@ export function buildOuterGrassTexture(): THREE.CanvasTexture {
     const x = hash(k, 1, 300) * S;
     const y = hash(k, 2, 300) * S;
     const r = 10 + hash(k, 3, 300) * 16;
-    ctx.fillStyle = THEME === 'winter' ? (k % 2 ? 'rgba(190,210,232,0.5)' : 'rgba(255,255,255,0.6)') : k % 2 ? 'rgba(98,170,72,0.55)' : 'rgba(140,205,104,0.45)';
+    ctx.fillStyle = THEME === 'winter' ? (k % 2 ? 'rgba(190,210,232,0.5)' : 'rgba(255,255,255,0.6)') : k % 2 ? (THEME === 'park' ? 'rgba(88,140,72,0.5)' : 'rgba(98,170,72,0.55)') : THEME === 'park' ? 'rgba(124,168,98,0.4)' : 'rgba(140,205,104,0.45)';
     wrap((ox, oy) => {
       ctx.beginPath();
       ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
