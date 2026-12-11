@@ -53,11 +53,11 @@ npx playwright test tests/shop.spec.ts --trace off      E2E 일부만 (먼저 np
 - push하면 GitHub Pages가 자동 배포된다. `server/`·`src/data/`·`src/game/` 변경은 Fly 서버(`fightguys-evnbin`, 도쿄)도 자동 배포(`deploy-server.yml`).
 - 서버 JSON 저장소(`.data/`)는 커밋하지 않는다.
 
-## 5. 현재 상태 (2026-12 기준, 버전 2.6.4)
+## 5. 현재 상태 (2026-12 기준, 버전 2.6.5)
 - **파이터 22명 구현 완료**: RIVET, VOLLEY, BOULDER, HINAKO, FUSE, SHARD, GRIZZLE, PRISM, REAPER, FISTER, CHAINER, KARIA, TOTEM, ORBIT, ALEMBIC, TUNER, BASTION, SPARK, SNARE, VELIKA, MITE, ARCADE. 모델은 대부분 임시 도형(정식 glb는 HINAKO·REAPER 스킨 등 일부). 분류·수치는 `docs/01-core-mechanics.md`, 파이터별 명세는 `docs/12`·`13`·`15`~`18`.
 - **다음 파이터**: 로드맵(`docs/10-fighter-roadmap.md`) 10번 CASK → 11 MORTAR → 12 BOOMER → 13 GRINDER(미구현). KARIA는 이미 끝났다(예전 문서의 "KARIA 구현 중"은 지난 기록).
 - **진화 시스템(2.1.0~)**: 22명 전원 능력 구현, 진화 비용은 공용 코인 5000개. 기준 `docs/14-evolution-spec.md`.
-- **패치 이력**: `docs/09-patch-notes.md`(2.6.4까지). 시점 고정(2.0.0: 내 팀 아래, `BattleView.flipped`).
+- **패치 이력**: `docs/09-patch-notes.md`(2.6.5까지). 시점 고정(2.0.0: 내 팀 아래, `BattleView.flipped`).
 - 스킨: SAKURA HINAKO(서사), TRUE FORM REAPER(전설). 둘 다 사용자가 준 glb.
 - 모드: 연습장, TEAM FIGHT, 크리스탈 러시, FIGHTER BALL. 맵 6개(blossom-arena, frost-hollow, neon-rooftop, crossroads, meadow-pitch, clover-ground).
 - 계정/경제: 코인·다이아, 파이터 상자, 상점, 시즌 패스, 길드, 파티, 전적, 랭크·랭킹, 관리자(`mineack991`).
