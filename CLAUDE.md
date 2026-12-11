@@ -12,6 +12,7 @@
 
 ## 맵 만들 때
 - **한 칸짜리 외톨이 벽과 한 칸 폭 통로를 두지 않는다**(사용자 지시). 벽(`#`·`X`)은 이어진 덩어리가 2칸 이상이어야 하고, 벽과 벽(테두리 포함) 사이 통로는 2칸 이상 벌린다. 한 칸 벽이 필요해 보이면 이웃 벽과 이어 버린다. 새 맵은 `tests/unit/world/map-rules.test.ts`의 `RULE_MAPS`에 넣는다(기존 맵은 대상 아님).
+- **새 맵을 만들면 탑뷰 이미지를 사용자에게 보낸다**(사용자 지시). `node tools/map-preview.mjs <맵 id>`로 `docs/maps/<id>.png`를 만들고(아래 파랑 팀, 위 빨강 팀, 골대·공·크리스탈 표시), 커밋하고 `SendUserFile`로 보낸다.
 
 ## 명령
 - `npm run dev` 개발 서버 / `npm run build` 타입 검사 + 빌드 / `npm run preview` 빌드 결과 확인 / `npm run check` 타입 + 단위 테스트(push 전 필수)
