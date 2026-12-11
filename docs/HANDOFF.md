@@ -53,15 +53,15 @@ npx playwright test tests/shop.spec.ts --trace off      E2E 일부만 (먼저 np
 - push하면 GitHub Pages가 자동 배포된다. `server/`·`src/data/`·`src/game/` 변경은 Fly 서버(`fightguys-evnbin`, 도쿄)도 자동 배포(`deploy-server.yml`).
 - 서버 JSON 저장소(`.data/`)는 커밋하지 않는다.
 
-## 5. 현재 상태 (2026-11 기준)
-- **패치 2.0.0(엔진·데이터 단계 완료)**: 파이터 밸런스 일괄 조정, 저격수 최소 간격 0.3초, SPARK 자기 포탑 치유(`docs/09-patch-notes.md`). 시점 고정(내 팀 아래)은 다음 단계 작업.
-- 캐릭터 18종(1.0.13: **TUNER·BASTION·SPARK** 엔진·데이터·임시 도형 모델, `docs/13-new-fighters-spec.md` §6): RIVET, VOLLEY, BOULDER, HINAKO, FUSE, SHARD, GRIZZLE, PRISM, **REAPER**, **FISTER**, **CHAINER**, **KARIA**(구현 중), **TOTEM·ORBIT·ALEMBIC**(1.0.7, 엔진·데이터·임시 도형 모델만. 정식 모델·이펙트·UI·목록 3줄 스크롤은 다음 단계, `docs/13-new-fighters-spec.md`).
+## 5. 현재 상태 (2026-12 기준, 버전 2.5.2)
+- **파이터 22명 구현 완료**: RIVET, VOLLEY, BOULDER, HINAKO, FUSE, SHARD, GRIZZLE, PRISM, REAPER, FISTER, CHAINER, KARIA, TOTEM, ORBIT, ALEMBIC, TUNER, BASTION, SPARK, SNARE, VELIKA, MITE, ARCADE. 모델은 대부분 임시 도형(정식 glb는 HINAKO·REAPER 스킨 등 일부). 분류·수치는 `docs/01-core-mechanics.md`, 파이터별 명세는 `docs/12`·`13`·`15`~`18`.
+- **다음 파이터**: 로드맵(`docs/10-fighter-roadmap.md`) 10번 CASK → 11 MORTAR → 12 BOOMER → 13 GRINDER(미구현). KARIA는 이미 끝났다(예전 문서의 "KARIA 구현 중"은 지난 기록).
+- **진화 시스템(2.1.0~)**: 22명 전원 능력 구현, 진화 비용은 공용 코인 5000개. 기준 `docs/14-evolution-spec.md`.
+- **패치 이력**: `docs/09-patch-notes.md`(2.5.2까지). 시점 고정(2.0.0: 내 팀 아래, `BattleView.flipped`).
 - 스킨: SAKURA HINAKO(서사), TRUE FORM REAPER(전설). 둘 다 사용자가 준 glb.
 - 모드: 연습장, TEAM FIGHT, 크리스탈 러시, FIGHTER BALL. 맵 3개(blossom-arena, frost-hollow, meadow-pitch).
 - 계정/경제: 코인·다이아, 파이터 상자, 상점, 시즌 패스, 길드, 파티, 전적, 랭크·랭킹, 관리자(`mineack991`).
-- **장기 계획:** 파이터 13명 추가(`docs/10-fighter-roadmap.md`). 번호·한 줄 디자인이 정해져 있다.
-- **KARIA 구현 진행 중**(사용자 허락: 임시 도형 모델 + 명세 그대로의 스킬 구성. `docs/12-karia-spec.md` §15 단계별). 원본 glb는 쓰지 않는다.
-- **KARIA 구현 자료:** **최종 명세서 `docs/12-karia-spec.md`**(수치, 규칙, 구현 계약, 테스트 20개, 단계별 순서). 배경 기록은 `docs/11-karia-plan.md`. **단계 1~4(엔진: 스킬·원소·돌진·처형)와 임시 모델은 구현됨**(`tests/unit/game/karia.test.ts`). R·렌더 이펙트·UI·봇은 아직. 비어 있는 건 초월급 스킨 이름·음원·이름표 모양뿐이다.
+- **신규 파이터 작업 방식**: 사용자와 질문·답변으로 명세 확정 → gameplay 에이전트(엔진·데이터·테스트·docs) → ui 에이전트(모델·이펙트·조준·HUD·E2E) → Lead가 패치 노트·버전 → `npm run check` + `npx tsc --noEmit -p server/tsconfig.json` 후 push(배포 자동).
 - **할 일:**
   - FISTER 전설 스킨은 **취소됨**(계획 없음). 기본 도형 모델만 쓴다.
   - 남의 스킨 초상화: 서버가 상대가 입은 스킨을 화면에 안 보내서 방·결과·랭킹의 남 칸은 기본 모습이다(필요하면 서버+프로토콜 수정).
