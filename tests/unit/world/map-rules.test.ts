@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOVER_GROUND } from '../../../src/data/maps/clover';
+import { CROSSROADS } from '../../../src/data/maps/crossroads';
 import { NEON_ROOFTOP } from '../../../src/data/maps/neon';
 import type { MapDef } from '../../../src/game/world';
 
@@ -8,7 +9,7 @@ import type { MapDef } from '../../../src/game/world';
  * 벽('#' 부서짐, 'X' 단단함)은 서로 이어진 덩어리가 2칸 이상이어야 하고,
  * 바닥 칸의 좌우(또는 위아래)가 모두 벽이면 한 칸 통로다. 기존 맵(BLOSSOM·FROST·MEADOW·연습장)은 대상이 아니다.
  */
-const RULE_MAPS: MapDef[] = [NEON_ROOFTOP, CLOVER_GROUND];
+const RULE_MAPS: MapDef[] = [NEON_ROOFTOP, CLOVER_GROUND, CROSSROADS];
 
 describe.each(RULE_MAPS)('$name 맵 규칙', (map) => {
   const rows = map.rows;
