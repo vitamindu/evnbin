@@ -3,6 +3,9 @@
 버전 번호는 타이틀(로그인) 화면 오른쪽 아래에 보인다(`src/config.ts`의 `GAME_VERSION`, `package.json`의 `version`과 맞춘다).
 피해 수치는 **11레벨 기준**으로 적는다(`CLAUDE.md`). 데이터(`src/data/`)에는 2로 나눈 1레벨 기본값이 들어간다.
 
+## 2.6.2
+- **NEON ROOFTOP·CLOVER GROUND 배치 정리**: 한 칸짜리 외톨이 벽을 없애고(이웃 벽과 이어 붙이거나 2칸으로) 한 칸 폭 통로를 모두 넓혔다. 앞으로 새 맵도 같은 규칙(`CLAUDE.md` "맵 만들 때"). 기존 맵은 그대로.
+
 ## 2.6.1
 - **새 맵 CLOVER GROUND(파이터 볼)**: 방장이 FIGHTER BALL 방에서 MEADOW PITCH와 돌려 고를 수 있다. 전체가 풀밭이고 가운데가 트여 있으며, 양옆 벽 기둥으로 옆길이 생긴다. 골대·공·출발 지점 규칙은 MEADOW PITCH와 같다.
 
