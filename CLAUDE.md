@@ -18,7 +18,7 @@
 `.claude/agents/`의 역할(gameplay, network, world, ui, qa)을 쓴다. 메인 세션이 Lead로서 분배·통합한다. 각 역할은 `docs/05-technical-architecture.md`의 담당 폴더만 수정한다.
 
 ## 다른 모델·에이전트로 이어서 할 때
-`docs/HANDOFF.md`(개발 방식·명령·현재 상태·FreeLLMAPI 설정)를 먼저 읽는다. 답변·커밋은 한국어. push 전에는 `npm run check`.
+`docs/HANDOFF.md`(개발 방식·명령·현재 상태·FreeLLMAPI 설정, **§8 작업 습관과 시행착오**)를 먼저 읽는다. 답변·커밋은 한국어. push 전에는 `npm run check`.
 새 파이터·스킨·이펙트는 `docs/07-modeling-guide.md`, 화면·UI는 `docs/08-ui-guide.md`를 먼저 읽는다.
 
 ## 장기 계획
