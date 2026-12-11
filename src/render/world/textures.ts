@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Ground, Tile, type Grid } from '../../game/world';
+import { Ground, Tile, type Grid, type MapTheme } from '../../game/world';
 import { OUTLINE_COLOR } from '../toon';
 
 /**
@@ -55,14 +55,23 @@ const WINTER_FLOOR: typeof SPRING_FLOOR = {
   laneLine: '#ffffff',
   shoreLip: '#ffffff',
 };
+/** 네온 옥상: 어두운 콘크리트 바닥, 보랏빛 패널(','), 청록 눈금선 */
+const NEON_FLOOR: typeof SPRING_FLOOR = {
+  yard: ['#2b2f4a', '#262a43'],
+  dirt: '#1d2036',
+  grass: ['#3a2a63', '#33255a'],
+  lane: ['#3a4060', '#343a58'],
+  laneLine: '#6ff3ff',
+  shoreLip: '#6ff3ff',
+};
 let FLOOR = SPRING_FLOOR;
 
 /** 맵 겉모습(봄·겨울). MapRenderer가 맵을 만들기 전에 정한다. 텍스처·바깥 풍경이 이 값을 읽는다 */
-export type WorldTheme = 'spring' | 'winter';
+export type WorldTheme = MapTheme;
 let THEME: WorldTheme = 'spring';
 export function setWorldTheme(t: WorldTheme) {
   THEME = t;
-  FLOOR = t === 'winter' ? WINTER_FLOOR : SPRING_FLOOR;
+  FLOOR = t === 'winter' ? WINTER_FLOOR : t === 'neon' ? NEON_FLOOR : SPRING_FLOOR;
 }
 export const worldTheme = (): WorldTheme => THEME;
 
@@ -135,6 +144,10 @@ export function buildFloorTexture(grid: Grid, ppt = 64, viewerTeam = 0): THREE.C
         ctx.lineTo(x0 + P * 0.5, y0 + P * (0.45 + r(3) * 0.1));
         ctx.lineTo(x0 + P * (0.75 + r(4) * 0.1), y0 + P * 0.7);
         ctx.stroke();
+        continue;
+      }
+      if (THEME === 'neon' && g !== Ground.Lane) {
+        drawNeonTile(ctx, x0, y0, P, tx, ty, g === Ground.Grass);
         continue;
       }
       if (g === Ground.Grass) {
@@ -232,6 +245,49 @@ export function buildFloorTexture(grid: Grid, ppt = 64, viewerTeam = 0): THREE.C
   drawPads(ctx, grid, P, viewerTeam);
   drawGoals(ctx, grid, P, viewerTeam);
   return canvasTexture(c);
+}
+
+/** 네온 옥상 바닥 한 칸: 콘크리트 줄눈 + 청록 눈금, 가끔 환기구·페인트 선. glow = 보랏빛 패널 칸 */
+function drawNeonTile(ctx: CanvasRenderingContext2D, x0: number, y0: number, P: number, tx: number, ty: number, glow: boolean) {
+  const r = (s: number) => hash(tx, ty, s);
+  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  ctx.fillRect(x0 + 2, y0 + 2, P - 4, 2);
+  ctx.fillRect(x0 + 2, y0 + 2, 2, P - 4);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(x0 + 2, y0 + P - 4, P - 4, 2);
+  ctx.fillRect(x0 + P - 4, y0 + 2, 2, P - 4);
+  if (glow) {
+    // 빛나는 패널: 안쪽 사각 테두리(마젠타) + 모서리 점
+    ctx.strokeStyle = 'rgba(255,90,220,0.55)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x0 + P * 0.16, y0 + P * 0.16, P * 0.68, P * 0.68);
+    ctx.fillStyle = 'rgba(255,170,240,0.9)';
+    for (const [dx, dy] of [[0.16, 0.16], [0.84, 0.16], [0.16, 0.84], [0.84, 0.84]] as const) {
+      ctx.beginPath();
+      ctx.arc(x0 + P * dx, y0 + P * dy, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+  // 코너 표시(청록 십자)
+  ctx.fillStyle = 'rgba(80,235,255,0.35)';
+  ctx.fillRect(x0 - 5, y0 - 1, 10, 2);
+  ctx.fillRect(x0 - 1, y0 - 5, 2, 10);
+  if (r(70) < 0.12) {
+    // 환기구 슬릿
+    ctx.fillStyle = 'rgba(8,10,24,0.55)';
+    for (let k = 0; k < 4; k++) ctx.fillRect(x0 + P * 0.25, y0 + P * (0.25 + k * 0.14), P * 0.5, 5);
+  } else if (r(71) < 0.1) {
+    // 노란 안전 줄무늬
+    ctx.fillStyle = 'rgba(255,214,70,0.4)';
+    ctx.fillRect(x0 + P * 0.1, y0 + P * 0.46, P * 0.8, 5);
+  } else if (r(72) < 0.12) {
+    // 젖은 바닥에 비친 네온 얼룩
+    ctx.fillStyle = r(73) < 0.5 ? 'rgba(255,80,210,0.14)' : 'rgba(70,230,255,0.14)';
+    ctx.beginPath();
+    ctx.ellipse(x0 + P * (0.3 + r(74) * 0.4), y0 + P * (0.3 + r(75) * 0.4), P * 0.26, P * 0.16, r(76) * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 /** 사격장 레인: 테두리 선, 과녁까지의 거리 눈금(2타일마다 숫자) */
@@ -485,6 +541,20 @@ function octagon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
 export function buildOuterGrassTexture(): THREE.CanvasTexture {
   const S = 128;
   const [c, ctx] = canvas(S, S);
+  if (THEME === 'neon') {
+    // 밤 도시: 어두운 아스팔트 + 희미한 불빛 번짐 + 도로 점선
+    ctx.fillStyle = '#14162b';
+    ctx.fillRect(0, 0, S, S);
+    for (let k = 0; k < 8; k++) {
+      ctx.fillStyle = k % 2 ? 'rgba(255,80,210,0.07)' : 'rgba(70,230,255,0.07)';
+      ctx.beginPath();
+      ctx.arc(hash(k, 1, 300) * S, hash(k, 2, 300) * S, 14 + hash(k, 3, 300) * 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(120,130,190,0.2)';
+    for (let k = 0; k < 24; k++) ctx.fillRect(hash(k, 4, 300) * S, hash(k, 5, 300) * S, 2, 2);
+    return canvasTexture(c, true);
+  }
   ctx.fillStyle = THEME === 'winter' ? '#e8f0f8' : '#74bf58';
   ctx.fillRect(0, 0, S, S);
   const wrap = (fn: (ox: number, oy: number) => void) => {
@@ -522,6 +592,25 @@ export function buildOuterGrassTexture(): THREE.CanvasTexture {
 export function buildStoneTexture(): THREE.CanvasTexture {
   const S = 128;
   const [c, ctx] = canvas(S, S);
+  if (THEME === 'neon') {
+    // 에어컨 실외기/난간: 금속 패널 + 환기 슬릿 + 청록 표시등
+    ctx.fillStyle = '#9aa3c0';
+    ctx.fillRect(0, 0, S, S);
+    ctx.fillStyle = '#c9d0e8';
+    roundRect(ctx, 6, 6, S - 12, S - 12, 10);
+    ctx.fill();
+    ctx.fillStyle = '#7f88a8';
+    for (let k = 0; k < 6; k++) ctx.fillRect(18, 22 + k * 13, S - 36, 6);
+    ctx.fillStyle = '#4de8ff';
+    ctx.beginPath();
+    ctx.arc(S - 20, 20, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#eaffff';
+    ctx.beginPath();
+    ctx.arc(S - 21, 19, 2, 0, Math.PI * 2);
+    ctx.fill();
+    return canvasTexture(c);
+  }
   ctx.fillStyle = '#6c7285';
   ctx.fillRect(0, 0, S, S);
   const rows = [0, 40, 84, 128];
@@ -552,6 +641,30 @@ export function buildStoneTexture(): THREE.CanvasTexture {
 export function buildCrateTexture(): THREE.CanvasTexture {
   const S = 128;
   const [c, ctx] = canvas(S, S);
+  if (THEME === 'neon') {
+    // 컨테이너: 세로 골 + 청록 테두리 + 노란 경고선
+    ctx.fillStyle = '#3d6fd6';
+    ctx.fillRect(0, 0, S, S);
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 ? '#4a7fe6' : '#3668cc';
+      ctx.fillRect(10 + i * 14, 12, 8, S - 24);
+    }
+    ctx.fillStyle = '#ffd646';
+    for (let k = 0; k < 8; k++) {
+      ctx.save();
+      ctx.translate(8 + k * 16, S - 8);
+      ctx.rotate(-0.6);
+      ctx.fillRect(-4, -6, 8, 12);
+      ctx.restore();
+    }
+    ctx.strokeStyle = '#7bf5ff';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(5, 5, S - 10, S - 10);
+    ctx.strokeStyle = '#1b2e66';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(11, 11, S - 22, S - 22);
+    return canvasTexture(c);
+  }
   // 겨울은 얼음 상자(파란 판), 봄은 나무 상자
   const ice = THEME === 'winter';
   const planks = ice ? ['#bfe6ff', '#b0dcfb', '#c6eaff', '#a9d6f7'] : ['#e9ab66', '#dfa05a', '#e6a862', '#da9b55'];
@@ -607,6 +720,29 @@ export function buildCrateTexture(): THREE.CanvasTexture {
 export function buildAdobeTexture(): THREE.CanvasTexture {
   const S = 128;
   const [c, ctx] = canvas(S, S);
+  if (THEME === 'neon') {
+    // 네온 간판 판자: 어두운 바탕에 마젠타·청록 네온관
+    ctx.fillStyle = '#241a44';
+    ctx.fillRect(0, 0, S, S);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const tube = (col: string, glow: string, path: [number, number][]) => {
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      path.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    };
+    tube('#ffd2f5', 'rgba(255,60,200,0.55)', [[20, 34], [64, 22], [108, 34], [108, 56], [20, 56], [20, 34]]);
+    tube('#d6fbff', 'rgba(60,230,255,0.55)', [[22, 82], [48, 106], [64, 82], [80, 106], [106, 82]]);
+    ctx.strokeStyle = '#6a5aa8';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(3, 3, S - 6, S - 6);
+    return canvasTexture(c);
+  }
   // 겨울은 눈 벽돌(하얀 줄눈 + 연한 파란 벽돌)
   const snow = THEME === 'winter';
   ctx.fillStyle = snow ? '#f4f8fc' : '#f1cf9f';

@@ -29,6 +29,11 @@ const RUBBLE_TINT: Record<WallKind, THREE.Color> = {
   crate: new THREE.Color('#d8954f'),
   adobe: new THREE.Color('#d98a5c'),
 };
+/** 네온 옥상: 컨테이너 파편은 파랑, 간판 파편은 보라 */
+const NEON_RUBBLE_TINT: Record<WallKind, THREE.Color> = {
+  crate: new THREE.Color('#4a7fe6'),
+  adobe: new THREE.Color('#a050e0'),
+};
 
 /** 정점 배열로 사각형들을 모으는 도우미(감김 방향은 원하는 법선에 맞춰 자동으로) */
 class QuadBuilder {
@@ -98,7 +103,8 @@ export class MapRenderer {
     this.grid = grid;
     // 겉모습(눈·얼음 등)을 먼저 정한다: 아래에서 만드는 텍스처·풍경이 읽는다
     setWorldTheme(grid.theme);
-    this.borderStyle = borderStyleFromUrl();
+    // 옥상은 풀 언덕 대신 난간(돌벽돌 자리의 금속 패널)로 둘러싼다
+    this.borderStyle = grid.theme === 'neon' ? 'stone' : borderStyleFromUrl();
     this.scenery = new Scenery(grid, { clearNear: this.borderStyle === 'stone' ? 0 : this.borderStyle === 'hill' ? 1.8 : 2.6 });
     this.object.add(this.scenery.object);
     this.build();
@@ -316,7 +322,7 @@ export class MapRenderer {
           const kind = this.wallKind.get(key) ?? 'crate';
           this.walls[kind].hide(key);
           const r = (s: number) => hash(tx, ty, 360 + s);
-          this.rubble.add(key, tileMatrix(tx + 0.5 + (r(1) - 0.5) * 0.1, ty + 0.5 + (r(2) - 0.5) * 0.1, r(3) * Math.PI * 2, 1.05), RUBBLE_TINT[kind]);
+          this.rubble.add(key, tileMatrix(tx + 0.5 + (r(1) - 0.5) * 0.1, ty + 0.5 + (r(2) - 0.5) * 0.1, r(3) * Math.PI * 2, 1.05), (g.theme === 'neon' ? NEON_RUBBLE_TINT : RUBBLE_TINT)[kind]);
           continue;
         }
         if (prev === Tile.Floor && now === Tile.Wall) {

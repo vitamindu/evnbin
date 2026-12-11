@@ -282,7 +282,7 @@ export class BattleView {
     this.followId = followId;
     const mySpawns = grid.teamSpawns[viewerTeam] ?? [];
     this.flipped = mySpawns.length > 0 && mySpawns.reduce((a, p) => a + p.y, 0) / mySpawns.length < grid.height / 2;
-    this.scene.background = new THREE.Color('#1c2a52');
+    this.scene.background = new THREE.Color(grid.theme === 'neon' ? '#0b0a22' : '#1c2a52');
     addStandardLights(this.scene);
     // 조명도 같이 돌려서 그림자·음영 방향이 화면 기준으로 같게 보이게 한다
     if (this.flipped) this.scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight) { o.position.x *= -1; o.position.z *= -1; } });

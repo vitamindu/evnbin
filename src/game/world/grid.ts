@@ -38,12 +38,14 @@ export enum Ground {
  *  d  더미(가만히)  p  더미(좌우 왕복)  q  더미(위아래 왕복)  t  더미(마주 쏨)   — 모두 바닥 위
  * 출발 지점·더미 칸의 바닥 무늬는 왼쪽 칸의 바닥 무늬를 따른다.
  */
+export type MapTheme = 'spring' | 'winter' | 'neon';
+
 export interface MapDef {
   id: string;
   name: string;
   rows: string[];
   /** 겉모습(렌더러만 읽는다). 없으면 봄 */
-  theme?: 'spring' | 'winter';
+  theme?: MapTheme;
 }
 
 export interface DummySpawn {
@@ -83,7 +85,7 @@ const DUMMY_CHAR: Record<string, DummyBehavior> = { d: 'idle', p: 'patrol', q: '
 export class Grid {
   readonly id: string;
   /** 겉모습(렌더러만 읽는다) */
-  readonly theme: 'spring' | 'winter';
+  readonly theme: MapTheme;
   readonly width: number;
   readonly height: number;
   private readonly tiles: Uint8Array;
