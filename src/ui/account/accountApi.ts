@@ -206,6 +206,7 @@ function fakeModule(): AccountModule {
         velika: { trophies: 0, power: 1 },
         mite: { trophies: 0, power: 1 },
         arcade: { trophies: 0, power: 1 },
+        cask: { trophies: 0, power: 1 },
       },
     };
   };

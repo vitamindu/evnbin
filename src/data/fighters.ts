@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -140,10 +140,19 @@ export interface AttackDef {
   projectileLength?: number;
   /** burst: 발사 순간마다 조준 방향에 ±이 각도(도)의 시드 난수 퍼짐을 더한다(ARCADE). 탄마다 roll(보이는 회전)도 시드 난수로 다르다 */
   spreadJitterDeg?: number;
+  /**
+   * burst: 연사 한 번(count번 중 한 번)마다 volleySize발을 spreadDeg 부채꼴로 한꺼번에 쏜다(CASK 이연발 산탄: count 2 × volleySize 4).
+   * 없으면 연사 한 번에 한 발. spreadDeg는 한 번의 부채꼴 전체 각도
+   */
+  volleySize?: number;
 }
 
 export interface SuperDef {
   name: string;
+  /** dash(CASK): 돌진하는 동안 받는 피해를 이 비율만큼 줄인다(0~1) */
+  rollReduce?: number;
+  /** dash(CASK): 기절·속박 같은 CC가 걸려도 돌진이 끊기지 않는다(넉백은 원래 돌진 중에는 무시) */
+  unstoppable?: boolean;
   description: string;
   kind: SuperKind;
   damage: number;
@@ -1361,6 +1370,48 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 0,
       cabinet: { hp: 2800, radius: 0.6, maxAimRange: 4, auraRadius: 2.5, damageBonus: 0.35 }, // 11레벨 체력 5600
+    },
+  },
+  {
+    id: 'cask',
+    model: { type: 'primitive' },
+    name: 'CASK',
+    role: 'brawler',
+    roleLabel: '근접형',
+    group: 'tank',
+    tagline: '한 잔 걸치고 오겠소. 부딪히면 쏟아지는 건 내 쪽이 아니오.',
+    palette: { primary: '#b8742f', secondary: '#5a3a1c', accent: '#f0c24b', skin: '#e7b98f', dark: '#24160a' },
+    hp: 5600, // 11레벨 11200(탱커 10000 이상)
+    moveSpeed: 2.2,
+    attack: {
+      name: 'Barrel Volley',
+      description: '짧은 거리에서 산탄 네 발을 두 번 연달아 쏴요. 가까울수록 무서워요.',
+      kind: 'burst',
+      damage: 220, // 11레벨 440 × 4발 × 2회
+      count: 2, // 연사 2회
+      volleySize: 4, // 한 번에 4발 부채꼴
+      spreadDeg: 30,
+      burstInterval: 0.25,
+      range: 3.2,
+      projectileSpeed: 8.5,
+      ammo: 3,
+      reload: 1.8,
+      superChargePerHit: 0.025,
+    },
+    super: {
+      name: 'Rolling Cask',
+      description: '통 속에 들어가 앞으로 곧장 굴러가요. 부딪힌 적을 밀어내고, 구르는 동안 받는 피해가 줄어요. 기절해도 멈추지 않아요.',
+      kind: 'dash',
+      damage: 700, // 11레벨 1400
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 6.5,
+      range: 6,
+      breaksWalls: false,
+      knockback: 2,
+      rollReduce: 0.3,
+      unstoppable: true,
     },
   },
 ];

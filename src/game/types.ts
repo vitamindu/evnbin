@@ -53,6 +53,8 @@ export interface Fighter extends UnitBase {
   evolved?: boolean;
   /** 진화 GRIZZLE: 궁극기를 쓴 뒤 이 틱 전까지 이동속도 +20%(렌더·클라이언트 예측용. 죽으면 지운다) */
   speedBoostUntilTick?: number;
+  /** 진화 CASK: 두 번째 굴러가기를 쓸 수 있는 마감 틱(이 틱 전까지 궁극기 입력이 충전 없이 한 번 더 나간다. 첫 번째가 시작되면 켜진다) */
+  caskSecondUntilTick?: number;
   /** 진화 ORBIT: 강력 로켓이 장전돼 있다(다음 평타가 강력 로켓). 진화한 ORBIT에만 생긴다. 쓰면 false */
   heavyRocketReady?: boolean;
   /** 진화 ORBIT: 이 틱에 다음 강력 로켓이 장전된다(장전돼 있는 동안은 의미 없음). 충전 표시용 */
@@ -138,7 +140,7 @@ export interface Fighter extends UnitBase {
 
 export type FighterAction =
   | { kind: 'burst'; remaining: number; nextTick: number; dir: number; isSuper: boolean; superSourceId?: FighterId }
-  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId }
+  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean }
   | { kind: 'chainDash'; dir: number; remaining: number; speed: number }
   /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
   | { kind: 'queenDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; mode: 'W' | 'E'; from: Vec2; passWall?: boolean }

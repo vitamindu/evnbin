@@ -217,6 +217,12 @@ export interface ShotSpec {
   projectileLength?: number;
   /** burst: 발사 순간 방향 퍼짐 ±도(ARCADE) */
   spreadJitterDeg?: number;
+  /** burst: 연사 한 번마다 이 수만큼 부채꼴로 동시에 쏜다(CASK 평타) */
+  volleySize?: number;
+  /** dash: 돌진 중 받는 피해 감소 비율(CASK 궁극기) */
+  rollReduce?: number;
+  /** dash: 기절·속박에도 끊기지 않는다(CASK 궁극기) */
+  unstoppable?: boolean;
   /** melee 외곽 판정(VELIKA 기본 공격) */
   outer?: { from: number; damage: number; slow?: { sec: number; amount: number }; lifesteal: number };
   /** 기본 공격 연쇄(SPARK) */
@@ -271,6 +277,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.cabinet ? { cabinet: s.cabinet } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
       ...(s.waterWalk ? { waterWalk: true } : {}),
+      ...(s.rollReduce ? { rollReduce: s.rollReduce } : {}),
+      ...(s.unstoppable ? { unstoppable: true } : {}),
       ...(superSourceId ? { superSourceId } : {}),
     };
   }
@@ -301,6 +309,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.mine ? { mine: a.mine } : {}),
     ...(a.projectileLength ? { projectileLength: a.projectileLength } : {}),
     ...(a.spreadJitterDeg ? { spreadJitterDeg: a.spreadJitterDeg } : {}),
+    ...(a.volleySize ? { volleySize: a.volleySize } : {}),
     ...(a.outerFrom !== undefined && a.outerDamage !== undefined ? { outer: { from: a.outerFrom, damage: a.outerDamage, ...(a.outerSlow ? { slow: a.outerSlow } : {}), lifesteal: a.lifestealOuter ?? 0 } } : {}),
     ...(a.bounceRange ? { bounceRange: a.bounceRange } : {}),
     ...(a.bounceRangeMax !== undefined ? { bounceRangeMax: a.bounceRangeMax } : {}),
@@ -878,6 +887,11 @@ export class Sim implements SimView {
       f.heavyRocketReady = true;
       this.events.push({ type: 'heavyRocketReady', unitId: f.id });
     }
+    // 진화 CASK: 두 번째 굴러가기를 안 쓰고 시간이 지나면 남은 충전을 비운다
+    if (f.caskSecondUntilTick !== undefined && this.tick >= f.caskSecondUntilTick) {
+      f.caskSecondUntilTick = undefined;
+      f.superCharge = 0;
+    }
     // BASTION 방패 시간이 다 되면 풀린다
     if (f.damageReduceUntilTick !== undefined && this.tick >= f.damageReduceUntilTick) {
       f.damageReduceUntilTick = undefined;
@@ -1096,6 +1110,14 @@ export class Sim implements SimView {
     if (isSuper && spec.kind === 'head' && f.headless && !superSourceId) return;
     if (isSuper) {
       f.superCharge = 0;
+      // 진화 CASK: 첫 굴러가기는 충전을 남겨 둔다(첫 번째가 끝난 뒤 secondWindowSec 안에 다시 누르면 두 번째가 나간다). 두 번째는 정상 소모
+      if (f.evolved && f.fighterId === 'cask' && !superSourceId) {
+        if ((f.caskSecondUntilTick ?? 0) > this.tick) f.caskSecondUntilTick = undefined;
+        else {
+          f.superCharge = 1;
+          f.caskSecondUntilTick = this.tick + secToTicks(spec.range / spec.projectileSpeed + EVOLUTION_ABILITY.cask.secondWindowSec);
+        }
+      }
       // VELIKA: 벽에 붙어 있다가 R을 쓰면 E는 거기서 끝난다(쿨다운 시작)
       if (f.hookAttachedUntilTick !== undefined && def.hookKit) this.endHook(f, def, 'interrupt', def.hookKit.skillCooldown);
       if (f.evolved && f.fighterId === 'grizzle' && !superSourceId) {
@@ -1162,7 +1184,14 @@ export class Sim implements SimView {
         break;
       }
       case 'dash':
-        f.action = { kind: 'dash', dir, remaining: spec.range, speed: spec.projectileSpeed, hitIds: [], isSuper, ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+        f.action = { kind: 'dash', dir, remaining: spec.range, speed: spec.projectileSpeed, hitIds: [], isSuper, ...(spec.unstoppable ? { unstoppable: true } : {}), ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+        // CASK: 굴러가는 동안 받는 피해 감소(굴러가기가 일찍 끝나면 stepDash가 바로 푼다)
+        if (spec.rollReduce) {
+          const until = this.tick + Math.max(1, secToTicks(spec.range / spec.projectileSpeed)) + 1;
+          const active = (f.damageReduceUntilTick ?? 0) > this.tick;
+          f.damageReduceUntilTick = Math.max(f.damageReduceUntilTick ?? 0, until);
+          f.damageReduceAmount = Math.max(active ? (f.damageReduceAmount ?? 0) : 0, spec.rollReduce);
+        }
         break;
       case 'guard':
         this.grantGuard(f, spec);
@@ -2597,6 +2626,7 @@ export class Sim implements SimView {
   private breakAction(u: Fighter) {
     const a = u.action;
     if (!a || a.kind === 'pull') return;
+    if (a.kind === 'dash' && a.unstoppable) return; // CASK 굴러가기: 기절·속박에도 계속
     const def = getFighter(u.fighterId);
     const kit = def.hookKit;
     u.action = null;
@@ -3037,7 +3067,12 @@ export class Sim implements SimView {
       // 한 발짜리 연사(저격 등)는 옆으로 띄우지 않는다
       const side = spec.lateralOffset && spec.count > 1 ? (index % 2 === 0 ? 1 : -1) * spec.lateralOffset : 0;
       if (spec.kind === 'melee') this.doMelee(f, spec, act.dir);
-      else if (spec.burstFan && spec.count > 1) {
+      else if (spec.volleySize && spec.volleySize > 1) {
+        // CASK: 연사 한 번마다 volleySize발이 spreadDeg 부채꼴로 동시에 나간다(방향은 시작 순간에 고정)
+        const group = this.nextGroup++;
+        const spread = (spec.spreadDeg * Math.PI) / 180;
+        for (let i = 0; i < spec.volleySize; i++) this.spawnShot(f, spec, act.dir + (i / (spec.volleySize - 1) - 0.5) * spread, 0, 1, group);
+      } else if (spec.burstFan && spec.count > 1) {
         // 부채꼴 순차 발사(SNARE): 발 순서대로 -spread/2 ... +spread/2. 기준 방향 act.dir은 발사 시작 순간에 고정돼 있다
         const k = index / (spec.count - 1) - 0.5;
         this.spawnShot(f, spec, act.dir + k * ((spec.spreadDeg * Math.PI) / 180), side);
@@ -3258,6 +3293,7 @@ export class Sim implements SimView {
 
     if (blocked || act.remaining <= 1e-6) {
       if (f.action === act) f.action = null;
+      if (spec.rollReduce && (f.damageReduceUntilTick ?? 0) > this.tick) f.damageReduceUntilTick = this.tick; // 굴러가기가 끝나면 피해 감소도 끝
       if (spec.waterWalk && circleBlocked(this.grid, f.pos.x, f.pos.y, f.radius)) this.dashLandOnGround(f);
     }
   }
@@ -4059,6 +4095,7 @@ export class Sim implements SimView {
     u.speedBoostUntilTick = undefined;
     u.slowedUntilTick = undefined;
     u.slowAmount = undefined;
+    u.caskSecondUntilTick = undefined;
     u.damageReduceUntilTick = undefined;
     u.damageReduceAmount = undefined;
     u.bufferedAttack = undefined;
