@@ -422,7 +422,7 @@ export class BattleView {
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
         const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
-        const obj = p.fragment
+        const obj = p.fragment || p.bill
           ? this.buildFragment(this.shotColor(owner))
           : isFan
           ? this.nfx3.buildFan(p.fan!.spreadDeg)
@@ -447,7 +447,7 @@ export class BattleView {
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
