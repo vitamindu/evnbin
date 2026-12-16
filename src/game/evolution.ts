@@ -3,7 +3,7 @@
  * 수치는 src/data/evolution.ts의 EVOLUTION_ABILITY. 진화하지 않은 파이터는 항상 원래 값이다.
  */
 import { EVOLUTION_ABILITY } from '../data/evolution';
-import type { FighterId } from '../data/fighters';
+import { getFighter, type FighterId } from '../data/fighters';
 
 /** 능력을 읽는 데 필요한 파이터 최소 필드 */
 export interface EvolvedLike {
@@ -15,6 +15,8 @@ export interface EvolvedLike {
   inBush?: boolean;
   /** ARCADE 진화: 영역 안 아군이라 이동속도 증가(sim이 매 틱 채운다) */
   arcadeSpeed?: boolean;
+  /** BOOMER: 회전 베기가 끝나는 틱(이 틱 전까지 회전 중) */
+  spinUntilTick?: number;
 }
 
 const isEv = (f: EvolvedLike, id: FighterId): boolean => f.evolved === true && f.fighterId === id;
@@ -36,6 +38,11 @@ export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number, tick?: num
   let v = baseSpeed;
   if (isEv(f, 'volley')) v *= EVOLUTION_ABILITY.volley.moveSpeedMult;
   else if (tick !== undefined && grizzleBoosted(f, tick)) v *= EVOLUTION_ABILITY.grizzle.moveSpeedMult;
+  // BOOMER 회전 베기 중: 이동 속도 ×1.3(진화하면 거기에 ×1.2)
+  if (tick !== undefined && (f.spinUntilTick ?? 0) > tick) {
+    v *= getFighter('boomer').super.spin!.speedMult;
+    if (isEv(f, 'boomer')) v *= EVOLUTION_ABILITY.boomer.moveSpeedMult;
+  }
   // 진화한 ARCADE의 영역 안(자신·아군 모두): +25%. 곱셈으로 합친다
   if (f.arcadeSpeed) v *= EVOLUTION_ABILITY.arcade.moveSpeedMult;
   return v;

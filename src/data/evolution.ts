@@ -36,6 +36,7 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   snare: '궁극기 덫의 폭발에 넉백 대신 2초 기절이 붙는다.',
   mite: '궁극기 머리가 폭발하면 그 자리에 육각형 모양으로 폭탄 여섯 개가 깔린다.',
   arcade: '궁극기 영역 안의 아군은 이동 속도 +25%.',
+  boomer: '회전 베기를 쓰는 동안 이동 속도 +20%, 받는 피해 -20%.',
   mortar: '폭탄 포탑이 가장 가까운 적 한 명 대신 반경 10칸 안의 모든 적에게 포탄을 쏜다.',
   cask: '궁극기를 두 번 연속으로 쓸 수 있다(첫 번째 뒤 5초 안에).',
   velika: 'E2 돌진의 기절이 1.25초가 되고, 궁극기 영역에 갇힌 대상은 영역이 끝날 때까지 벨리카의 모든 피해를 25% 더 받는다.',
@@ -107,6 +108,8 @@ export const EVOLUTION_ABILITY = {
   cask: { secondWindowSec: 5 },
   /** MORTAR: 폭탄 포탑이 쏘는 범위(반지름, 타일). 범위 안 모든 보이는 적에게 한 발씩 */
   mortar: { range: 10 },
+  /** BOOMER: 회전 베기 중 이동 속도 ×moveSpeedMult, 받는 피해 damageReduce 감소 */
+  boomer: { moveSpeedMult: 1.2, damageReduce: 0.2 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

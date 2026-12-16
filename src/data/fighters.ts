@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -26,10 +26,11 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist' | 'mine' | 'buffer' | 'artillery';
+export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist' | 'mine' | 'buffer' | 'artillery' | 'ranger';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
+  | 'boomerang' // 부메랑: 나갈 때 벽에 막히면 돌아오고, 돌아올 때는 던진 사람에게 유도(BOOMER)
   | 'dash' // 기본 공격으로 짧게 돌진하며 지나가는 적에게 피해(REAPER)
   | 'spread' // 부채꼴로 여러 발 동시 발사
   | 'burst' // 같은 방향으로 여러 발을 짧은 간격으로 연사
@@ -55,7 +56,8 @@ export type SuperKind =
   | 'cage' // 락온한 적에게 도약해 8각형 구속 영역을 세운다(VELIKA)
   | 'head' // 자기 머리(시한폭탄)를 던진다: 가장 가까운 적을 끝까지 추적해 닿으면 폭발(MITE)
   | 'cabinet' // 오락실 기계를 세운다: 반경 안 아군의 모든 피해 증가(ARCADE)
-  | 'battery'; // 폭탄 포탑을 세운다: 5초마다 포물선 대포를 쏜다(MORTAR)
+  | 'battery' // 폭탄 포탑을 세운다: 5초마다 포물선 대포를 쏜다(MORTAR)
+  | 'spin'; // 몸을 돌리며 이동: 둘레 반경 안 적을 주기적으로 벤다(BOOMER)
 
 export interface AttackDef {
   name: string;
@@ -111,6 +113,8 @@ export interface AttackDef {
    * 지폐는 본탄이 맞힌 대상을 맞히지 않고, 궁극기를 충전하지 않는다. 벽·사거리 끝에서는 퍼지지 않는다
    */
   bundle?: { count: number; coneDeg: number; damage: number; range: number; speed: number; radius?: number };
+  /** boomerang(BOOMER): 돌아올 때 속도(타일/초)와 던진 뒤 사라지는 제한 시간(초). 오갈 때 적마다 한 번씩 피해(damage), 나갈 때는 벽에 막히면 바로 돌아온다 */
+  boomerang?: { returnSpeed: number; lifeSec: number };
   /** 투사체 반지름(타일). 없으면 기본. 넓은 링 탄(KARIA)용 */
   projectileRadius?: number;
   /** lob: 터진 자리에 남는 불길 웅덩이(ALEMBIC). 아군은 안 다치고, 안의 적이 0.5초마다 피해(초당 dps). slow는 보통 0 */
@@ -226,6 +230,11 @@ export interface SuperDef {
    * 사거리 fireRange 안 가장 가까운 적(진화: 모든 적)에게 flightSec 날아가는 포물선 포탄을 쏜다. 수명 lifeSec(초) 또는 부서질 때까지. hp·damage는 1레벨 기본값
    */
   battery?: { hp: number; radius: number; lifeSec: number; interval: number; fireRange: number; flightSec: number; aoeRadius: number; damage: number };
+  /**
+   * spin(BOOMER): durationSec 동안 이동 속도 ×speedMult(스틱 조작 가능), 몸 둘레 radius칸 안의 적에게 interval초마다 damage(1레벨 기본값).
+   * 도는 동안 평타 사용 불가
+   */
+  spin?: { durationSec: number; speedMult: number; radius: number; interval: number; damage: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** dash(BOULDER): true면 물 타일을 만나도 멈추지 않는다. 끝난 자리가 물이면 가장 가까운 이동 가능한 타일 중심으로 순간이동 */
@@ -1465,6 +1474,47 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 0,
       // 11레벨 포탑 체력 5000, 포탄 3000
       battery: { hp: 2500, radius: 0.5, lifeSec: 25, interval: 5, fireRange: 8, flightSec: 0.9, aoeRadius: 1.4, damage: 1500 },
+    },
+  },
+  {
+    id: 'boomer',
+    model: { type: 'primitive' },
+    name: 'BOOMER',
+    role: 'ranger',
+    roleLabel: '중거리형',
+    group: 'dealer',
+    tagline: '던지면 돌아오는 건 곡괭이만이 아니야. 빚도 돌아오지.',
+    palette: { primary: '#d98b2b', secondary: '#3d3326', accent: '#8fd3ff', skin: '#e2b48a', dark: '#1a140c' },
+    hp: 2900, // 11레벨 5800
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Return Pick',
+      description: '곡괭이를 던져요. 나갈 때 벽에 맞으면 바로 돌아오고, 돌아올 때는 나를 쫓아와요. 오갈 때 모두 피해를 줘요. 받으면 바로 재장전돼요.',
+      kind: 'boomerang',
+      damage: 700, // 11레벨 1400(오갈 때 각각)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 6.5,
+      projectileSpeed: 9,
+      ammo: 1,
+      reload: 2.5,
+      superChargePerHit: 0.1,
+      boomerang: { returnSpeed: 11, lifeSec: 4 },
+    },
+    super: {
+      name: 'Spin Drill',
+      description: '3초 동안 몸을 돌리며 움직여요. 주변의 적을 0.3초마다 베고, 이동 속도가 늘지만 공격은 할 수 없어요.',
+      kind: 'spin',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 1.6,
+      breaksWalls: false,
+      knockback: 0,
+      spin: { durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 400 }, // 11레벨 800
     },
   },
 ];

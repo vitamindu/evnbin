@@ -55,6 +55,10 @@ export interface Fighter extends UnitBase {
   speedBoostUntilTick?: number;
   /** 진화 CASK: 두 번째 굴러가기를 쓸 수 있는 마감 틱(이 틱 전까지 궁극기 입력이 충전 없이 한 번 더 나간다. 첫 번째가 시작되면 켜진다) */
   caskSecondUntilTick?: number;
+  /** BOOMER 회전 베기: 이 틱 전까지 도는 중(평타 불가, 이동 속도 증가) */
+  spinUntilTick?: number;
+  /** BOOMER 회전 베기: 다음에 베는 틱 */
+  spinNextTick?: number;
   /** 진화 ORBIT: 강력 로켓이 장전돼 있다(다음 평타가 강력 로켓). 진화한 ORBIT에만 생긴다. 쓰면 false */
   heavyRocketReady?: boolean;
   /** 진화 ORBIT: 이 틱에 다음 강력 로켓이 장전된다(장전돼 있는 동안은 의미 없음). 충전 표시용 */
@@ -247,6 +251,8 @@ export interface Projectile {
   fragment?: true;
   /** MORTAR 지폐(돈다발이 적을 맞힌 뒤 퍼진 조각). 궁극기를 충전하지 않는다. 렌더는 작은 지폐로 그린다 */
   bill?: true;
+  /** BOOMER 곡괭이: out = 나가는 중(벽에 막히면 돌아선다), back = 던진 사람에게 유도(벽 통과). expireTick에 사라진다 */
+  boomerang?: { phase: 'out' | 'back'; returnSpeed: number; expireTick: number };
   /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
   bouncedBoost?: boolean;
   /** ARCADE 탄: 진행 축 둘레의 보이는 회전(라디안, 탄마다 시드 난수로 조금씩 다르다). 렌더용 */
@@ -362,6 +368,9 @@ export type SimEvent =
   | { type: 'chainHop'; unitId: EntityId; fromId: EntityId; toId: EntityId; from: Vec2; to: Vec2 }
   | { type: 'dashTeleport'; unitId: EntityId; from: Vec2; to: Vec2 }
   /** SPARK 궁극기: 자동 포탑 설치(replaced: 살아 있던 이전 포탑을 교체했는가) */
+  | { type: 'boomerangTurn'; id: EntityId; pos: Vec2 }
+  | { type: 'boomerangCatch'; id: EntityId; unitId: EntityId; pos: Vec2 }
+  | { type: 'spin'; unitId: EntityId; untilTick: number; radius: number }
   | { type: 'billScatter'; unitId: EntityId; pos: Vec2; dir: number }
   | { type: 'battery'; unitId: EntityId; turretId: EntityId; pos: Vec2; replaced: boolean }
   | { type: 'batteryShot'; turretId: EntityId; unitId: EntityId; from: Vec2; to: Vec2; flightTicks: number }
