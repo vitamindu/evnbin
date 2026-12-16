@@ -408,6 +408,9 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       const at = { x: f.pos.x + ((target.pos.x - f.pos.x) / Math.max(1e-6, d)) * CABINET_FORWARD, y: f.pos.y + ((target.pos.y - f.pos.y) / Math.max(1e-6, d)) * CABINET_FORWARD };
       return jitteredAim(sim, f.pos, at, CABINET_FORWARD / c.maxAimRange);
     }
+    case 'battery':
+      // 폭탄 포탑(MORTAR): 적이 포탑 사거리 근처에 있으면 적 쪽으로 세운다(벽 너머도 가능)
+      return !retreating && s.battery && d <= s.battery.fireRange + 1 ? jitteredAim(sim, f.pos, target.pos) : undefined;
     case 'turret':
       // 자동 포탑(SPARK): 적이 포탑 사거리 근처에 있고 시야가 트였으면 그쪽으로 세운다
       return !retreating && los && s.turret && d <= s.turret.range + 1 ? jitteredAim(sim, f.pos, target.pos) : undefined;

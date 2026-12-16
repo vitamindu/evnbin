@@ -43,6 +43,7 @@
 | MITE | 궁극기 머리가 폭발하면 그 자리에 육각형 모양으로 폭탄 6개 | **해석**: 진화한 MITE(CHAINER 복사 제외)의 머리가 **폭발**했을 때(적이 부숴 사라진 경우 제외) 폭발 자리를 중심으로 한 변 1.6칸 정육각형 꼭짓점 6곳(이동 불가 타일은 건너뜀)에 평타 폭탄과 같은 성질(착지 0.3초 뒤 가동, 반지름 1.0, 닿으면 1명 단일 대상 1000×레벨×1.1, 5초 뒤 피해 없이 소멸)의 폭탄을 놓는다(`mineSetPlaced` shape 'hexagon'). 수치 `EVOLUTION_ABILITY.mite` |
 | ARCADE | 궁극기 영역 안 아군 이동 속도 +25% | **해석**: 진화한 ARCADE가 세운 기계(CHAINER 복사 제외)의 영역(반경 3) 안 **아군 전원(본인 포함)**의 이동 속도 ×1.25. `Fighter.arcadeSpeed`를 매 틱 채우고 `effectiveMoveSpeed`가 읽는다(다른 진화 속도와 곱). 수치 `EVOLUTION_ABILITY.arcade` |
 | CASK | 궁극기를 두 번 연속 쓸 수 있다 | **해석**: 진화한 CASK가 굴러가기를 쓰면 충전이 남고(`Fighter.caskSecondUntilTick`), 첫 굴러가기가 끝난 뒤 5초(`EVOLUTION_ABILITY.cask.secondWindowSec`) 안에 다시 누르면 충전을 써서 두 번째가 나간다. 안 쓰면 충전이 비워진다(`docs/19-cask-spec.md`) |
+| MORTAR | 폭탄 포탑이 가장 가까운 적 대신 반경 10칸 안 모든 보이는 적에게 포탄을 쏜다 | `EVOLUTION_ABILITY.mortar.range`(10). 적마다 포탄 한 발(`docs/20-mortar-spec.md`) |
 
 설명 텍스트는 `EVOLUTION_TEXT`(`src/data/evolution.ts`)와 같게 유지한다.
 

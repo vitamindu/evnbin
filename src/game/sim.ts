@@ -199,6 +199,10 @@ export interface ShotSpec {
   wave?: NonNullable<SuperDef['wave']>;
   /** guard 방패(BASTION) */
   guard?: NonNullable<SuperDef['guard']>;
+  /** battery(MORTAR 궁극기) */
+  battery?: NonNullable<SuperDef['battery']>;
+  /** 돈다발(MORTAR 평타) */
+  bundle?: NonNullable<AttackDef['bundle']>;
   /** turret(SPARK) */
   turret?: NonNullable<SuperDef['turret']>;
   /** trap(SNARE) */
@@ -271,6 +275,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.wave ? { wave: s.wave } : {}),
       ...(s.guard ? { guard: s.guard } : {}),
       ...(s.turret ? { turret: s.turret } : {}),
+      ...(s.battery ? { battery: s.battery } : {}),
       ...(s.trap ? { trap: s.trap } : {}),
       ...(s.cage ? { cage: s.cage } : {}),
       ...(s.head ? { head: s.head } : {}),
@@ -301,6 +306,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     speedJitter: a.speedJitter ?? 0,
     speedGiven: a.projectileSpeed > 0,
     split: a.split,
+    ...(a.bundle ? { bundle: a.bundle } : {}),
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
     ...(a.puddle ? { puddle: a.puddle } : {}),
@@ -396,6 +402,7 @@ export class Sim implements SimView {
   /** 공격 묶음 번호(넉백 한 번 규칙) */
   private nextGroup = 1;
   /** 파편으로 갈라지는 본탄 → 파편 값 */
+  private readonly bundlers = new Map<EntityId, NonNullable<AttackDef['bundle']>>();
   private readonly splitters = new Map<EntityId, { count: number; damage: number; range: number; speed: number; radius?: number }>();
   /** stepProjectile 동안 마지막으로 맞힌 유닛 */
   private lastHitId: EntityId | null = null;
@@ -847,6 +854,7 @@ export class Sim implements SimView {
     this.shockwaves = [];
     this.zones = [];
     this.splitters.clear();
+    this.bundlers.clear();
     this.lobKnock.clear();
     this.zoneAcc.clear();
     this.knockedBy.clear();
@@ -1228,6 +1236,9 @@ export class Sim implements SimView {
       case 'turret':
         this.castTurret(f, spec, dir);
         break;
+      case 'battery':
+        this.castBattery(f, spec, dir, ratio);
+        break;
       case 'trap':
         this.placeTraps(f, spec, trapSpots);
         break;
@@ -1329,6 +1340,111 @@ export class Sim implements SimView {
     this.events.push({ type: 'guard', unitId: f.id, untilTick: f.damageReduceUntilTick, reduce: f.damageReduceAmount });
   }
 
+  // ───────────── MORTAR 궁극기: 폭탄 포탑 ─────────────
+
+  /** 폭탄 포탑 설치: 조준 지점(최대 range칸, 벽 너머 가능)에 세운다. 시전자당 1개(다시 세우면 교체). 첫 발은 interval초 뒤 */
+  private castBattery(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
+    const b = spec.battery;
+    if (!b) return;
+    const d = Math.max(1, spec.range * Math.max(0, Math.min(1, ratio)));
+    const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * d, y: f.pos.y + Math.sin(dir) * d });
+    const pos = this.findLanding(f.pos, want, b.radius);
+    const hp = Math.round(b.hp * powerMult(f.power));
+    let g = this.units.find((u): u is SimDummy => this.isSentry(u) && (u as SimDummy).ownerId === f.id && !!(u as SimDummy).battery);
+    const replaced = !!g && g.alive;
+    if (!g) {
+      g = {
+        id: this.nextId++,
+        type: 'dummy',
+        behavior: 'turret',
+        team: f.team,
+        pos: { ...pos },
+        spawn: { ...pos },
+        radius: b.radius,
+        hp,
+        maxHp: hp,
+        alive: true,
+        respawnTick: GOLEM_NEVER,
+        facing: dir,
+        lastCombatTick: NEVER,
+        knock: null,
+      };
+      this.addUnit(g);
+    }
+    g.team = f.team;
+    g.pos = { ...pos };
+    g.spawn = { ...pos };
+    g.radius = b.radius;
+    g.hp = hp;
+    g.maxHp = hp;
+    g.alive = true;
+    g.respawnTick = GOLEM_NEVER;
+    g.facing = dir;
+    g.lastCombatTick = NEVER;
+    g.knock = null;
+    g.stunnedUntilTick = undefined;
+    g.ownerId = f.id;
+    g.battery = true;
+    g.expireTick = this.tick + secToTicks(b.lifeSec);
+    g.nextFireTick = this.tick + Math.max(1, secToTicks(b.interval));
+    this.events.push({ type: 'battery', unitId: f.id, turretId: g.id, pos: { ...pos }, replaced });
+  }
+
+  /**
+   * 폭탄 포탑 한 틱: 수명이 끝나면 사라진다. interval마다 사거리 안 보이는 가장 가까운 적(진화 MORTAR: 사거리 안 모든 적)에게
+   * flightSec 날아가는 포물선 포탄(Lob)을 쏜다. 피해·처치는 설치한 파이터 것(레벨 배율), 궁극기 충전은 없다. 대상이 없으면 대기
+   */
+  private stepBattery(d: SimDummy) {
+    const b = getFighter('mortar').super.battery!;
+    if (d.expireTick !== undefined && this.tick >= d.expireTick) {
+      d.alive = false;
+      d.hp = 0;
+      this.events.push({ type: 'batteryEnd', turretId: d.id, pos: { ...d.pos }, reason: 'expired' });
+      return;
+    }
+    if ((d.stunnedUntilTick ?? 0) > this.tick || this.tick < (d.nextFireTick ?? 0)) return;
+    const owner = d.ownerId !== undefined ? this.getUnit(d.ownerId) : undefined;
+    if (owner?.type !== 'fighter') return;
+    const evolved = owner.evolved && owner.fighterId === 'mortar';
+    const reach = evolved ? EVOLUTION_ABILITY.mortar.range : b.fireRange;
+    const inRange: Unit[] = [];
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === d.team || !isVisibleTo(this, u, d.team)) continue;
+      if (dist(d.pos, u.pos) - u.radius > reach) continue;
+      inRange.push(u);
+    }
+    if (!inRange.length) return;
+    let targets = inRange;
+    if (!evolved) {
+      let best = inRange[0]!;
+      for (const u of inRange) if (dist(d.pos, u.pos) < dist(d.pos, best.pos)) best = u;
+      targets = [best];
+    }
+    d.nextFireTick = this.tick + Math.max(1, secToTicks(b.interval));
+    d.lastCombatTick = this.tick;
+    const flight = Math.max(1, secToTicks(b.flightSec));
+    for (const u of targets) {
+      const to = { ...u.pos };
+      d.facing = angleOf({ x: to.x - d.pos.x, y: to.y - d.pos.y });
+      this.lobs.push({
+        id: this.nextId++,
+        type: 'lob',
+        ownerId: owner.id,
+        team: d.team,
+        from: { ...d.pos },
+        to,
+        startTick: this.tick,
+        endTick: this.tick + flight,
+        damage: b.damage,
+        aoeRadius: b.aoeRadius,
+        isSuper: true,
+        breaksWalls: false,
+        battery: true,
+      });
+      this.events.push({ type: 'batteryShot', turretId: d.id, unitId: owner.id, from: { ...d.pos }, to, flightTicks: flight });
+    }
+  }
+
   // ───────────── SPARK 궁극기: 자동 포탑 ─────────────
 
   /** 소환물인가(골렘, 또는 ownerId가 있는 포탑). 연습장 turret 더미는 ownerId가 없어 소환물이 아니다 */
@@ -1351,7 +1467,7 @@ export class Sim implements SimView {
     const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * t.spawnDist, y: f.pos.y + Math.sin(dir) * t.spawnDist });
     const pos = this.findLanding(f.pos, want, t.radius);
     const hp = Math.round(t.hp * powerMult(f.power));
-    let g = this.units.find((u): u is SimDummy => this.isSentry(u) && (u as SimDummy).ownerId === f.id);
+    let g = this.units.find((u): u is SimDummy => this.isSentry(u) && (u as SimDummy).ownerId === f.id && !(u as SimDummy).battery);
     const replaced = !!g && g.alive;
     if (!g) {
       g = {
@@ -1396,6 +1512,10 @@ export class Sim implements SimView {
    */
   private stepSentry(d: SimDummy) {
     if ((d.stunnedUntilTick ?? 0) > this.tick) return;
+    if (d.battery) {
+      this.stepBattery(d);
+      return;
+    }
     const T0 = getFighter('spark').super.turret!;
     const towner = d.ownerId !== undefined ? this.getUnit(d.ownerId) : undefined;
     // 진화 SPARK: 포탑이 0.2초마다 발사, 한 발 피해 11레벨 500
@@ -3137,6 +3257,7 @@ export class Sim implements SimView {
       ...(groupId !== undefined ? { groupId } : {}),
       hitIds: [],
     });
+    if (spec.bundle) this.bundlers.set(this.projectiles[this.projectiles.length - 1]!.id, spec.bundle);
     if (spec.split && spec.split.count > 0) this.splitters.set(this.projectiles[this.projectiles.length - 1]!.id, spec.split);
     if (heavy) this.events.push({ type: 'heavyRocket', unitId: owner.id, projectileId: this.projectiles[this.projectiles.length - 1]!.id });
   }
@@ -3556,6 +3677,11 @@ export class Sim implements SimView {
         // 사슬이 아무에게도 안 맞고 끝났다: 콤보 종료(E1 대기시간)
         if (owner?.type === 'fighter' && owner.chainSkillPhase === 'chainFlight') this.endChainCombo(owner);
       }
+      const bundle = this.bundlers.get(p.id);
+      if (bundle) {
+        this.bundlers.delete(p.id);
+        if (!this.over && this.lastHitId !== null) shards.push(...this.makeBills(p, bundle, this.lastHitId));
+      }
       const split = this.splitters.get(p.id);
       if (split) {
         this.splitters.delete(p.id);
@@ -3607,6 +3733,35 @@ export class Sim implements SimView {
         hitIds: hitId !== null ? [hitId] : [],
       });
     }
+    return out;
+  }
+
+  /** 돈다발(MORTAR): 본탄 진행 방향 쪽 원뿔로 지폐 count장(양끝 포함 균등 각도). 맞힌 대상은 다시 맞히지 않는다 */
+  private makeBills(p: Projectile, b: NonNullable<AttackDef['bundle']>, hitId: EntityId): Projectile[] {
+    const base = angleOf(p.vel);
+    const half = (b.coneDeg * Math.PI) / 360;
+    const out: Projectile[] = [];
+    for (let i = 0; i < b.count; i++) {
+      const a = b.count === 1 ? base : base - half + (i * 2 * half) / (b.count - 1);
+      out.push({
+        id: this.nextId++,
+        type: 'projectile',
+        ownerId: p.ownerId,
+        team: p.team,
+        pos: { ...p.pos },
+        vel: fromAngle(a, b.speed),
+        radius: b.radius ?? PROJECTILE_RADIUS,
+        damage: b.damage,
+        remaining: b.range,
+        isSuper: false,
+        breaksWalls: false,
+        knockback: 0,
+        pierce: false,
+        bill: true,
+        hitIds: [hitId],
+      });
+    }
+    this.events.push({ type: 'billScatter', unitId: p.ownerId, pos: { ...p.pos }, dir: base });
     return out;
   }
 
@@ -3793,7 +3948,7 @@ export class Sim implements SimView {
       amount = Math.round(amount * mult);
       this.events.push({ type: 'bounceBoost', unitId: sourceId, targetId: u.id, mult });
     }
-    if (p.creditId !== undefined) {
+    if (p.creditId !== undefined || p.bill) {
       this.suppressCharge = true;
       this.damageOrigin = this.getUnit(p.ownerId) ?? null; // 포탑이 준 피해는 포탑 위치로 ARCADE 영역을 판정
     }
@@ -3965,7 +4120,9 @@ export class Sim implements SimView {
         if (!isHittable(u) || u.team === l.team) continue;
         if (dist(u.pos, l.to) > l.aoeRadius + u.radius) continue;
         if (l.slam && !hasLineOfSight(this.grid, l.to, u.pos)) continue; // 사슬 내려치기는 벽 너머를 못 때린다
+        if (l.battery) this.suppressCharge = true;
         this.damage(u, l.damage, l.ownerId, l.isSuper, l.superSourceId);
+        this.suppressCharge = false;
         const kb = this.lobKnock.get(l.id);
         if (kb && u.alive) this.applyKnockback(u, u.pos.x - l.to.x, u.pos.y - l.to.y, kb, angleOf({ x: l.to.x - l.from.x, y: l.to.y - l.from.y }));
       }

@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -26,7 +26,7 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist' | 'mine' | 'buffer';
+export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist' | 'mine' | 'buffer' | 'artillery';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
@@ -54,7 +54,8 @@ export type SuperKind =
   | 'trap' // 숨은 덫 3개 설치: 적이 밟으면 깜빡인 뒤 폭발(SNARE)
   | 'cage' // 락온한 적에게 도약해 8각형 구속 영역을 세운다(VELIKA)
   | 'head' // 자기 머리(시한폭탄)를 던진다: 가장 가까운 적을 끝까지 추적해 닿으면 폭발(MITE)
-  | 'cabinet'; // 오락실 기계를 세운다: 반경 안 아군의 모든 피해 증가(ARCADE)
+  | 'cabinet' // 오락실 기계를 세운다: 반경 안 아군의 모든 피해 증가(ARCADE)
+  | 'battery'; // 폭탄 포탑을 세운다: 5초마다 포물선 대포를 쏜다(MORTAR)
 
 export interface AttackDef {
   name: string;
@@ -105,6 +106,11 @@ export interface AttackDef {
   lifesteal?: number;
   /** chain: 조준한 바닥 지점을 사슬로 내리친다. delay초 뒤 반지름 radius 안의 모든 적이 동시에 damage를 받는다 */
   chainSlam?: { radius: number; delay: number; chainDamage: number };
+  /**
+   * 돈다발(MORTAR): 본탄이 적(파이터·더미)을 맞히면 그 자리에서 진행 방향 쪽 원뿔(전체 coneDeg도)로 count장의 지폐가 퍼진다.
+   * 지폐는 본탄이 맞힌 대상을 맞히지 않고, 궁극기를 충전하지 않는다. 벽·사거리 끝에서는 퍼지지 않는다
+   */
+  bundle?: { count: number; coneDeg: number; damage: number; range: number; speed: number; radius?: number };
   /** 투사체 반지름(타일). 없으면 기본. 넓은 링 탄(KARIA)용 */
   projectileRadius?: number;
   /** lob: 터진 자리에 남는 불길 웅덩이(ALEMBIC). 아군은 안 다치고, 안의 적이 0.5초마다 피해(초당 dps). slow는 보통 0 */
@@ -215,6 +221,11 @@ export interface SuperDef {
    * 적 탄을 막지만 이동은 막지 않는다. 반경 auraRadius 안의 아군(시전자 포함)이 주는 모든 피해가 damageBonus만큼 늘어난다
    */
   cabinet?: { hp: number; radius: number; maxAimRange: number; auraRadius: number; damageBonus: number };
+  /**
+   * battery(MORTAR): 폭탄 포탑. 사거리(range) 안 조준 지점에 세우고(벽 너머 가능), 시전자당 1개. 처음 interval초 뒤부터 interval마다
+   * 사거리 fireRange 안 가장 가까운 적(진화: 모든 적)에게 flightSec 날아가는 포물선 포탄을 쏜다. 수명 lifeSec(초) 또는 부서질 때까지. hp·damage는 1레벨 기본값
+   */
+  battery?: { hp: number; radius: number; lifeSec: number; interval: number; fireRange: number; flightSec: number; aoeRadius: number; damage: number };
   /** 벽에 닿으면 튕겨 나가는 횟수 */
   bounces?: number;
   /** dash(BOULDER): true면 물 타일을 만나도 멈추지 않는다. 끝난 자리가 물이면 가장 가까운 이동 가능한 타일 중심으로 순간이동 */
@@ -1412,6 +1423,48 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 2,
       rollReduce: 0.3,
       unstoppable: true,
+    },
+  },
+  {
+    id: 'mortar',
+    model: { type: 'primitive' },
+    name: 'MORTAR',
+    role: 'artillery',
+    roleLabel: '포격형',
+    group: 'dealer',
+    tagline: '현금 다발을 쏘고 폭탄 포탑을 세우는 돈 많은 포병.',
+    palette: { primary: '#2fae6b', secondary: '#1d3b2c', accent: '#f4d35e', skin: '#f0c9a0', dark: '#10241a' },
+    hp: 2700, // 11레벨 5400
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Cash Bundle',
+      description: '돈다발 한 뭉치를 쏴요. 적을 맞히면 뒤쪽으로 지폐가 퍼져 나가요.',
+      kind: 'burst',
+      damage: 600, // 11레벨 1200
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 6,
+      projectileSpeed: 9,
+      ammo: 3,
+      reload: 1.8,
+      superChargePerHit: 0.1,
+      bundle: { count: 5, coneDeg: 70, damage: 200, range: 2.5, speed: 9 }, // 11레벨 지폐 한 장 400
+    },
+    super: {
+      name: 'Bomb Battery',
+      description: '폭탄 포탑을 세워요. 5초마다 가장 가까운 적에게 대포를 쏴요. 부서지거나 25초가 지나면 사라져요.',
+      kind: 'battery',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5,
+      breaksWalls: false,
+      knockback: 0,
+      // 11레벨 포탑 체력 5000, 포탄 3000
+      battery: { hp: 2500, radius: 0.5, lifeSec: 25, interval: 5, fireRange: 8, flightSec: 0.9, aoeRadius: 1.4, damage: 1500 },
     },
   },
 ];

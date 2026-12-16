@@ -178,6 +178,8 @@ export interface Dummy extends UnitBase {
   superSourceId?: FighterId;
   /** head: 지금 쫓는 적의 id(없으면 대기) */
   chaseTargetId?: EntityId;
+  /** 폭탄 포탑(MORTAR): behavior 'turret'+ownerId인 것 중 5초마다 포물선 포탄을 쏘는 쪽. expireTick에 사라진다 */
+  battery?: true;
 }
 
 export type Unit = Fighter | Dummy;
@@ -243,6 +245,8 @@ export interface Projectile {
   swirl?: { cx: number; cy: number; angle: number };
   /** SHARD 평타 파편(갈라져 나온 조각). 렌더가 작은 삼각형으로 그린다 */
   fragment?: true;
+  /** MORTAR 지폐(돈다발이 적을 맞힌 뒤 퍼진 조각). 궁극기를 충전하지 않는다. 렌더는 작은 지폐로 그린다 */
+  bill?: true;
   /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
   bouncedBoost?: boolean;
   /** ARCADE 탄: 진행 축 둘레의 보이는 회전(라디안, 탄마다 시드 난수로 조금씩 다르다). 렌더용 */
@@ -272,6 +276,8 @@ export interface Lob {
   isSuper: boolean;
   superSourceId?: FighterId;
   breaksWalls: boolean;
+  /** MORTAR 폭탄 포탑이 쏜 포탄: 궁극기를 충전하지 않는다. 렌더는 포탑에서 날아가는 포물선으로 그린다 */
+  battery?: true;
   /** 사슬 내려치기(Chainer Q): 날아가는 탄 대신 바닥 한 지점을 내리친다. 터질 때 벽 너머는 안 맞는다 */
   slam?: boolean;
   /** slam: 두 사슬에 닿은 적이 받는 피해(사슬이 다 뻗는 틱에 한 번). 폭발 피해(damage)와 별개 */
@@ -356,6 +362,10 @@ export type SimEvent =
   | { type: 'chainHop'; unitId: EntityId; fromId: EntityId; toId: EntityId; from: Vec2; to: Vec2 }
   | { type: 'dashTeleport'; unitId: EntityId; from: Vec2; to: Vec2 }
   /** SPARK 궁극기: 자동 포탑 설치(replaced: 살아 있던 이전 포탑을 교체했는가) */
+  | { type: 'billScatter'; unitId: EntityId; pos: Vec2; dir: number }
+  | { type: 'battery'; unitId: EntityId; turretId: EntityId; pos: Vec2; replaced: boolean }
+  | { type: 'batteryShot'; turretId: EntityId; unitId: EntityId; from: Vec2; to: Vec2; flightTicks: number }
+  | { type: 'batteryEnd'; turretId: EntityId; pos: Vec2; reason: 'expired' | 'broken' }
   | { type: 'turret'; unitId: EntityId; turretId: EntityId; pos: Vec2; replaced: boolean }
   /** TOTEM 궁극기: 골렘 소환(replaced: 이전 골렘을 지웠는가) */
   | { type: 'summon'; unitId: EntityId; golemId: EntityId; pos: Vec2; replaced: boolean }
