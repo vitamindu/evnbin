@@ -1,4 +1,4 @@
-export { Grid, Tile, Ground, type MapDef, type DummySpawn } from './grid';
+export { Grid, Tile, Ground, type MapDef, type MapTheme, type DummySpawn } from './grid';
 export {
   moveCircle,
   sweepCircle,

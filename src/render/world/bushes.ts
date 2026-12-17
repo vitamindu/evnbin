@@ -41,7 +41,7 @@ export class BushLayer {
 
   constructor(grid: Grid, time: TimeUniform) {
     this.grid = grid;
-    this.geo = bushGeometry(grid.theme === 'winter');
+    this.geo = bushGeometry(grid.theme);
     this.lineGeo = outlineGeometry(this.geo);
     const cap = Math.max(1, grid.width * grid.height);
 

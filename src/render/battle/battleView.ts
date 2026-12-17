@@ -282,7 +282,7 @@ export class BattleView {
     this.followId = followId;
     const mySpawns = grid.teamSpawns[viewerTeam] ?? [];
     this.flipped = mySpawns.length > 0 && mySpawns.reduce((a, p) => a + p.y, 0) / mySpawns.length < grid.height / 2;
-    this.scene.background = new THREE.Color('#1c2a52');
+    this.scene.background = new THREE.Color(grid.theme === 'neon' ? '#0b0a22' : '#1c2a52');
     addStandardLights(this.scene);
     // 조명도 같이 돌려서 그림자·음영 방향이 화면 기준으로 같게 보이게 한다
     if (this.flipped) this.scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight) { o.position.x *= -1; o.position.z *= -1; } });
@@ -422,7 +422,9 @@ export class BattleView {
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
         const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
-        const obj = p.fragment
+        const obj = p.boomerang
+          ? this.buildPick(this.shotColor(owner))
+          : p.fragment || p.bill
           ? this.buildFragment(this.shotColor(owner))
           : isFan
           ? this.nfx3.buildFan(p.fan!.spreadDeg)
@@ -447,7 +449,7 @@ export class BattleView {
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
@@ -632,7 +634,7 @@ export class BattleView {
           this.lobs.set(l.id, { shell, marker, from: l.from, to: l.to, start: l.startTick, end: l.endTick, fx: sm });
           continue;
         }
-        const flask = !!l.puddle;
+        const flask = !!l.puddle || !!l.battery;
         let shell: THREE.Mesh;
         if (flask) {
           // ALEMBIC 병: 액체 색은 팀 색(우리 파랑 / 상대 빨강). 날아가며 빙글 돈다
@@ -692,6 +694,23 @@ export class BattleView {
   }
 
   /** 발밑 팀 색 원(모델 크기에 맞춰 함께 커진다) */
+  /** BOOMER 회전 베기: 도는 동안 몸이 빙글 돌고, 베기 반경만큼의 팀 색 링이 발밑에 깔린다 */
+  private updateSpin(v: { unit: Unit; model: { root: THREE.Group } }, t: number) {
+    const u = v.unit as Fighter;
+    const on = u.alive && (u.spinUntilTick ?? 0) > this.simTick;
+    let ring = v.model.root.userData.spinRing as THREE.Mesh | undefined;
+    if (on && !ring) {
+      const R = (getFighter('boomer').super.spin?.radius ?? 1.6) / MODEL_SCALE;
+      ring = new THREE.Mesh(new THREE.RingGeometry(R - 0.08, R, 48), new THREE.MeshBasicMaterial({ color: this.shotColor(u), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      v.model.root.add(ring);
+      v.model.root.userData.spinRing = ring;
+    }
+    if (ring) ring.visible = on;
+    if (on) v.model.root.rotation.y = t * 16;
+  }
+
   private teamRing(u: Unit): THREE.Mesh {
     // 보는 사람 기준: 나 / 같은 팀 / 상대 팀
     const color = u.id === this.followId ? TEAM_RING.me : u.team === this.myTeam ? TEAM_RING.ally : TEAM_RING.enemy;
@@ -776,6 +795,20 @@ export class BattleView {
   }
 
   /** SHARD 평타 파편: 작은 삼각형(팀 색, 납작하게 눕혀 빙글빙글 돈다) */
+  /** BOOMER 곡괭이: 자루 + 양쪽으로 휜 날(팀 색), 날아가며 빙글 돈다 */
+  private buildPick(color: string): THREE.Group {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color });
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: '#8a5a2b' }));
+    const blade = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 6, 14, Math.PI * 0.9), mat);
+    blade.rotation.set(Math.PI / 2, 0, -Math.PI * 0.45);
+    blade.position.x = 0.2;
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.18, depthWrite: false }));
+    g.add(shaft, blade, halo);
+    g.userData.spin = 14;
+    return g;
+  }
+
   private buildFragment(color: string): THREE.Group {
     const g = new THREE.Group();
     const shape = new THREE.Shape();
@@ -998,6 +1031,17 @@ export class BattleView {
           this.nfx3.sentryAssemble(e.pos, this.shotColor(this.units.get(e.unitId)?.unit));
           break;
         }
+        case 'battery': {
+          const tv = this.units.get(e.turretId);
+          const tm = tv?.model;
+          if (e.replaced && tv && Math.hypot(tv.prev.x - e.pos.x, tv.prev.y - e.pos.y) > 0.3) this.nfx3.sentryBreak(tv.prev, this.shotColor(tv.unit));
+          if (tm && 'emerge' in tm) tm.emerge?.();
+          this.nfx3.sentryAssemble(e.pos, this.shotColor(this.units.get(e.unitId)?.unit));
+          break;
+        }
+        case 'batteryEnd':
+          this.nfx3.sentryBreak(e.pos, this.shotColor(this.units.get(e.turretId)?.unit));
+          break;
         case 'barrage': {
           const b = getFighter('orbit').super.barrage;
           const secs = e.delayTicks / 30 + ((b?.shots ?? 6) - 1) * (b?.interval ?? 0.25) + 0.2;
@@ -1211,6 +1255,7 @@ export class BattleView {
       v.model.root.position.set(x, h, y);
       v.model.root.rotation.y = yawOf(lerpAngle(v.facingPrev, v.facingCurr, Math.min(1, alpha * 1.5)));
       v.model.root.visible = !v.hidden;
+      if (v.unit.type === 'fighter' && v.unit.fighterId === 'boomer') this.updateSpin(v, t);
       if (v.unit.type === 'fighter' && 'setSweep' in v.model) {
         const sw = v.unit.alive ? v.unit.sweep : undefined;
         const wind = Math.max(1, (getFighter(v.unit.fighterId).attack.windupSec ?? 0.3) * 30);
@@ -1606,6 +1651,7 @@ export class BattleView {
         break;
       }
       case 'guard':
+      case 'spin':
       case 'head':
         // BASTION 방패·MITE 머리: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
         break;
@@ -1637,6 +1683,21 @@ export class BattleView {
         const purple = new THREE.MeshBasicMaterial({ color: '#9b5cff', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
         const purpleEdge = new THREE.MeshBasicMaterial({ color: '#b98cff', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
         for (const [geo, mt, y] of [[new THREE.CircleGeometry(ar, 64), purple, 0.005], [new THREE.RingGeometry(ar - 0.08, ar, 64), purpleEdge, 0.008], [new THREE.CircleGeometry((cb?.radius ?? 0.6) + 0.1, 24), purpleEdge, 0.012]] as const) {
+          const m = new THREE.Mesh(geo, mt);
+          m.rotation.x = -Math.PI / 2;
+          m.position.y = y;
+          group.add(m);
+        }
+        break;
+      }
+      case 'battery': {
+        // MORTAR 폭탄 포탑: 조준 지점(스틱 비율 × 사거리)에 포탑 자리 원 + 포탄 사거리(fireRange) 옅은 링
+        const bt = 'battery' in d && d.battery ? d.battery : null;
+        const rr = (bt?.radius ?? 0.5) + 0.2;
+        const rng = bt?.fireRange ?? 8;
+        const spotMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+        const faint = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+        for (const [geo, mt, y] of [[new THREE.CircleGeometry(rr, 28), spotMat, 0.01], [new THREE.RingGeometry(rr + 0.05, rr + 0.14, 28), spotMat, 0.01], [new THREE.RingGeometry(rng - 0.07, rng, 64), faint, 0.005]] as const) {
           const m = new THREE.Mesh(geo, mt);
           m.rotation.x = -Math.PI / 2;
           m.position.y = y;

@@ -17,7 +17,6 @@ const golems = (sim: Sim): Dummy[] => dummies(sim).filter((d) => d.behavior === 
 describe('TOTEM 스탯·분류', () => {
   it('딜러·소환형, 11레벨 체력 5000~7000, 이동 2.2~2.5, 탱커도 이동기도 아니다', () => {
     expect(TOTEM.group).toBe('dealer');
-    expect(TOTEM.role).toBe('summoner');
     expect(TOTEM.hp * powerMult(11)).toBeGreaterThanOrEqual(5000);
     expect(TOTEM.hp * powerMult(11)).toBeLessThanOrEqual(7000);
     expect(TOTEM.moveSpeed).toBeGreaterThanOrEqual(2.2);

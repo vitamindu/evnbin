@@ -1929,6 +1929,118 @@ function buildArcade(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
+/** CASK: 술통 갑옷 전사. 나무통 몸통(쇠테 두 줄), 통 뚜껑 투구, 굵은 팔 */
+function buildCask(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.94, torsoH: 0.74, torsoD: 0.7, headR: 0.3, headLift: 0.6,
+    legR: 0.17, legLen: 0.1, legX: 0.24, armR: 0.15, armLen: 0.3, shoeH: 0.15,
+  };
+  const wood = c.primary;
+  const woodDark = mix(c.primary, c.dark, 0.5);
+  const iron = '#8a919e';
+  const rig = buildHumanoid(root, g, p, { top: wood, legs: woodDark, shoes: '#2a2018', skin: c.skin, hands: woodDark });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.19, spread: 0.36, y: -0.04 });
+  // 통 뚜껑 투구(위가 납작한 원통) + 쇠테
+  const lid = part(g.add(new THREE.CylinderGeometry(r * 1.05, r * 1.15, r * 0.7, 20)), toon(woodDark));
+  lid.position.y = r * 0.55;
+  rig.head.add(lid);
+  const lidRing = part(g.add(new THREE.TorusGeometry(r * 1.1, r * 0.07, 6, 24)), toon(iron), { outline: false });
+  lidRing.rotation.x = Math.PI / 2;
+  lidRing.position.y = r * 0.35;
+  rig.head.add(lidRing);
+  // 몸통을 두르는 쇠테 두 줄
+  for (const dy of [-0.2, 0.2]) {
+    const band = part(g.add(new THREE.TorusGeometry(p.torsoW * 0.5, 0.035, 6, 28)), toon(iron), { outline: false });
+    band.rotation.x = Math.PI / 2;
+    band.scale.set(1, p.torsoD / p.torsoW, 1);
+    band.position.y = torsoY + dy;
+    rig.body.add(band);
+  }
+  rig.armL.rotation.set(-0.4, 0, -0.2);
+  rig.armR.rotation.set(-0.4, 0, 0.2);
+  return rig;
+}
+
+/** MORTAR: 현금 포병. 초록 정장 + 노란 지폐 리본, 어깨의 작은 대포, 손에 돈다발 */
+function buildMortar(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.62, torsoH: 0.52, torsoD: 0.44, headR: 0.37, headLift: 0.85,
+    legR: 0.12, legLen: 0.18, legX: 0.15, armR: 0.1, armLen: 0.27, shoeH: 0.12,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.secondary, shoes: c.dark, skin: c.skin, hands: c.accent });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.2, spread: 0.33, y: -0.02 });
+  // 중절모(검은 초록 + 노란 띠)
+  const brim = part(g.add(new THREE.CylinderGeometry(r * 1.25, r * 1.25, 0.04, 22)), toon(c.secondary));
+  brim.position.y = r * 0.55;
+  rig.head.add(brim);
+  const crown = part(g.add(new THREE.CylinderGeometry(r * 0.7, r * 0.8, r * 0.7, 20)), toon(c.secondary));
+  crown.position.y = r * 0.9;
+  rig.head.add(crown);
+  const hatBand = part(g.add(new THREE.CylinderGeometry(r * 0.82, r * 0.82, r * 0.14, 20)), toon(c.accent), { outline: false });
+  hatBand.position.y = r * 0.68;
+  rig.head.add(hatBand);
+  // 어깨 대포: 짧은 통 + 입구
+  const cannon = part(g.add(new THREE.CylinderGeometry(0.09, 0.12, 0.42, 14)), toon(c.dark));
+  cannon.rotation.x = Math.PI / 2 - 0.5;
+  cannon.position.set(0.3, torsoY + p.torsoH * 0.55, -0.08);
+  rig.body.add(cannon);
+  // 손의 돈다발(노란 묶음 + 초록 띠)
+  const bundle = part(g.add(new RoundedBoxGeometry(0.2, 0.12, 0.1, 2, 0.02)), toon(c.accent));
+  bundle.position.set(0, -0.04, 0.12);
+  rig.handR.add(bundle);
+  const wrap = part(g.add(new RoundedBoxGeometry(0.06, 0.13, 0.11, 2, 0.01)), toon(c.primary), { outline: false });
+  wrap.position.copy(bundle.position);
+  rig.handR.add(wrap);
+  rig.armR.rotation.set(-0.6, 0, 0.2);
+  return rig;
+}
+
+/** BOOMER: 곡괭이 광부. 주황 안전모(+헤드램프), 갈색 작업복, 손에 푸른 날의 곡괭이 */
+function buildBoomer(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.64, torsoH: 0.52, torsoD: 0.44, headR: 0.38, headLift: 0.85,
+    legR: 0.12, legLen: 0.17, legX: 0.15, armR: 0.1, armLen: 0.27, shoeH: 0.13,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.secondary, legs: mix(c.secondary, c.dark, 0.4), shoes: c.dark, skin: c.skin, hands: '#5a4a38' });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.2, spread: 0.34, y: 0 });
+  // 안전모 + 챙 + 헤드램프
+  const helm = part(g.add(new THREE.SphereGeometry(r * 1.1, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.5)), toon(c.primary));
+  helm.position.y = r * 0.12;
+  rig.head.add(helm);
+  const visor = part(g.add(new THREE.CylinderGeometry(r * 1.2, r * 1.2, 0.04, 22, 1, false, -Math.PI / 2, Math.PI)), toon(c.primary), { outline: false });
+  visor.position.set(0, r * 0.15, r * 0.1);
+  rig.head.add(visor);
+  const lamp = part(g.add(new THREE.SphereGeometry(r * 0.2, 12, 10)), toon('#fff3b0'), { outline: false });
+  lamp.position.set(0, r * 0.55, r * 1.0);
+  rig.head.add(lamp);
+  // 가슴 멜빵 띠
+  const strap = part(g.add(new RoundedBoxGeometry(0.1, p.torsoH * 0.95, 0.04, 2, 0.01)), toon(c.primary), { outline: false });
+  strap.position.set(0.14, torsoY, p.torsoD / 2 + 0.01);
+  rig.body.add(strap);
+  // 곡괭이: 나무 자루 + 양끝으로 휜 푸른 날
+  const pick = new THREE.Group();
+  const shaft = part(g.add(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 8)), toon('#8a5a2b'));
+  pick.add(shaft);
+  const blade = part(g.add(new THREE.TorusGeometry(0.2, 0.035, 6, 14, Math.PI * 0.8)), toon(c.accent));
+  blade.position.y = 0.38;
+  blade.rotation.z = Math.PI / 2 + Math.PI * 0.1;
+  pick.add(blade);
+  pick.position.copy(rig.handR.position).add(new THREE.Vector3(0.02, 0.1, 0.12));
+  pick.rotation.x = -0.3;
+  rig.armR.add(pick);
+  rig.armR.rotation.set(-0.7, 0, 0.2);
+  return rig;
+}
+
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -1952,6 +2064,9 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   velika: buildVelika,
   mite: buildMite,
   arcade: buildArcade,
+  cask: buildCask,
+  mortar: buildMortar,
+  boomer: buildBoomer,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */
@@ -1985,7 +2100,7 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
   const g = new GeoBag();
   const builder = BUILDERS[def.id] ?? buildRivet;
   const rig = builder(def, root, g);
-  if (opts.shadow !== false) root.add(blobShadow(def.id === 'boulder' || def.id === 'grizzle' || def.id === 'bastion' ? 0.85 : 0.65));
+  if (opts.shadow !== false) root.add(blobShadow(def.id === 'boulder' || def.id === 'grizzle' || def.id === 'bastion' || def.id === 'cask' ? 0.85 : 0.65));
 
   const baseArmL = rig.armL.rotation.x;
   const baseArmR = rig.armR.rotation.x;

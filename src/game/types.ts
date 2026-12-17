@@ -53,6 +53,12 @@ export interface Fighter extends UnitBase {
   evolved?: boolean;
   /** 진화 GRIZZLE: 궁극기를 쓴 뒤 이 틱 전까지 이동속도 +20%(렌더·클라이언트 예측용. 죽으면 지운다) */
   speedBoostUntilTick?: number;
+  /** 진화 CASK: 두 번째 굴러가기를 쓸 수 있는 마감 틱(이 틱 전까지 궁극기 입력이 충전 없이 한 번 더 나간다. 첫 번째가 시작되면 켜진다) */
+  caskSecondUntilTick?: number;
+  /** BOOMER 회전 베기: 이 틱 전까지 도는 중(평타 불가, 이동 속도 증가) */
+  spinUntilTick?: number;
+  /** BOOMER 회전 베기: 다음에 베는 틱 */
+  spinNextTick?: number;
   /** 진화 ORBIT: 강력 로켓이 장전돼 있다(다음 평타가 강력 로켓). 진화한 ORBIT에만 생긴다. 쓰면 false */
   heavyRocketReady?: boolean;
   /** 진화 ORBIT: 이 틱에 다음 강력 로켓이 장전된다(장전돼 있는 동안은 의미 없음). 충전 표시용 */
@@ -138,7 +144,7 @@ export interface Fighter extends UnitBase {
 
 export type FighterAction =
   | { kind: 'burst'; remaining: number; nextTick: number; dir: number; isSuper: boolean; superSourceId?: FighterId }
-  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId }
+  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean }
   | { kind: 'chainDash'; dir: number; remaining: number; speed: number }
   /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
   | { kind: 'queenDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; mode: 'W' | 'E'; from: Vec2; passWall?: boolean }
@@ -176,6 +182,8 @@ export interface Dummy extends UnitBase {
   superSourceId?: FighterId;
   /** head: 지금 쫓는 적의 id(없으면 대기) */
   chaseTargetId?: EntityId;
+  /** 폭탄 포탑(MORTAR): behavior 'turret'+ownerId인 것 중 5초마다 포물선 포탄을 쏘는 쪽. expireTick에 사라진다 */
+  battery?: true;
 }
 
 export type Unit = Fighter | Dummy;
@@ -241,6 +249,10 @@ export interface Projectile {
   swirl?: { cx: number; cy: number; angle: number };
   /** SHARD 평타 파편(갈라져 나온 조각). 렌더가 작은 삼각형으로 그린다 */
   fragment?: true;
+  /** MORTAR 지폐(돈다발이 적을 맞힌 뒤 퍼진 조각). 렌더는 작은 지폐로 그린다 */
+  bill?: true;
+  /** BOOMER 곡괭이: out = 나가는 중(벽에 막히면 돌아선다), back = 던진 사람에게 유도(벽 통과). expireTick에 사라진다 */
+  boomerang?: { phase: 'out' | 'back'; returnSpeed: number; expireTick: number };
   /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
   bouncedBoost?: boolean;
   /** ARCADE 탄: 진행 축 둘레의 보이는 회전(라디안, 탄마다 시드 난수로 조금씩 다르다). 렌더용 */
@@ -270,6 +282,8 @@ export interface Lob {
   isSuper: boolean;
   superSourceId?: FighterId;
   breaksWalls: boolean;
+  /** MORTAR 폭탄 포탑이 쏜 포탄. 렌더는 포탑에서 날아가는 포물선으로 그린다 */
+  battery?: true;
   /** 사슬 내려치기(Chainer Q): 날아가는 탄 대신 바닥 한 지점을 내리친다. 터질 때 벽 너머는 안 맞는다 */
   slam?: boolean;
   /** slam: 두 사슬에 닿은 적이 받는 피해(사슬이 다 뻗는 틱에 한 번). 폭발 피해(damage)와 별개 */
@@ -354,6 +368,13 @@ export type SimEvent =
   | { type: 'chainHop'; unitId: EntityId; fromId: EntityId; toId: EntityId; from: Vec2; to: Vec2 }
   | { type: 'dashTeleport'; unitId: EntityId; from: Vec2; to: Vec2 }
   /** SPARK 궁극기: 자동 포탑 설치(replaced: 살아 있던 이전 포탑을 교체했는가) */
+  | { type: 'boomerangTurn'; id: EntityId; pos: Vec2 }
+  | { type: 'boomerangCatch'; id: EntityId; unitId: EntityId; pos: Vec2 }
+  | { type: 'spin'; unitId: EntityId; untilTick: number; radius: number }
+  | { type: 'billScatter'; unitId: EntityId; pos: Vec2; dir: number }
+  | { type: 'battery'; unitId: EntityId; turretId: EntityId; pos: Vec2; replaced: boolean }
+  | { type: 'batteryShot'; turretId: EntityId; unitId: EntityId; from: Vec2; to: Vec2; flightTicks: number }
+  | { type: 'batteryEnd'; turretId: EntityId; pos: Vec2; reason: 'expired' | 'broken' }
   | { type: 'turret'; unitId: EntityId; turretId: EntityId; pos: Vec2; replaced: boolean }
   /** TOTEM 궁극기: 골렘 소환(replaced: 이전 골렘을 지웠는가) */
   | { type: 'summon'; unitId: EntityId; golemId: EntityId; pos: Vec2; replaced: boolean }

@@ -85,8 +85,9 @@ function rockPiece(seed: number, h: number): THREE.BufferGeometry {
 /** 풀 언덕: 크고 둥근 반구(색 대비를 줄여 눈이 편하게). radius = 바닥 반지름 */
 function hillPiece(seed: number, h: number, radius = 1.15): THREE.BufferGeometry {
   const winter = worldTheme() === 'winter';
-  const base = winter ? '#cfdcec' : '#5fa857';
-  const top = winter ? '#f4f8fd' : '#86d06e';
+  const park = worldTheme() === 'park';
+  const base = winter ? '#cfdcec' : park ? '#58845a' : '#5fa857';
+  const top = winter ? '#f4f8fd' : park ? '#7ba872' : '#86d06e';
   const g = new THREE.SphereGeometry(radius, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
   g.scale(1 + hash(seed, 3, 710) * 0.15, h / radius, 1 + hash(seed, 4, 710) * 0.15);
   paint(g, (p) => lerpHex(base, top, Math.pow(p.y / h, 0.7)).getHex());

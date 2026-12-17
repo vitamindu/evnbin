@@ -18,7 +18,6 @@ const turrets = (sim: Sim): Dummy[] => dummies(sim).filter((d) => d.behavior ===
 describe('SPARK 스탯·분류', () => {
   it('딜러·기술자형, 11레벨 체력 5000~7000, 이동 보통, 탱커도 이동기도 아니다', () => {
     expect(SPARK.group).toBe('dealer');
-    expect(SPARK.role).toBe('engineer');
     expect(SPARK.hp * powerMult(11)).toBeGreaterThanOrEqual(5000);
     expect(SPARK.hp * powerMult(11)).toBeLessThanOrEqual(7000);
     expect(SPARK.moveSpeed).toBeGreaterThanOrEqual(2.2);

@@ -10,6 +10,10 @@
 - 수치를 바꾸면 `docs/`와 `src/data/`를 같이 고친다.
 - **탄환 색 규칙:** 보는 사람 기준으로 우리 팀 탄환은 무조건 파란색, 상대 팀 탄환은 무조건 빨간색(캐릭터별 색 금지). 폭탄도 같다. **예외(사용자 허락): KARIA는 원소 색을 쓴다**(`docs/12-karia-spec.md` §9).
 
+## 맵 만들 때
+- **한 칸짜리 외톨이 벽과 한 칸 폭 통로를 두지 않는다**(사용자 지시). 벽(`#`·`X`)은 이어진 덩어리가 2칸 이상이어야 하고, 벽과 벽(테두리 포함) 사이 통로는 2칸 이상 벌린다. 한 칸 벽이 필요해 보이면 이웃 벽과 이어 버린다. 새 맵은 `tests/unit/world/map-rules.test.ts`의 `RULE_MAPS`에 넣는다(기존 맵은 대상 아님).
+- **새 맵을 만들면 탑뷰 이미지를 사용자에게 보낸다**(사용자 지시). `node tools/map-preview.mjs <맵 id>`로 `docs/maps/<id>.png`를 만들고(아래 파랑 팀, 위 빨강 팀, 골대·공·크리스탈 표시), 커밋하고 `SendUserFile`로 보낸다.
+
 ## 명령
 - `npm run dev` 개발 서버 / `npm run build` 타입 검사 + 빌드 / `npm run preview` 빌드 결과 확인 / `npm run check` 타입 + 단위 테스트(push 전 필수)
 - 화면 확인: 뷰포트 1280×800(태블릿 CSS 크기), 터치 활성화한 Chromium으로 스크린샷
@@ -23,7 +27,7 @@
 
 ## 장기 계획
 파이터 13명 추가 계획과 한 줄 디자인은 `docs/10-fighter-roadmap.md`에 있다(가능하면 오리지널로, 번호는 사용자 목록 순서). 새 파이터 작업 전에 먼저 읽는다.
-**구현 완료 파이터는 22명**(KARIA 포함; KARIA·TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK·SNARE·VELIKA·MITE·ARCADE까지 모두 구현됨). **다음에 구현할 파이터는 로드맵 10번 CASK**(그다음 MORTAR, BOOMER, GRINDER). 명세 문서는 `docs/12-karia-spec.md`(KARIA), `docs/15-snare-spec.md`, `docs/16-velika-spec.md`, `docs/17-mite-spec.md`, `docs/18-arcade-spec.md` 등 파이터별 `docs/`에 있고, 새 파이터는 사용자와 질문·답변으로 명세를 확정한 뒤(원본 게임 복제 금지) 엔진 → 렌더·UI → 패치 노트·버전 순으로 단계별 push한다. `lv_karia.glb` 같은 다른 게임의 에셋은 절대 쓰지 않는다.
+**구현 완료 파이터는 25명**(KARIA·TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK·SNARE·VELIKA·MITE·ARCADE·CASK·MORTAR·BOOMER; 마지막 셋은 전용 모델·기본 이펙트까지, 세부 이펙트는 다듬는 중). **로드맵 파이터는 모두 구현됨**(사용자 확인: GRINDER 착오). 다음은 CASK·MORTAR·BOOMER의 렌더·UI 다듬기. 명세 문서는 `docs/12-karia-spec.md`(KARIA), `docs/15-snare-spec.md`, `docs/16-velika-spec.md`, `docs/17-mite-spec.md`, `docs/18-arcade-spec.md` 등 파이터별 `docs/`에 있고, 새 파이터는 사용자와 질문·답변으로 명세를 확정한 뒤(원본 게임 복제 금지) 엔진 → 렌더·UI → 패치 노트·버전 순으로 단계별 push한다. `lv_karia.glb` 같은 다른 게임의 에셋은 절대 쓰지 않는다.
 
 ## 수치 패치는 11레벨 기준
 사용자가 말하는 **피해 수치**(버프·너프, "1500으로 해줘", "600이던 걸 1200으로" 등)는 모두 **11레벨(피해 ×2, `src/data/power.ts`) 기준**이다.

@@ -55,7 +55,6 @@ const dealt = (f: Fighter) => f.maxHp - f.hp;
 describe('MITE 스탯·분류', () => {
   it('딜러·지뢰형, 11레벨 체력 5500, 이동 2.5, 탱커도 이동기도 아니다', () => {
     expect(MITE.group).toBe('dealer');
-    expect(MITE.role).toBe('mine');
     expect(MITE.hp).toBe(2750);
     expect(MITE.hp * powerMult(11)).toBe(5500);
     expect(MITE.moveSpeed).toBe(2.5);

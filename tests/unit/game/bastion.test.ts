@@ -15,7 +15,6 @@ const G = S.guard!;
 describe('BASTION 스탯·분류', () => {
   it('탱커·근접형: 11레벨 체력 10000 이상(데이터 5000 이상), 이동 느림~보통, isTankByHp와 일치', () => {
     expect(BASTION.group).toBe('tank');
-    expect(BASTION.role).toBe('brawler');
     expect(BASTION.hp).toBeGreaterThanOrEqual(5000);
     expect(BASTION.hp * powerMult(11)).toBeGreaterThanOrEqual(10000);
     expect(isTankByHp('bastion')).toBe(true);

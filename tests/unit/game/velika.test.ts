@@ -64,7 +64,6 @@ describe('VELIKA 데이터', () => {
     expect(V.hp).toBe(3500);
     expect(Math.round(V.hp * powerMult(11))).toBe(7000);
     expect(V.moveSpeed).toBe(2.45);
-    expect(V.role).toBe('duelist');
     expect(V.group).toBe('fighter');
     expect(hasMobilitySkill(V)).toBe(true);
     expect(hasSkillButton(V)).toBe(true);

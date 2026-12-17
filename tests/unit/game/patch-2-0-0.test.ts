@@ -47,12 +47,12 @@ describe('1) VOLLEY·PRISM 탄 크기 -25%', () => {
   });
 });
 
-describe('2) 저격수(role sniper) 연발 금지', () => {
-  it('role이 sniper인 파이터는 모두 minShotInterval 0.3초(HINAKO, ORBIT)이고 다른 파이터는 없다', () => {
-    const snipers = FIGHTERS.filter((f) => f.role === 'sniper').map((f) => f.id).sort();
+describe('2) 저격수(HINAKO·ORBIT) 연발 금지', () => {
+  it('HINAKO·ORBIT는 minShotInterval 0.3초(HINAKO, ORBIT)이고 다른 파이터는 없다', () => {
+    const snipers = FIGHTERS.filter((f) => f.attack.minShotInterval !== undefined).map((f) => f.id).sort();
     expect(snipers).toEqual(['hinako', 'orbit']);
     for (const f of FIGHTERS) {
-      if (f.role === 'sniper') expect(f.attack.minShotInterval).toBe(0.3);
+      if (snipers.includes(f.id)) expect(f.attack.minShotInterval).toBe(0.3);
       else expect(f.attack.minShotInterval).toBeUndefined();
     }
     expect(secToTicks(0.3)).toBe(9);

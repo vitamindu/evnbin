@@ -199,6 +199,14 @@ export interface ShotSpec {
   wave?: NonNullable<SuperDef['wave']>;
   /** guard 방패(BASTION) */
   guard?: NonNullable<SuperDef['guard']>;
+  /** spin(BOOMER 궁극기) */
+  spin?: NonNullable<SuperDef['spin']>;
+  /** boomerang(BOOMER 평타) */
+  boomerang?: NonNullable<AttackDef['boomerang']>;
+  /** battery(MORTAR 궁극기) */
+  battery?: NonNullable<SuperDef['battery']>;
+  /** 돈다발(MORTAR 평타) */
+  bundle?: NonNullable<AttackDef['bundle']>;
   /** turret(SPARK) */
   turret?: NonNullable<SuperDef['turret']>;
   /** trap(SNARE) */
@@ -217,6 +225,12 @@ export interface ShotSpec {
   projectileLength?: number;
   /** burst: 발사 순간 방향 퍼짐 ±도(ARCADE) */
   spreadJitterDeg?: number;
+  /** burst: 연사 한 번마다 이 수만큼 부채꼴로 동시에 쏜다(CASK 평타) */
+  volleySize?: number;
+  /** dash: 돌진 중 받는 피해 감소 비율(CASK 궁극기) */
+  rollReduce?: number;
+  /** dash: 기절·속박에도 끊기지 않는다(CASK 궁극기) */
+  unstoppable?: boolean;
   /** melee 외곽 판정(VELIKA 기본 공격) */
   outer?: { from: number; damage: number; slow?: { sec: number; amount: number }; lifesteal: number };
   /** 기본 공격 연쇄(SPARK) */
@@ -265,12 +279,16 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.wave ? { wave: s.wave } : {}),
       ...(s.guard ? { guard: s.guard } : {}),
       ...(s.turret ? { turret: s.turret } : {}),
+      ...(s.battery ? { battery: s.battery } : {}),
+      ...(s.spin ? { spin: s.spin } : {}),
       ...(s.trap ? { trap: s.trap } : {}),
       ...(s.cage ? { cage: s.cage } : {}),
       ...(s.head ? { head: s.head } : {}),
       ...(s.cabinet ? { cabinet: s.cabinet } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
       ...(s.waterWalk ? { waterWalk: true } : {}),
+      ...(s.rollReduce ? { rollReduce: s.rollReduce } : {}),
+      ...(s.unstoppable ? { unstoppable: true } : {}),
       ...(superSourceId ? { superSourceId } : {}),
     };
   }
@@ -293,6 +311,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     speedJitter: a.speedJitter ?? 0,
     speedGiven: a.projectileSpeed > 0,
     split: a.split,
+    ...(a.bundle ? { bundle: a.bundle } : {}),
+    ...(a.boomerang ? { boomerang: a.boomerang } : {}),
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
     ...(a.puddle ? { puddle: a.puddle } : {}),
@@ -301,6 +321,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.mine ? { mine: a.mine } : {}),
     ...(a.projectileLength ? { projectileLength: a.projectileLength } : {}),
     ...(a.spreadJitterDeg ? { spreadJitterDeg: a.spreadJitterDeg } : {}),
+    ...(a.volleySize ? { volleySize: a.volleySize } : {}),
     ...(a.outerFrom !== undefined && a.outerDamage !== undefined ? { outer: { from: a.outerFrom, damage: a.outerDamage, ...(a.outerSlow ? { slow: a.outerSlow } : {}), lifesteal: a.lifestealOuter ?? 0 } } : {}),
     ...(a.bounceRange ? { bounceRange: a.bounceRange } : {}),
     ...(a.bounceRangeMax !== undefined ? { bounceRangeMax: a.bounceRangeMax } : {}),
@@ -387,6 +408,7 @@ export class Sim implements SimView {
   /** 공격 묶음 번호(넉백 한 번 규칙) */
   private nextGroup = 1;
   /** 파편으로 갈라지는 본탄 → 파편 값 */
+  private readonly bundlers = new Map<EntityId, NonNullable<AttackDef['bundle']>>();
   private readonly splitters = new Map<EntityId, { count: number; damage: number; range: number; speed: number; radius?: number }>();
   /** stepProjectile 동안 마지막으로 맞힌 유닛 */
   private lastHitId: EntityId | null = null;
@@ -838,6 +860,7 @@ export class Sim implements SimView {
     this.shockwaves = [];
     this.zones = [];
     this.splitters.clear();
+    this.bundlers.clear();
     this.lobKnock.clear();
     this.zoneAcc.clear();
     this.knockedBy.clear();
@@ -868,15 +891,21 @@ export class Sim implements SimView {
 
   private stepFighter(f: Fighter, input: FighterInput | undefined) {
     const def = getFighter(f.fighterId);
-    if (f.ammo < f.maxAmmo) {
+    if (f.ammo < f.maxAmmo && !this.pickOut(f)) {
       f.ammo = Math.min(f.maxAmmo, f.ammo + (TICK_DT * reloadSpeedMult(f)) / def.attack.reload);
       if (f.ammo > f.maxAmmo - EPS) f.ammo = f.maxAmmo;
     }
     f.moving = false;
+    if (f.spinUntilTick !== undefined) this.stepSpin(f);
     // 진화 ORBIT: 15초마다 강력 로켓 장전(장전돼 있는 동안은 기다린다)
     if (f.heavyRocketAtTick !== undefined && !f.heavyRocketReady && this.tick >= f.heavyRocketAtTick) {
       f.heavyRocketReady = true;
       this.events.push({ type: 'heavyRocketReady', unitId: f.id });
+    }
+    // 진화 CASK: 두 번째 굴러가기를 안 쓰고 시간이 지나면 남은 충전을 비운다
+    if (f.caskSecondUntilTick !== undefined && this.tick >= f.caskSecondUntilTick) {
+      f.caskSecondUntilTick = undefined;
+      f.superCharge = 0;
     }
     // BASTION 방패 시간이 다 되면 풀린다
     if (f.damageReduceUntilTick !== undefined && this.tick >= f.damageReduceUntilTick) {
@@ -1029,6 +1058,7 @@ export class Sim implements SimView {
    * VELIKA는 강화 평타(Q1/Q2)나 R 직후 Q2가 켜져 있으면 탄창을 쓰지 않고 그것이 나간다. 아니면 탄창이 있을 때만 평타
    */
   private tryBasicAttack(f: Fighter, def: FighterDef, aim: Aim) {
+    if ((f.spinUntilTick ?? 0) > this.tick) return; // 회전 베기 중에는 평타를 쓸 수 없다
     if ((f.nextAttackTick ?? 0) > this.tick) return;
     if (def.hookKit) {
       const stage = this.strikeStage(f);
@@ -1096,6 +1126,14 @@ export class Sim implements SimView {
     if (isSuper && spec.kind === 'head' && f.headless && !superSourceId) return;
     if (isSuper) {
       f.superCharge = 0;
+      // 진화 CASK: 첫 굴러가기는 충전을 남겨 둔다(첫 번째가 끝난 뒤 secondWindowSec 안에 다시 누르면 두 번째가 나간다). 두 번째는 정상 소모
+      if (f.evolved && f.fighterId === 'cask' && !superSourceId) {
+        if ((f.caskSecondUntilTick ?? 0) > this.tick) f.caskSecondUntilTick = undefined;
+        else {
+          f.superCharge = 1;
+          f.caskSecondUntilTick = this.tick + secToTicks(spec.range / spec.projectileSpeed + EVOLUTION_ABILITY.cask.secondWindowSec);
+        }
+      }
       // VELIKA: 벽에 붙어 있다가 R을 쓰면 E는 거기서 끝난다(쿨다운 시작)
       if (f.hookAttachedUntilTick !== undefined && def.hookKit) this.endHook(f, def, 'interrupt', def.hookKit.skillCooldown);
       if (f.evolved && f.fighterId === 'grizzle' && !superSourceId) {
@@ -1162,7 +1200,14 @@ export class Sim implements SimView {
         break;
       }
       case 'dash':
-        f.action = { kind: 'dash', dir, remaining: spec.range, speed: spec.projectileSpeed, hitIds: [], isSuper, ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+        f.action = { kind: 'dash', dir, remaining: spec.range, speed: spec.projectileSpeed, hitIds: [], isSuper, ...(spec.unstoppable ? { unstoppable: true } : {}), ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+        // CASK: 굴러가는 동안 받는 피해 감소(굴러가기가 일찍 끝나면 stepDash가 바로 푼다)
+        if (spec.rollReduce) {
+          const until = this.tick + Math.max(1, secToTicks(spec.range / spec.projectileSpeed)) + 1;
+          const active = (f.damageReduceUntilTick ?? 0) > this.tick;
+          f.damageReduceUntilTick = Math.max(f.damageReduceUntilTick ?? 0, until);
+          f.damageReduceAmount = Math.max(active ? (f.damageReduceAmount ?? 0) : 0, spec.rollReduce);
+        }
         break;
       case 'guard':
         this.grantGuard(f, spec);
@@ -1198,6 +1243,15 @@ export class Sim implements SimView {
         break;
       case 'turret':
         this.castTurret(f, spec, dir);
+        break;
+      case 'battery':
+        this.castBattery(f, spec, dir, ratio);
+        break;
+      case 'boomerang':
+        this.throwBoomerang(f, spec, dir);
+        break;
+      case 'spin':
+        this.startSpin(f, spec);
         break;
       case 'trap':
         this.placeTraps(f, spec, trapSpots);
@@ -1300,6 +1354,228 @@ export class Sim implements SimView {
     this.events.push({ type: 'guard', unitId: f.id, untilTick: f.damageReduceUntilTick, reduce: f.damageReduceAmount });
   }
 
+  // ───────────── BOOMER ─────────────
+
+  /** 내 곡괭이가 날아다니는 중인가(그동안은 탄창이 차지 않는다. 받으면 즉시 재장전) */
+  private pickOut(f: Fighter): boolean {
+    for (const p of this.projectiles) if (p.boomerang && p.ownerId === f.id) return true;
+    return false;
+  }
+
+  /** 곡괭이 던지기: 조준 방향으로 range칸까지 나가며(벽에 막히면 바로 돌아선다) 오갈 때 적마다 한 번씩 맞힌다 */
+  private throwBoomerang(f: Fighter, spec: ShotSpec, dir: number) {
+    const b = spec.boomerang;
+    if (!b) return;
+    this.projectiles.push({
+      id: this.nextId++,
+      type: 'projectile',
+      ownerId: f.id,
+      team: f.team,
+      pos: { ...f.pos },
+      vel: fromAngle(dir, spec.projectileSpeed),
+      radius: PROJECTILE_RADIUS,
+      damage: spec.damage,
+      remaining: spec.range,
+      isSuper: false,
+      breaksWalls: false,
+      knockback: 0,
+      pierce: true,
+      boomerang: { phase: 'out', returnSpeed: b.returnSpeed, expireTick: this.tick + secToTicks(b.lifeSec) },
+      hitIds: [],
+    });
+  }
+
+  private stepBoomerang(p: Projectile): boolean {
+    const bm = p.boomerang!;
+    const owner = this.getUnit(p.ownerId);
+    if (owner?.type !== 'fighter' || !owner.alive || this.tick >= bm.expireTick || this.over) {
+      this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'range' });
+      return false;
+    }
+    const sweepHits = (to: Vec2, limit: number) => {
+      const hits: { u: Unit; t: number }[] = [];
+      for (const u of this.units) {
+        if (!isHittable(u) || u.team === p.team || p.hitIds.includes(u.id)) continue;
+        const t = segmentCircleT(p.pos, to, u.pos, u.radius + p.radius);
+        if (t >= 0 && t <= limit + 1e-9) hits.push({ u, t });
+      }
+      hits.sort((a, b) => a.t - b.t || a.u.id - b.u.id);
+      for (const h of hits) {
+        p.hitIds.push(h.u.id);
+        this.projectileHit(p, h.u, 0);
+      }
+    };
+    const turn = () => {
+      bm.phase = 'back';
+      p.hitIds = [];
+      this.events.push({ type: 'boomerangTurn', id: p.id, pos: { ...p.pos } });
+    };
+    if (bm.phase === 'out') {
+      const speed = len(p.vel);
+      const stepLen = Math.min(speed * TICK_DT, p.remaining);
+      const to = { x: p.pos.x + (p.vel.x / speed) * stepLen, y: p.pos.y + (p.vel.y / speed) * stepLen };
+      const sweep = sweepCircle(this.grid, p.pos, to, p.radius, {});
+      const reach = sweep.hit ? { ...sweep.point } : to;
+      sweepHits(reach, 1);
+      p.pos = reach;
+      p.remaining -= sweep.hit ? dist(p.pos, reach) + 0 : stepLen;
+      if (sweep.hit || p.remaining <= 1e-3) turn();
+      return true;
+    }
+    // 돌아오는 길: 매 틱 내 현재 위치로 방향을 틀어 벽을 통과해 따라온다
+    const dx = owner.pos.x - p.pos.x;
+    const dy = owner.pos.y - p.pos.y;
+    const dl = Math.hypot(dx, dy);
+    const step = bm.returnSpeed * TICK_DT;
+    if (dl <= owner.radius + p.radius + step) {
+      owner.ammo = Math.min(owner.maxAmmo, owner.ammo + 1);
+      this.events.push({ type: 'boomerangCatch', id: p.id, unitId: owner.id, pos: { ...p.pos } });
+      this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'hit' });
+      return false;
+    }
+    p.vel = { x: (dx / dl) * bm.returnSpeed, y: (dy / dl) * bm.returnSpeed };
+    const to = { x: p.pos.x + (dx / dl) * step, y: p.pos.y + (dy / dl) * step };
+    sweepHits(to, 1);
+    p.pos = to;
+    return true;
+  }
+
+  /** 회전 베기 시작: durationSec 동안 돌며 이동(평타 불가). 진화하면 받는 피해 감소도 같이 건다 */
+  private startSpin(f: Fighter, spec: ShotSpec) {
+    const sp = spec.spin;
+    if (!sp) return;
+    f.spinUntilTick = this.tick + secToTicks(sp.durationSec);
+    f.spinNextTick = this.tick + 1; // 시작하자마자 첫 베기(3초에 10번)
+    if (f.evolved && f.fighterId === 'boomer') {
+      f.damageReduceUntilTick = Math.max(f.damageReduceUntilTick ?? 0, f.spinUntilTick);
+      f.damageReduceAmount = Math.max((f.damageReduceUntilTick ?? 0) > this.tick ? (f.damageReduceAmount ?? 0) : 0, EVOLUTION_ABILITY.boomer.damageReduce);
+    }
+    this.events.push({ type: 'spin', unitId: f.id, untilTick: f.spinUntilTick, radius: sp.radius });
+  }
+
+  /** 회전 베기 한 틱: interval마다 몸 둘레 반경 안(벽 무관)의 보이는 적을 벤다. 적중마다 궁극기가 찬다 */
+  private stepSpin(f: Fighter) {
+    const sp = getFighter('boomer').super.spin!;
+    if (this.tick >= (f.spinUntilTick ?? 0)) {
+      f.spinUntilTick = undefined;
+      f.spinNextTick = undefined;
+      return;
+    }
+    if (this.tick < (f.spinNextTick ?? 0)) return;
+    f.spinNextTick = this.tick + Math.max(1, secToTicks(sp.interval));
+    this.markCombat(f);
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team) continue;
+      if (dist(u.pos, f.pos) > sp.radius + u.radius) continue;
+      this.damage(u, sp.damage, f.id, true);
+    }
+  }
+
+  // ───────────── MORTAR 궁극기: 폭탄 포탑 ─────────────
+
+  /** 폭탄 포탑 설치: 조준 지점(최대 range칸, 벽 너머 가능)에 세운다. 시전자당 1개(다시 세우면 교체). 첫 발은 interval초 뒤 */
+  private castBattery(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
+    const b = spec.battery;
+    if (!b) return;
+    const d = Math.max(1, spec.range * Math.max(0, Math.min(1, ratio)));
+    const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * d, y: f.pos.y + Math.sin(dir) * d });
+    const pos = this.findLanding(f.pos, want, b.radius);
+    const hp = Math.round(b.hp * powerMult(f.power));
+    let g = this.units.find((u): u is SimDummy => this.isSentry(u) && (u as SimDummy).ownerId === f.id && !!(u as SimDummy).battery);
+    const replaced = !!g && g.alive;
+    if (!g) {
+      g = {
+        id: this.nextId++,
+        type: 'dummy',
+        behavior: 'turret',
+        team: f.team,
+        pos: { ...pos },
+        spawn: { ...pos },
+        radius: b.radius,
+        hp,
+        maxHp: hp,
+        alive: true,
+        respawnTick: GOLEM_NEVER,
+        facing: dir,
+        lastCombatTick: NEVER,
+        knock: null,
+      };
+      this.addUnit(g);
+    }
+    g.team = f.team;
+    g.pos = { ...pos };
+    g.spawn = { ...pos };
+    g.radius = b.radius;
+    g.hp = hp;
+    g.maxHp = hp;
+    g.alive = true;
+    g.respawnTick = GOLEM_NEVER;
+    g.facing = dir;
+    g.lastCombatTick = NEVER;
+    g.knock = null;
+    g.stunnedUntilTick = undefined;
+    g.ownerId = f.id;
+    g.battery = true;
+    g.expireTick = this.tick + secToTicks(b.lifeSec);
+    g.nextFireTick = this.tick + Math.max(1, secToTicks(b.interval));
+    this.events.push({ type: 'battery', unitId: f.id, turretId: g.id, pos: { ...pos }, replaced });
+  }
+
+  /**
+   * 폭탄 포탑 한 틱: 수명이 끝나면 사라진다. interval마다 사거리 안 보이는 가장 가까운 적(진화 MORTAR: 사거리 안 모든 적)에게
+   * flightSec 날아가는 포물선 포탄(Lob)을 쏜다. 피해·처치·궁극기 충전은 설치한 파이터 것(레벨 배율). 대상이 없으면 대기
+   */
+  private stepBattery(d: SimDummy) {
+    const b = getFighter('mortar').super.battery!;
+    if (d.expireTick !== undefined && this.tick >= d.expireTick) {
+      d.alive = false;
+      d.hp = 0;
+      this.events.push({ type: 'batteryEnd', turretId: d.id, pos: { ...d.pos }, reason: 'expired' });
+      return;
+    }
+    if ((d.stunnedUntilTick ?? 0) > this.tick || this.tick < (d.nextFireTick ?? 0)) return;
+    const owner = d.ownerId !== undefined ? this.getUnit(d.ownerId) : undefined;
+    if (owner?.type !== 'fighter') return;
+    const evolved = owner.evolved && owner.fighterId === 'mortar';
+    const reach = evolved ? EVOLUTION_ABILITY.mortar.range : b.fireRange;
+    const inRange: Unit[] = [];
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === d.team || !isVisibleTo(this, u, d.team)) continue;
+      if (dist(d.pos, u.pos) - u.radius > reach) continue;
+      inRange.push(u);
+    }
+    if (!inRange.length) return;
+    let targets = inRange;
+    if (!evolved) {
+      let best = inRange[0]!;
+      for (const u of inRange) if (dist(d.pos, u.pos) < dist(d.pos, best.pos)) best = u;
+      targets = [best];
+    }
+    d.nextFireTick = this.tick + Math.max(1, secToTicks(b.interval));
+    d.lastCombatTick = this.tick;
+    const flight = Math.max(1, secToTicks(b.flightSec));
+    for (const u of targets) {
+      const to = { ...u.pos };
+      d.facing = angleOf({ x: to.x - d.pos.x, y: to.y - d.pos.y });
+      this.lobs.push({
+        id: this.nextId++,
+        type: 'lob',
+        ownerId: owner.id,
+        team: d.team,
+        from: { ...d.pos },
+        to,
+        startTick: this.tick,
+        endTick: this.tick + flight,
+        damage: b.damage,
+        aoeRadius: b.aoeRadius,
+        isSuper: true,
+        breaksWalls: false,
+        battery: true,
+      });
+      this.events.push({ type: 'batteryShot', turretId: d.id, unitId: owner.id, from: { ...d.pos }, to, flightTicks: flight });
+    }
+  }
+
   // ───────────── SPARK 궁극기: 자동 포탑 ─────────────
 
   /** 소환물인가(골렘, 또는 ownerId가 있는 포탑). 연습장 turret 더미는 ownerId가 없어 소환물이 아니다 */
@@ -1322,7 +1598,7 @@ export class Sim implements SimView {
     const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * t.spawnDist, y: f.pos.y + Math.sin(dir) * t.spawnDist });
     const pos = this.findLanding(f.pos, want, t.radius);
     const hp = Math.round(t.hp * powerMult(f.power));
-    let g = this.units.find((u): u is SimDummy => this.isSentry(u) && (u as SimDummy).ownerId === f.id);
+    let g = this.units.find((u): u is SimDummy => this.isSentry(u) && (u as SimDummy).ownerId === f.id && !(u as SimDummy).battery);
     const replaced = !!g && g.alive;
     if (!g) {
       g = {
@@ -1367,6 +1643,10 @@ export class Sim implements SimView {
    */
   private stepSentry(d: SimDummy) {
     if ((d.stunnedUntilTick ?? 0) > this.tick) return;
+    if (d.battery) {
+      this.stepBattery(d);
+      return;
+    }
     const T0 = getFighter('spark').super.turret!;
     const towner = d.ownerId !== undefined ? this.getUnit(d.ownerId) : undefined;
     // 진화 SPARK: 포탑이 0.2초마다 발사, 한 발 피해 11레벨 500
@@ -2597,6 +2877,7 @@ export class Sim implements SimView {
   private breakAction(u: Fighter) {
     const a = u.action;
     if (!a || a.kind === 'pull') return;
+    if (a.kind === 'dash' && a.unstoppable) return; // CASK 굴러가기: 기절·속박에도 계속
     const def = getFighter(u.fighterId);
     const kit = def.hookKit;
     u.action = null;
@@ -3037,7 +3318,12 @@ export class Sim implements SimView {
       // 한 발짜리 연사(저격 등)는 옆으로 띄우지 않는다
       const side = spec.lateralOffset && spec.count > 1 ? (index % 2 === 0 ? 1 : -1) * spec.lateralOffset : 0;
       if (spec.kind === 'melee') this.doMelee(f, spec, act.dir);
-      else if (spec.burstFan && spec.count > 1) {
+      else if (spec.volleySize && spec.volleySize > 1) {
+        // CASK: 연사 한 번마다 volleySize발이 spreadDeg 부채꼴로 동시에 나간다(방향은 시작 순간에 고정)
+        const group = this.nextGroup++;
+        const spread = (spec.spreadDeg * Math.PI) / 180;
+        for (let i = 0; i < spec.volleySize; i++) this.spawnShot(f, spec, act.dir + (i / (spec.volleySize - 1) - 0.5) * spread, 0, 1, group);
+      } else if (spec.burstFan && spec.count > 1) {
         // 부채꼴 순차 발사(SNARE): 발 순서대로 -spread/2 ... +spread/2. 기준 방향 act.dir은 발사 시작 순간에 고정돼 있다
         const k = index / (spec.count - 1) - 0.5;
         this.spawnShot(f, spec, act.dir + k * ((spec.spreadDeg * Math.PI) / 180), side);
@@ -3102,6 +3388,7 @@ export class Sim implements SimView {
       ...(groupId !== undefined ? { groupId } : {}),
       hitIds: [],
     });
+    if (spec.bundle) this.bundlers.set(this.projectiles[this.projectiles.length - 1]!.id, spec.bundle);
     if (spec.split && spec.split.count > 0) this.splitters.set(this.projectiles[this.projectiles.length - 1]!.id, spec.split);
     if (heavy) this.events.push({ type: 'heavyRocket', unitId: owner.id, projectileId: this.projectiles[this.projectiles.length - 1]!.id });
   }
@@ -3258,6 +3545,7 @@ export class Sim implements SimView {
 
     if (blocked || act.remaining <= 1e-6) {
       if (f.action === act) f.action = null;
+      if (spec.rollReduce && (f.damageReduceUntilTick ?? 0) > this.tick) f.damageReduceUntilTick = this.tick; // 굴러가기가 끝나면 피해 감소도 끝
       if (spec.waterWalk && circleBlocked(this.grid, f.pos.x, f.pos.y, f.radius)) this.dashLandOnGround(f);
     }
   }
@@ -3520,6 +3808,11 @@ export class Sim implements SimView {
         // 사슬이 아무에게도 안 맞고 끝났다: 콤보 종료(E1 대기시간)
         if (owner?.type === 'fighter' && owner.chainSkillPhase === 'chainFlight') this.endChainCombo(owner);
       }
+      const bundle = this.bundlers.get(p.id);
+      if (bundle) {
+        this.bundlers.delete(p.id);
+        if (!this.over && this.lastHitId !== null) shards.push(...this.makeBills(p, bundle, this.lastHitId));
+      }
       const split = this.splitters.get(p.id);
       if (split) {
         this.splitters.delete(p.id);
@@ -3571,6 +3864,35 @@ export class Sim implements SimView {
         hitIds: hitId !== null ? [hitId] : [],
       });
     }
+    return out;
+  }
+
+  /** 돈다발(MORTAR): 본탄 진행 방향 쪽 원뿔로 지폐 count장(양끝 포함 균등 각도). 맞힌 대상은 다시 맞히지 않는다 */
+  private makeBills(p: Projectile, b: NonNullable<AttackDef['bundle']>, hitId: EntityId): Projectile[] {
+    const base = angleOf(p.vel);
+    const half = (b.coneDeg * Math.PI) / 360;
+    const out: Projectile[] = [];
+    for (let i = 0; i < b.count; i++) {
+      const a = b.count === 1 ? base : base - half + (i * 2 * half) / (b.count - 1);
+      out.push({
+        id: this.nextId++,
+        type: 'projectile',
+        ownerId: p.ownerId,
+        team: p.team,
+        pos: { ...p.pos },
+        vel: fromAngle(a, b.speed),
+        radius: b.radius ?? PROJECTILE_RADIUS,
+        damage: b.damage,
+        remaining: b.range,
+        isSuper: false,
+        breaksWalls: false,
+        knockback: 0,
+        pierce: false,
+        bill: true,
+        hitIds: [hitId],
+      });
+    }
+    this.events.push({ type: 'billScatter', unitId: p.ownerId, pos: { ...p.pos }, dir: base });
     return out;
   }
 
@@ -3633,6 +3955,7 @@ export class Sim implements SimView {
    */
   private stepProjectile(p: Projectile): boolean {
     if (p.fan) return this.stepFan(p);
+    if (p.boomerang) return this.stepBoomerang(p);
     // 진화 SHARD 소용돌이 파편: 중심에서 바깥으로 향하는 방향에서 항상 swirl.angle만큼 벌어진 쪽으로 날아가 중심 둘레를 돌며 퍼진다
     if (p.swirl) p.vel = fromAngle(Math.atan2(p.pos.y - p.swirl.cy, p.pos.x - p.swirl.cx) + p.swirl.angle, len(p.vel));
     let budget = Math.min(len(p.vel) * TICK_DT, p.remaining);
@@ -4059,6 +4382,9 @@ export class Sim implements SimView {
     u.speedBoostUntilTick = undefined;
     u.slowedUntilTick = undefined;
     u.slowAmount = undefined;
+    u.caskSecondUntilTick = undefined;
+    u.spinUntilTick = undefined;
+    u.spinNextTick = undefined;
     u.damageReduceUntilTick = undefined;
     u.damageReduceAmount = undefined;
     u.bufferedAttack = undefined;
