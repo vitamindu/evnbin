@@ -38,7 +38,7 @@ const battery = (sim: ReturnType<typeof scene>['sim']) => sim.units.find((u): u 
 describe('MORTAR 스탯', () => {
   it('딜러·포격형, 11레벨 체력 5400, 이동 2.4', () => {
     expect(MORTAR.group).toBe('dealer');
-    expect(MORTAR.role).toBe('artillery');
+    expect(MORTAR.role).toBe('thrower');
     expect(MORTAR.hp).toBe(2700);
     expect(MORTAR.moveSpeed).toBe(2.4);
   });
@@ -71,11 +71,11 @@ describe('MORTAR 돈다발', () => {
     expect(dealt(foes[1]!)).toBeGreaterThan(0);
     expect(dealt(foes[1]!) % 200).toBe(0);
   });
-  it('지폐는 궁극기를 충전하지 않는다(본탄 적중만)', () => {
+  it('지폐 적중도 궁극기를 충전한다(본탄 + 지폐)', () => {
     const { sim, me } = scene({ foes: [[7.5, 7.5], [9.0, 7.5]] });
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     run(sim, 40);
-    expect(me.superCharge).toBeCloseTo(A.superChargePerHit, 5);
+    expect(me.superCharge).toBeGreaterThan(A.superChargePerHit + 1e-9);
   });
   it('아무도 못 맞히면 퍼지지 않는다', () => {
     const { sim, me } = scene();
@@ -98,7 +98,7 @@ describe('MORTAR 궁극기 폭탄 포탑', () => {
     expect(shots.length).toBeGreaterThanOrEqual(1);
     expect(shots[0]!.to.x).toBeCloseTo(10.5, 0);
     expect(dealt(foes[0]!)).toBeGreaterThan(0);
-    expect(me.superCharge).toBe(0);
+    expect(me.superCharge).toBeGreaterThan(0); // 포탄 적중도 궁극기를 채운다
   });
   it('시전자당 하나: 다시 세우면 교체', () => {
     const { sim, me } = scene();

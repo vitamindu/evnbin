@@ -11,7 +11,8 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
   });
 
   it('탱커 분류는 11레벨 기준 체력 10000 이상(잠수함 패치의 탱커 게이지 규칙)과 같다', () => {
-    for (const f of FIGHTERS) expect(f.group === 'tank', f.id).toBe(isTankByHp(f.id));
+    // 예외: CASK는 사용자 지정으로 인파이터지만 체력이 높아 탱커 게이지 규칙(맞아서도 충전)을 받는다
+    for (const f of FIGHTERS) expect(f.group === 'tank' || f.id === 'cask', f.id).toBe(isTankByHp(f.id));
   });
 
   it('새 딜러 TOTEM·ORBIT·ALEMBIC은 딜러이고 이동기가 없다', () => {
@@ -42,11 +43,11 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     expect(hasMobilitySkill(f('tuner'))).toBe(false);
   });
 
-  it('분류별 목록(파이터 25명): 탱커 4(CASK 추가), 딜러 14(MORTAR·BOOMER 추가), 인파이터 3(RIVET·CHAINER·VELIKA), 서포터 1, 암살자 3', () => {
+  it('분류별 목록(파이터 25명): 탱커 3, 딜러 14(MORTAR·BOOMER 추가), 인파이터 4(RIVET·CHAINER·VELIKA·CASK), 서포터 1, 암살자 3', () => {
     const by = (g: string) => FIGHTERS.filter((f) => f.group === g).map((f) => f.id);
-    expect(by('tank')).toEqual(['boulder', 'grizzle', 'bastion', 'cask']);
+    expect(by('tank')).toEqual(['boulder', 'grizzle', 'bastion']);
     expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare', 'mite', 'arcade', 'mortar', 'boomer']);
-    expect(by('fighter')).toEqual(['rivet', 'chainer', 'velika']); // CHAINER는 패치로 암살자에서 인파이터로, VELIKA는 새 인파이터(결투사형)
+    expect(by('fighter')).toEqual(['rivet', 'chainer', 'velika', 'cask']); // CHAINER는 패치로 암살자에서 인파이터로, VELIKA는 새 인파이터(결투사형)
     expect(by('support')).toEqual(['tuner']);
     expect(by('assassin')).toEqual(['reaper', 'fister', 'karia']);
     expect(FIGHTERS).toHaveLength(25);

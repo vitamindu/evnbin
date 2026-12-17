@@ -106,6 +106,14 @@ describe('BOOMER 회전 베기', () => {
     expect(dealt(foes[1]!)).toBe(0);
     expect(me.spinUntilTick).toBeUndefined();
   });
+  it('회전 베기도 적중마다 궁극기를 채운다(평타 충전량만큼)', () => {
+    const { sim, me } = scene({ foes: [[4.5, 7.5]] });
+    me.superCharge = 1;
+    tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
+    expect(me.superCharge).toBe(0);
+    run(sim, 3);
+    expect(me.superCharge).toBeCloseTo(A.superChargePerHit, 5);
+  });
   it('도는 동안 평타 불가, 이동 속도 ×1.3(진화 ×1.56), 진화는 피해 −20%', () => {
     const { sim, me } = scene();
     me.superCharge = 1;

@@ -37,8 +37,8 @@ const shots = (sim: Sim): Projectile[] => sim.projectiles.filter((p) => p.ownerI
 const dealt = (f: Fighter) => f.maxHp - f.hp;
 
 describe('CASK 스탯·분류', () => {
-  it('탱커·근접형, 11레벨 체력 11200(탱커 기준 10000 이상), 이동 2.2', () => {
-    expect(CASK.group).toBe('tank');
+  it('인파이터·근접형, 11레벨 체력 11200(탱커 기준 10000 이상), 이동 2.2', () => {
+    expect(CASK.group).toBe('fighter');
     expect(CASK.role).toBe('brawler');
     expect(CASK.hp).toBe(5600);
     expect(CASK.hp * powerMult(11)).toBe(11200);

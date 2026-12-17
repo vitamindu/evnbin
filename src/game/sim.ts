@@ -1453,7 +1453,7 @@ export class Sim implements SimView {
     this.events.push({ type: 'spin', unitId: f.id, untilTick: f.spinUntilTick, radius: sp.radius });
   }
 
-  /** 회전 베기 한 틱: interval마다 몸 둘레 반경 안(벽 무관)의 보이는 적을 벤다. 궁극기 충전은 없다 */
+  /** 회전 베기 한 틱: interval마다 몸 둘레 반경 안(벽 무관)의 보이는 적을 벤다. 적중마다 궁극기가 찬다 */
   private stepSpin(f: Fighter) {
     const sp = getFighter('boomer').super.spin!;
     if (this.tick >= (f.spinUntilTick ?? 0)) {
@@ -1467,9 +1467,7 @@ export class Sim implements SimView {
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team) continue;
       if (dist(u.pos, f.pos) > sp.radius + u.radius) continue;
-      this.suppressCharge = true;
       this.damage(u, sp.damage, f.id, true);
-      this.suppressCharge = false;
     }
   }
 
@@ -1525,7 +1523,7 @@ export class Sim implements SimView {
 
   /**
    * 폭탄 포탑 한 틱: 수명이 끝나면 사라진다. interval마다 사거리 안 보이는 가장 가까운 적(진화 MORTAR: 사거리 안 모든 적)에게
-   * flightSec 날아가는 포물선 포탄(Lob)을 쏜다. 피해·처치는 설치한 파이터 것(레벨 배율), 궁극기 충전은 없다. 대상이 없으면 대기
+   * flightSec 날아가는 포물선 포탄(Lob)을 쏜다. 피해·처치·궁극기 충전은 설치한 파이터 것(레벨 배율). 대상이 없으면 대기
    */
   private stepBattery(d: SimDummy) {
     const b = getFighter('mortar').super.battery!;
@@ -4082,7 +4080,7 @@ export class Sim implements SimView {
       amount = Math.round(amount * mult);
       this.events.push({ type: 'bounceBoost', unitId: sourceId, targetId: u.id, mult });
     }
-    if (p.creditId !== undefined || p.bill) {
+    if (p.creditId !== undefined) {
       this.suppressCharge = true;
       this.damageOrigin = this.getUnit(p.ownerId) ?? null; // 포탑이 준 피해는 포탑 위치로 ARCADE 영역을 판정
     }
@@ -4254,9 +4252,7 @@ export class Sim implements SimView {
         if (!isHittable(u) || u.team === l.team) continue;
         if (dist(u.pos, l.to) > l.aoeRadius + u.radius) continue;
         if (l.slam && !hasLineOfSight(this.grid, l.to, u.pos)) continue; // 사슬 내려치기는 벽 너머를 못 때린다
-        if (l.battery) this.suppressCharge = true;
         this.damage(u, l.damage, l.ownerId, l.isSuper, l.superSourceId);
-        this.suppressCharge = false;
         const kb = this.lobKnock.get(l.id);
         if (kb && u.alive) this.applyKnockback(u, u.pos.x - l.to.x, u.pos.y - l.to.y, kb, angleOf({ x: l.to.x - l.from.x, y: l.to.y - l.from.y }));
       }

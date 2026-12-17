@@ -26,7 +26,7 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist' | 'mine' | 'buffer' | 'artillery' | 'ranger';
+export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist' | 'mine' | 'buffer';
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
@@ -110,7 +110,7 @@ export interface AttackDef {
   chainSlam?: { radius: number; delay: number; chainDamage: number };
   /**
    * 돈다발(MORTAR): 본탄이 적(파이터·더미)을 맞히면 그 자리에서 진행 방향 쪽 원뿔(전체 coneDeg도)로 count장의 지폐가 퍼진다.
-   * 지폐는 본탄이 맞힌 대상을 맞히지 않고, 궁극기를 충전하지 않는다. 벽·사거리 끝에서는 퍼지지 않는다
+   * 지폐는 본탄이 맞힌 대상을 맞히지 않는다(맞히면 궁극기가 찬다). 벽·사거리 끝에서는 퍼지지 않는다
    */
   bundle?: { count: number; coneDeg: number; damage: number; range: number; speed: number; radius?: number };
   /** boomerang(BOOMER): 돌아올 때 속도(타일/초)와 던진 뒤 사라지는 제한 시간(초). 오갈 때 적마다 한 번씩 피해(damage), 나갈 때는 벽에 막히면 바로 돌아온다 */
@@ -1398,7 +1398,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     name: 'CASK',
     role: 'brawler',
     roleLabel: '근접형',
-    group: 'tank',
+    group: 'fighter',
     tagline: '한 잔 걸치고 오겠소. 부딪히면 쏟아지는 건 내 쪽이 아니오.',
     palette: { primary: '#b8742f', secondary: '#5a3a1c', accent: '#f0c24b', skin: '#e7b98f', dark: '#24160a' },
     hp: 5600, // 11레벨 11200(탱커 10000 이상)
@@ -1438,8 +1438,8 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'mortar',
     model: { type: 'primitive' },
     name: 'MORTAR',
-    role: 'artillery',
-    roleLabel: '포격형',
+    role: 'thrower',
+    roleLabel: '투척형',
     group: 'dealer',
     tagline: '현금 다발을 쏘고 폭탄 포탑을 세우는 돈 많은 포병.',
     palette: { primary: '#2fae6b', secondary: '#1d3b2c', accent: '#f4d35e', skin: '#f0c9a0', dark: '#10241a' },
@@ -1480,8 +1480,8 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'boomer',
     model: { type: 'primitive' },
     name: 'BOOMER',
-    role: 'ranger',
-    roleLabel: '중거리형',
+    role: 'thrower',
+    roleLabel: '투척형',
     group: 'dealer',
     tagline: '던지면 돌아오는 건 곡괭이만이 아니야. 빚도 돌아오지.',
     palette: { primary: '#d98b2b', secondary: '#3d3326', accent: '#8fd3ff', skin: '#e2b48a', dark: '#1a140c' },

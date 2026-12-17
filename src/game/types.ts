@@ -249,7 +249,7 @@ export interface Projectile {
   swirl?: { cx: number; cy: number; angle: number };
   /** SHARD 평타 파편(갈라져 나온 조각). 렌더가 작은 삼각형으로 그린다 */
   fragment?: true;
-  /** MORTAR 지폐(돈다발이 적을 맞힌 뒤 퍼진 조각). 궁극기를 충전하지 않는다. 렌더는 작은 지폐로 그린다 */
+  /** MORTAR 지폐(돈다발이 적을 맞힌 뒤 퍼진 조각). 렌더는 작은 지폐로 그린다 */
   bill?: true;
   /** BOOMER 곡괭이: out = 나가는 중(벽에 막히면 돌아선다), back = 던진 사람에게 유도(벽 통과). expireTick에 사라진다 */
   boomerang?: { phase: 'out' | 'back'; returnSpeed: number; expireTick: number };
@@ -282,7 +282,7 @@ export interface Lob {
   isSuper: boolean;
   superSourceId?: FighterId;
   breaksWalls: boolean;
-  /** MORTAR 폭탄 포탑이 쏜 포탄: 궁극기를 충전하지 않는다. 렌더는 포탑에서 날아가는 포물선으로 그린다 */
+  /** MORTAR 폭탄 포탑이 쏜 포탄. 렌더는 포탑에서 날아가는 포물선으로 그린다 */
   battery?: true;
   /** 사슬 내려치기(Chainer Q): 날아가는 탄 대신 바닥 한 지점을 내리친다. 터질 때 벽 너머는 안 맞는다 */
   slam?: boolean;
