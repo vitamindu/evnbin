@@ -26,8 +26,6 @@ export type Element = 'water' | 'grass' | 'earth';
 
 export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' };
 
-export type Role = 'scatter' | 'marksman' | 'tank' | 'sniper' | 'thrower' | 'control' | 'brawler' | 'bouncer' | 'assassin' | 'summoner' | 'support' | 'engineer' | 'hunter' | 'duelist' | 'mine' | 'buffer';
-
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
   | 'boomerang' // 부메랑: 나갈 때 벽에 막히면 돌아오고, 돌아올 때는 던진 사람에게 유도(BOOMER)
@@ -125,7 +123,7 @@ export interface AttackDef {
    */
   /** speedMul: 튕긴 구체의 속도 = 원래 탄속 × speedMul(없으면 1). 튕긴 구체끼리는 같은 속도를 이어간다 */
   chain?: { jumps: number; speedMul?: number };
-  /** 기본 공격 사이 최소 간격(초). 탄창이 남아 있어도 이 안에는 다시 못 쏜다(입력 무시, 탄 소모 없음). 저격수(role 'sniper') 연발 금지 */
+  /** 기본 공격 사이 최소 간격(초). 탄창이 남아 있어도 이 안에는 다시 못 쏜다(입력 무시, 탄 소모 없음). 저격수(HINAKO·ORBIT) 연발 금지 */
   minShotInterval?: number;
   /** bounceRange로 늘어나는 사거리의 누적 상한(타일). 없으면 상한 없음 */
   bounceRangeMax?: number;
@@ -282,8 +280,6 @@ export interface FighterDef {
   /** 3D 모델: 기본 도형으로 만든 임시 모델 또는 glb 파일(public/models/) */
   model: { type: 'primitive' } | { type: 'glb'; body: string; weapon?: string; weaponFit?: WeaponFit };
   name: string;
-  role: Role;
-  roleLabel: string;
   /** 큰 분류(탱커·딜러·인파이터·서포터) */
   group: FighterGroup;
   tagline: string;
@@ -408,8 +404,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'rivet',
     model: { type: 'primitive' },
     name: 'RIVET',
-    role: 'scatter',
-    roleLabel: '산탄형',
     group: 'fighter',
     tagline: '고물상 정비공. 모든 문제를 리벳 대포로 해결한다.',
     palette: { primary: '#ff8a2a', secondary: '#1aa39a', accent: '#ffd23f', skin: '#f2b48a', dark: '#6b2f0e' },
@@ -447,8 +441,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'volley',
     model: { type: 'primitive' },
     name: 'VOLLEY',
-    role: 'marksman',
-    roleLabel: '연사형',
     group: 'dealer',
     tagline: '신호탑의 명사수. 박자 한 번 놓치는 법이 없다.',
     palette: { primary: '#2fb8e8', secondary: '#1d2a52', accent: '#7cf3ff', skin: '#c98a5e', dark: '#0e1a3a' },
@@ -490,8 +482,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'boulder',
     model: { type: 'primitive' },
     name: 'BOULDER',
-    role: 'tank',
-    roleLabel: '탱커',
     group: 'tank',
     tagline: '채석장 일꾼. 돌주먹에 브레이크는 없다.',
     palette: { primary: '#5cb847', secondary: '#8d909c', accent: '#ffcf4a', skin: '#e8a46f', dark: '#24461b' },
@@ -530,8 +520,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'hinako',
     model: { type: 'primitive' },
     name: 'HINAKO',
-    role: 'sniper',
-    roleLabel: '저격수',
     group: 'dealer',
     tagline: '벚꽃 신사의 조용한 저격수. 거리가 곧 무기다.',
     palette: { primary: '#f29ac0', secondary: '#7a2e45', accent: '#ffd6e8', skin: '#f6dcd2', dark: '#3a1824' },
@@ -574,8 +562,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'fuse',
     model: { type: 'primitive' },
     name: 'FUSE',
-    role: 'thrower',
-    roleLabel: '투척형',
     group: 'dealer',
     tagline: '축제 불꽃놀이를 만드는 장인. 벽 뒤에 숨어도 소용없어요.',
     palette: { primary: '#ff5d73', secondary: '#2b2f6b', accent: '#ffd23f', skin: '#f2c19a', dark: '#5a1d2a' },
@@ -617,8 +603,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'shard',
     model: { type: 'primitive' },
     name: 'SHARD',
-    role: 'control',
-    roleLabel: '견제형',
     group: 'dealer',
     tagline: '얼음 수정에서 태어난 아이. 닿는 것마다 산산조각 내요.',
     palette: { primary: '#5fd6ff', secondary: '#2a4a9a', accent: '#e6fbff', skin: '#bfefff', dark: '#173062' },
@@ -659,8 +643,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'grizzle',
     model: { type: 'primitive' },
     name: 'GRIZZLE',
-    role: 'brawler',
-    roleLabel: '근접형',
     group: 'tank',
     tagline: '곰 탈을 쓴 산골 씨름꾼. 일단 붙으면 놓아주지 않아요.',
     palette: { primary: '#8a5a32', secondary: '#e8483a', accent: '#ffd23f', skin: '#e9a777', dark: '#3e2414' },
@@ -702,8 +684,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'prism',
     model: { type: 'primitive' },
     name: 'PRISM',
-    role: 'bouncer',
-    roleLabel: '반사형',
     group: 'dealer',
     tagline: '거울 갑옷을 입은 빛의 곡예사. 벽 뒤도 안전하지 않아요.',
     palette: { primary: '#b38cff', secondary: '#f4f1ff', accent: '#5ff0d0', skin: '#f3c9a6', dark: '#3a2670' },
@@ -747,8 +727,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'reaper',
     model: { type: 'primitive' },
     name: 'REAPER',
-    role: 'assassin',
-    roleLabel: '암살자형',
     group: 'assassin',
     tagline: '밤의 장의사. 그림자처럼 파고들어 숨을 거둬 간다.',
     palette: { primary: '#3b2a5c', secondary: '#b8a6ff', accent: '#7cffc4', skin: '#d9c8b8', dark: '#160f24' },
@@ -789,8 +767,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'fister',
     model: { type: 'primitive' },
     name: 'FISTER',
-    role: 'assassin',
-    roleLabel: '암살자형',
     group: 'assassin',
     tagline: '거리의 싸움꾼. 때릴수록 살아나는 주먹.',
     palette: { primary: '#2d2d34', secondary: '#ff5a3c', accent: '#ffd23f', skin: '#f1c19c', dark: '#121216' },
@@ -832,8 +808,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'chainer',
     model: { type: 'primitive' },
     name: 'CHAINER',
-    role: 'brawler',
-    roleLabel: '난투형',
     group: 'fighter',
     tagline: '쇠사슬과 족쇄를 끊고 탈출한 도주범.',
     palette: { primary: '#8f492d', secondary: '#3b4554', accent: '#ffc45b', skin: '#d6a782', dark: '#25232a' },
@@ -892,8 +866,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'karia',
     model: { type: 'primitive' },
     name: 'KARIA',
-    role: 'assassin',
-    roleLabel: '암살자형',
     group: 'assassin',
     tagline: '전장의 모든 것은 여왕의 무기다.',
     palette: { primary: '#7a3fd1', secondary: '#f2c14e', accent: '#7fd8ff', skin: '#f3d3b8', dark: '#241446' },
@@ -953,8 +925,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'totem',
     model: { type: 'primitive' },
     name: 'TOTEM',
-    role: 'summoner',
-    roleLabel: '소환형',
     group: 'dealer',
     tagline: '이끼 낀 숲의 주술사. 잠든 돌덩이를 깨워 함께 싸운다.',
     palette: { primary: '#5f8f3a', secondary: '#6b4a2b', accent: '#d9f07a', skin: '#e4b88e', dark: '#26371a' },
@@ -996,8 +966,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'orbit',
     model: { type: 'primitive' },
     name: 'ORBIT',
-    role: 'sniper',
-    roleLabel: '저격형',
     group: 'dealer',
     tagline: '위성 관측소의 관측병. 하늘에서 본 것은 반드시 맞힌다.',
     palette: { primary: '#3d5a99', secondary: '#dfe6f5', accent: '#ff9f43', skin: '#e9c7a4', dark: '#141c36' },
@@ -1039,8 +1007,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'alembic',
     model: { type: 'primitive' },
     name: 'ALEMBIC',
-    role: 'thrower',
-    roleLabel: '투척형',
     group: 'dealer',
     tagline: '연금술 공방의 조수. 터지는 것보다 타오르는 것이 오래 간다.',
     palette: { primary: '#d9822b', secondary: '#4a2a5e', accent: '#ffe27a', skin: '#f0c9a0', dark: '#2a1437' },
@@ -1084,8 +1050,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'tuner',
     model: { type: 'primitive' },
     name: 'TUNER',
-    role: 'support',
-    roleLabel: '지원형',
     group: 'support',
     tagline: '소리굽쇠를 든 거리의 악사. 울림 하나로 동료를 일으켜 세운다.',
     palette: { primary: '#2fb7a8', secondary: '#f2e9d0', accent: '#ffd36b', skin: '#f2c9a5', dark: '#12373a' },
@@ -1124,8 +1088,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'bastion',
     model: { type: 'primitive' },
     name: 'BASTION',
-    role: 'brawler',
-    roleLabel: '근접형',
     group: 'tank',
     tagline: '낡은 성문을 등에 지고 다니는 방패 격투가. 물러서는 법을 모른다.',
     palette: { primary: '#6b7fa8', secondary: '#c9a24a', accent: '#ffe6a0', skin: '#e0b08a', dark: '#222b44' },
@@ -1164,8 +1126,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'spark',
     model: { type: 'primitive' },
     name: 'SPARK',
-    role: 'engineer',
-    roleLabel: '기술자형',
     group: 'dealer',
     tagline: '발전소 수리공. 전기가 흐르는 곳이면 어디든 작업장이다.',
     palette: { primary: '#f2c62e', secondary: '#33405c', accent: '#7fe6ff', skin: '#ecc19a', dark: '#1c2236' },
@@ -1206,8 +1166,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'snare',
     model: { type: 'primitive' },
     name: 'SNARE',
-    role: 'hunter',
-    roleLabel: '사냥꾼형',
     group: 'dealer',
     tagline: '정글의 길을 아는 사냥꾼. 밟는 순간 이미 늦었다.',
     palette: { primary: '#3f7d3a', secondary: '#7a4a2a', accent: '#ff7a3c', skin: '#c58a5a', dark: '#1f2d1a' },
@@ -1248,8 +1206,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'velika',
     model: { type: 'primitive' },
     name: 'VELIKA',
-    role: 'duelist',
-    roleLabel: '결투사형',
     group: 'fighter',
     tagline: '차갑게 설계된 사냥 병기. 벽도 그녀를 막지 못한다.',
     palette: { primary: '#8f9aa6', secondary: '#4a5563', accent: '#6fd6ff', skin: '#d8dde2', dark: '#1d232b' },
@@ -1311,8 +1267,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'mite',
     model: { type: 'primitive' },
     name: 'MITE',
-    role: 'mine',
-    roleLabel: '지뢰형',
     group: 'dealer',
     tagline: '굴러다니는 꼬마 폭탄. 발밑을 조심해, 곧 터질 테니까.',
     palette: { primary: '#e8b73a', secondary: '#3d4654', accent: '#ff4d3d', skin: '#c9ccd2', dark: '#1c2028' },
@@ -1353,8 +1307,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'arcade',
     model: { type: 'primitive' },
     name: 'ARCADE',
-    role: 'buffer',
-    roleLabel: '버프형',
     group: 'dealer',
     tagline: '동전 한 닢이면 충분해. 게임은 이제부터야.',
     palette: { primary: '#8a4dff', secondary: '#1c1b3a', accent: '#34e6d0', skin: '#e9b98f', dark: '#0d0c22' },
@@ -1396,8 +1348,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'cask',
     model: { type: 'primitive' },
     name: 'CASK',
-    role: 'brawler',
-    roleLabel: '근접형',
     group: 'tank',
     tagline: '한 잔 걸치고 오겠소. 부딪히면 쏟아지는 건 내 쪽이 아니오.',
     palette: { primary: '#b8742f', secondary: '#5a3a1c', accent: '#f0c24b', skin: '#e7b98f', dark: '#24160a' },
@@ -1438,8 +1388,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'mortar',
     model: { type: 'primitive' },
     name: 'MORTAR',
-    role: 'thrower',
-    roleLabel: '딜러',
     group: 'dealer',
     tagline: '현금 다발을 쏘고 폭탄 포탑을 세우는 돈 많은 포병.',
     palette: { primary: '#2fae6b', secondary: '#1d3b2c', accent: '#f4d35e', skin: '#f0c9a0', dark: '#10241a' },
@@ -1480,8 +1428,6 @@ export const FIGHTERS: readonly FighterDef[] = [
     id: 'boomer',
     model: { type: 'primitive' },
     name: 'BOOMER',
-    role: 'thrower',
-    roleLabel: '딜러',
     group: 'dealer',
     tagline: '던지면 돌아오는 건 곡괭이만이 아니야. 빚도 돌아오지.',
     palette: { primary: '#d98b2b', secondary: '#3d3326', accent: '#8fd3ff', skin: '#e2b48a', dark: '#1a140c' },

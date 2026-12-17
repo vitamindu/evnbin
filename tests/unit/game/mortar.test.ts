@@ -38,7 +38,6 @@ const battery = (sim: ReturnType<typeof scene>['sim']) => sim.units.find((u): u 
 describe('MORTAR 스탯', () => {
   it('딜러·포격형, 11레벨 체력 5400, 이동 2.4', () => {
     expect(MORTAR.group).toBe('dealer');
-    expect(MORTAR.role).toBe('thrower');
     expect(MORTAR.hp).toBe(2700);
     expect(MORTAR.moveSpeed).toBe(2.4);
   });

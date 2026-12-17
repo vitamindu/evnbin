@@ -18,7 +18,6 @@ const GAP = secToTicks(B.interval);
 describe('ORBIT 스탯·분류', () => {
   it('딜러·저격형, 11레벨 체력 5000~7000, 이동 2.2~2.5, 탱커·이동기 아님, 사거리 6.5(HINAKO보다 짧다), 탄속 8, 탄 3개·긴 재장전', () => {
     expect(ORBIT.group).toBe('dealer');
-    expect(ORBIT.role).toBe('sniper');
     expect(ORBIT.hp * powerMult(11)).toBeGreaterThanOrEqual(5000);
     expect(ORBIT.hp * powerMult(11)).toBeLessThanOrEqual(7000);
     expect(ORBIT.moveSpeed).toBeGreaterThanOrEqual(2.2);

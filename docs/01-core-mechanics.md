@@ -70,7 +70,7 @@
 - 넉백 중에는 이동·공격 불가.
 - `lifesteal`(흡혈): 실제로 깎은 체력 × 비율만큼 공격한 파이터가 회복한다(최대 체력까지). 레벨 배율이 적용된 피해 기준.
 - 회복한 실제 체력은 초록색 `+수치` 자막으로 표시한다. 피해 숫자·체력 번쩍임·적중 원형 효과의 밝기와 크기는 시야 부담이 적도록 조정한다.
-- **저격수 연발 금지(패치 2.0.0)**: `role: 'sniper'`(HINAKO·ORBIT)는 `AttackDef.minShotInterval`(0.3초 = 9틱)만큼 기본 공격 사이에 간격이 있다. 탄창이 남아 있어도 이 간격 안의 공격 입력은 무시되고 탄·게이지를 쓰지 않으며 `noAmmo`도 나오지 않는다(`Fighter.nextAttackTick`). 궁극기는 제한이 없다.
+- **저격수 연발 금지(패치 2.0.0)**: HINAKO·ORBIT는 `AttackDef.minShotInterval`(0.3초 = 9틱)만큼 기본 공격 사이에 간격이 있다. 탄창이 남아 있어도 이 간격 안의 공격 입력은 무시되고 탄·게이지를 쓰지 않으며 `noAmmo`도 나오지 않는다(`Fighter.nextAttackTick`). 궁극기는 제한이 없다.
 - **튕김 사거리 상한**: `AttackDef.bounceRangeMax`(PRISM 3)는 `bounceRange`로 늘어나는 사거리의 누적 상한이다.
 - **SPARK 자기 포탑 치유(패치 2.0.0)**: SPARK의 원래 평타 구슬이 자기 포탑(`ownerId`가 SPARK)에 닿으면 포탑은 피해 없이 `구슬 피해×0.5`(`SENTRY_SELF_HEAL_RATIO`)만큼 최대 체력까지 치유되고(`heal` 사건, sourceId=SPARK), 구슬은 사라지며 포탑 위치에서 기존 연쇄 규칙(가장 가까운 다른 적, 최대 2번)으로 새 구슬이 나간다(`chainHop`의 `fromId`가 포탑). 연쇄 중인 구슬·남의 포탑·포탑이 없는 경우는 해당 없다.
 - `superChargePerSec`: 맞히지 않아도 초당 이만큼 궁극기가 찬다(FISTER).

@@ -54,7 +54,6 @@ const traps = (sim: Sim): Trap[] => [...sim.traps];
 describe('SNARE 스탯·분류', () => {
   it('딜러·사냥꾼형, 11레벨 체력 5200, 이동 2.4, 탱커도 이동기도 아니다', () => {
     expect(SNARE.group).toBe('dealer');
-    expect(SNARE.role).toBe('hunter');
     expect(SNARE.hp).toBe(2600);
     expect(SNARE.hp * powerMult(11)).toBe(5200);
     expect(SNARE.moveSpeed).toBe(2.4);

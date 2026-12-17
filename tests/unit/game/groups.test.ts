@@ -6,8 +6,6 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
   it('모든 파이터가 네 분류 중 하나를 가진다', () => {
     for (const f of FIGHTERS) expect(Object.keys(GROUP_LABEL), f.id).toContain(f.group);
     expect(GROUP_LABEL).toEqual({ tank: '탱커', dealer: '딜러', fighter: '인파이터', support: '서포터', assassin: '암살자' });
-    // 폭딜형(세부 역할 암살자형)은 암살자로 분류한다
-    for (const f of FIGHTERS) if (f.role === 'assassin') expect(f.group, f.id).toBe('assassin');
   });
 
   it('탱커 분류는 11레벨 기준 체력 10000 이상(잠수함 패치의 탱커 게이지 규칙)과 같다', () => {
@@ -25,11 +23,8 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
   it('CHAINER(난투형)·VELIKA(결투사형)는 인파이터이고 둘 다 이동기가 있다(암살자 아님)', () => {
     const f = (id: string) => FIGHTERS.find((x) => x.id === id)!;
     expect(f('chainer').group).toBe('fighter');
-    expect(f('chainer').role).toBe('brawler'); // role·roleLabel은 그대로
     expect(hasMobilitySkill(f('chainer'))).toBe(true);
     expect(f('velika').group).toBe('fighter');
-    expect(f('velika').role).toBe('duelist');
-    expect(f('velika').roleLabel).toBe('결투사형');
     expect(hasMobilitySkill(f('velika'))).toBe(true);
   });
 
@@ -58,6 +53,5 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     expect(ids).toEqual(['reaper', 'fister', 'karia']);
     for (const f of FIGHTERS) if (f.group === 'assassin') expect(hasMobilitySkill(f), f.id).toBe(true);
     // 돌진 궁극기가 있어도 탱커(BOULDER·BASTION)는 암살자가 아니다
-    for (const f of FIGHTERS) if (f.group === 'tank') expect(f.role, f.id).not.toBe('assassin');
   });
 });

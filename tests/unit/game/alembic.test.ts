@@ -18,7 +18,6 @@ const LAND = LOB_FLIGHT_TICKS + secToTicks(A.fuse ?? 0);
 describe('ALEMBIC 스탯·분류', () => {
   it('딜러·투척형, 11레벨 체력 5000~7000, 이동 2.2~2.5, 탱커·이동기 아님', () => {
     expect(ALEMBIC.group).toBe('dealer');
-    expect(ALEMBIC.role).toBe('thrower');
     expect(ALEMBIC.hp * powerMult(11)).toBeGreaterThanOrEqual(5000);
     expect(ALEMBIC.hp * powerMult(11)).toBeLessThanOrEqual(7000);
     expect(ALEMBIC.moveSpeed).toBeGreaterThanOrEqual(2.2);

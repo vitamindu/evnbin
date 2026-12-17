@@ -44,7 +44,6 @@ describe('KARIA 스탯·분류', () => {
     expect(KARIA.moveSpeed).toBe(2.6);
     expect(Q.superChargePerHit).toBe(0.12);
     expect(KARIA.group).toBe('assassin');
-    expect(KARIA.role).toBe('assassin');
     expect(hasMobilitySkill(KARIA)).toBe(true);
     expect(hasSkillButton(KARIA)).toBe(true);
     expect(hasSkillButton(getFighter('chainer'))).toBe(true);
