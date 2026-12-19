@@ -1058,6 +1058,10 @@
   opacity: 0;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(220, 20, 40, 0.35) 78%, rgba(200, 0, 25, 0.75) 100%);
   z-index: 1;
+  /* 별도 합성 레이어: 번쩍일 때 화면 전체를 다시 그리지 않고 투명도만 바꾼다 */
+  will-change: opacity;
+  transform: translateZ(0);
+  contain: strict;
 }
 .lowhp-vignette.is-on {
   animation: lowhp-flash 0.7s ease-out;

@@ -213,9 +213,9 @@ export function createBattleScreen(ctx: AppContext) {
       feedback.onEvents(events, s.playerId);
       const me = s.player;
       if (me.alive && me.hp / me.maxHp <= LOW_HP && events.some((e) => e.type === 'hit' && e.targetId === s.playerId)) {
-        lowHp.classList.remove('is-on');
-        void lowHp.offsetWidth; // 애니메이션 다시 시작
-        lowHp.classList.add('is-on');
+        // 클래스를 뗐다 붙이며 강제 리플로우(offsetWidth)를 하면 맞을 때마다 프레임이 끊긴다 → 웹 애니메이션으로 다시 시작
+        lowHp.getAnimations().forEach((a) => a.cancel());
+        lowHp.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
       }
       feed.onEvents(events, s.state, s.playerId, nameOf, portraitOf);
       // 파이터 볼: 골 알림
