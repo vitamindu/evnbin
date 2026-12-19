@@ -383,6 +383,10 @@ async function route(req: IncomingMessage, path: string, { store, limiter, log, 
     const b = await readJson(req);
     return store.adminGrant(key, typeof b.target === 'string' ? b.target.trim() : b.target, b.coins, b.gems);
   }
+  if (method === 'GET' && path === '/api/user') {
+    if (!key) throw new HttpError('unauthorized');
+    return store.publicProfile(query().get('nickname'));
+  }
   if (method === 'GET' && path === '/api/ranking') {
     if (!key) throw new HttpError('unauthorized');
     return store.ranking(key);

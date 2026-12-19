@@ -1,3 +1,4 @@
+import { masteryBar } from '../masteryBadge';
 import { el } from '../../core/dom';
 import type { Screen } from '../../core/screens';
 import { FIGHTERS, STAT_MAX, getFighter, type FighterDef, type FighterId } from '../../data/fighters';
@@ -48,6 +49,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
   const titleRole = el('span', 'detail-role');
   const tagline = el('p', 'detail-tagline');
   const stats = el('div', 'stats panel');
+  const masteryHost = el('div', 'mastery-host panel');
   // 레벨(파워) 줄: 지금 레벨 + 레벨 업 버튼(코인)
   const lvNum = txt('1', 'lv-num');
   const lvCost = txt('', 'lv-cost');
@@ -244,7 +246,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     hit,
     header('', () => ctx.go.fighters()),
     el('div', 'detail-title', [titleName, titleRole]),
-    el('div', 'detail-panel', [tagline, lvRow, stats, abilities]),
+    el('div', 'detail-panel', [tagline, lvRow, masteryHost, stats, abilities]),
     evoCard,
     button('btn-arrow arrow-prev', [iconEl('prev')], () => step(-1)),
     button('btn-arrow arrow-next', [iconEl('next')], () => step(1)),
@@ -294,6 +296,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     const p = getProfile();
     const lv = p.fighters[current]?.power ?? 1;
     lvNum.textContent = String(lv);
+    masteryHost.replaceChildren(masteryBar(p.fighters[current]?.mastery));
     const cost = upgradeCost(lv);
     lvBtn.hidden = cost === null;
     lvCost.textContent = p.admin ? '무료' : String(cost ?? '');

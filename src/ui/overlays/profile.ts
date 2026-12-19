@@ -10,14 +10,16 @@ import { toast } from './toast';
 import { openHistory, summarize } from './history';
 import { getHistory } from '../account/historyApi';
 import { button, iconEl, roleChip, txt } from '../widgets';
-import { myPortraitSrc } from '../portraits';
+import { myPortraitSrc, portraitSrc } from '../portraits';
+import { masteryBadge } from '../masteryBadge';
+import { getUserProfile, type PublicProfile } from '../account/userApi';
 
 /**
  * 프로필 창(로비의 프로필 카드를 누르면 열린다).
  * 왼쪽: 가장 많이 쓴 파이터. 오른쪽: 프로필 사진, 닉네임, 티어 점수. 나머지 항목은 이후에 추가.
  */
-export function openProfile(ctx: AppContext) {
-  const p0 = getProfile();
+export function openProfile(ctx: AppContext, other?: PublicProfile) {
+  const p0 = other ? { name: other.nickname, avatar: other.avatar } : getProfile();
   const photo = avatarEl(p0.name, p0.avatar, 'pf-avatar');
   const name = txt('', 'pf-name');
   const tag = el('span', 'pf-tag');
@@ -30,7 +32,8 @@ export function openProfile(ctx: AppContext) {
   const fName = txt('', 'pf-fighter-name');
   const fRole = el('span', 'pf-fighter-role');
   const fGames = el('span', 'pf-fighter-games');
-  const left = el('div', 'pf-left', [txt('가장 많이 사용한 파이터', 'pf-label'), fImg, fName, fRole, fGames]);
+  const fMastery = el('span', 'pf-fighter-mastery');
+  const left = el('div', 'pf-left', [txt('가장 많이 사용한 파이터', 'pf-label'), fImg, fName, fRole, fMastery, fGames]);
 
   // 사진 고르기: 숨긴 파일 입력(갤러리·카메라)
   const file = el('input') as HTMLInputElement;
@@ -85,6 +88,28 @@ export function openProfile(ctx: AppContext) {
   ]);
 
   const render = () => {
+    if (other) {
+      const best = getFighter(other.fighterId);
+      left.style.setProperty('--c', best.palette.primary);
+      photo.style.setProperty('--c', best.palette.primary);
+      fillAvatar(photo, other.nickname, other.avatar);
+      name.textContent = other.nickname;
+      tag.textContent = `#${other.tag}`;
+      guildLine.replaceChildren(iconEl('crew'), txt(other.guild ?? '길드 없음'));
+      guildLine.classList.toggle('is-none', !other.guild);
+      const r = rankOf(other.rankPoints);
+      rankIco.replaceChildren(icon(rankEmblemSvg(r.tier.id), 'ico pf-emblem'));
+      rankName.textContent = rankLabel(r);
+      rankPts.textContent = `${r.points} RP`;
+      fImg.src = portraitSrc(ctx, best.id, other.skin);
+      fImg.alt = best.name;
+      fName.textContent = best.name;
+      fRole.replaceChildren(roleChip(best.id));
+      const fp = other.fighters[best.id];
+      fMastery.replaceChildren(masteryBadge(fp?.mastery, { big: true }));
+      fGames.replaceChildren(iconEl('trophy'), txt(String(fp?.trophies ?? 0)), txt(fp?.games ? `· ${fp.games}판` : '', 'pf-games'));
+      return;
+    }
     const p = getProfile();
     const best = getFighter(mostPlayedFighter(p));
     left.style.setProperty('--c', best.palette.primary);
@@ -103,13 +128,25 @@ export function openProfile(ctx: AppContext) {
     fName.textContent = best.name;
     fRole.replaceChildren(roleChip(best.id));
     const games = p.fighters[best.id]?.games ?? 0;
+    fMastery.replaceChildren(masteryBadge(p.fighters[best.id]?.mastery, { big: true }));
     fGames.replaceChildren(iconEl('trophy'), txt(String(p.fighters[best.id]?.trophies ?? 0)), txt(games ? `· ${games}판` : '', 'pf-games'));
     clearBtn.hidden = !p.avatar;
   };
   render();
-  const off = onProfileChange(render);
+  const off = other ? () => {} : onProfileChange(render);
+  if (other) {
+    changeBtn.hidden = true;
+    clearBtn.hidden = true;
+    historyBtn.hidden = true;
+    photoBtn.disabled = true;
+    photoBtn.querySelector('.pf-photo-edit')?.remove();
+  }
   // 전적 요약 한 줄(로그인했을 때)
-  if (getAccount()) {
+  if (other) {
+    const t = other.totals;
+    const s = summarize(t);
+    historyLine.textContent = t.games ? `${t.games}판 · 승률 ${s.winRate}% · MVP ${t.mvps}` : '아직 온라인 전적이 없어요';
+  } else if (getAccount()) {
     historyLine.textContent = '전적 불러오는 중…';
     getHistory()
       .then(({ totals }) => {
@@ -133,4 +170,17 @@ export function openProfile(ctx: AppContext) {
     if (e.target === overlay) close();
   });
   ctx.overlayLayer.append(overlay);
+}
+
+/** 다른 사람 프로필 열기(랭킹·친구 목록에서 누른다). 내 닉네임이면 내 프로필 */
+export async function openUserProfile(ctx: AppContext, nickname: string) {
+  if (nickname === getAccount()?.profile.name) {
+    openProfile(ctx);
+    return;
+  }
+  try {
+    openProfile(ctx, await getUserProfile(nickname));
+  } catch (e) {
+    toast(accountErrorText(accountErrorCode(e)));
+  }
 }
