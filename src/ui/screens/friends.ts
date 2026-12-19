@@ -7,6 +7,7 @@ import { accountErrorCode, accountErrorText, getAccount } from '../account/accou
 import { avatarEl } from '../avatar';
 import { addFriend, listFriends, removeFriend, type Friend } from '../account/friendsApi';
 import { toast } from '../overlays/toast';
+import { openUserProfile } from '../overlays/profile';
 import { rankEmblemSvg } from '../rankEmblem';
 import { button, header, iconEl, txt } from '../widgets';
 
@@ -84,6 +85,11 @@ export function createFriendsScreen(ctx: AppContext): Screen {
       del,
     ]);
     rowEl.dataset.nickname = f.nickname;
+    rowEl.classList.add('is-clickable');
+    rowEl.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.fr-del')) return;
+      void openUserProfile(ctx, f.nickname);
+    });
     return rowEl;
   }
 

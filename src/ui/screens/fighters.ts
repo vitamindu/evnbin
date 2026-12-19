@@ -6,6 +6,7 @@ import type { AppContext } from '../context';
 import { comingSoon } from '../overlays/toast';
 import { attachDragScroll, button, currencyBar, header, iconEl, roleChip, txt } from '../widgets';
 import { myPortraitSrc } from '../portraits';
+import { applyMasteryFrame, masteryBadge } from '../masteryBadge';
 
 /** 캐릭터 목록 화면 */
 export function createFightersScreen(ctx: AppContext): Screen {
@@ -27,12 +28,14 @@ export function createFightersScreen(ctx: AppContext): Screen {
           el('span', 'fcard-power', [txt('파워'), txt(String(prog.power), 'fcard-power-num')]),
           el('span', 'fcard-trophy', [iconEl('trophy'), txt(String(prog.trophies))]),
           p.selected === f.id ? txt('선택됨', 'fcard-selected') : null,
+          masteryBadge(prog.mastery),
         ].filter(Boolean) as Node[]),
         el('span', 'fcard-info', [txt(f.name, 'fcard-name'), roleChip(f.id)]),
       ],
       () => ctx.go.fighterDetail(f.id),
     );
     c.style.setProperty('--c', f.palette.primary);
+    applyMasteryFrame(c, prog.mastery);
     c.classList.toggle('is-selected', p.selected === f.id);
     c.dataset.fighter = f.id;
     return c;

@@ -18,6 +18,7 @@ import { FIGHTERS, type FighterId } from '../src/data/fighters';
 import { SKINS, SKIN_SHOP_OPEN, getSkin, isSkinReleased } from '../src/data/skins';
 import { MAX_POWER, upgradeCost } from '../src/data/power';
 import { EVOLVE_COST, isEvolvable } from '../src/data/evolution';
+import { masteryGain } from '../src/data/mastery';
 import { boxTotals, rollFighterBox, type BoxItem } from '../src/data/boxes';
 import { getShopItem, shopDay } from '../src/data/shop';
 import { EMOJI_IMAGE_MAX_CHARS, EMOJI_NAME_MAX, EMOJI_PER_USER_MAX, EMOJI_PRICE_MAX, EMOJI_TOTAL_MAX, isBuiltinId } from '../src/data/emojis';
@@ -36,6 +37,7 @@ import {
   GUILD_CHAT_KEEP,
   RANKING_SIZE,
   type RankingEntry,
+  type PublicProfile,
   HISTORY_KEEP,
   type HistoryTotals,
   type MatchRecord,
@@ -217,6 +219,9 @@ export interface AccountResult {
   /** 팀 안 피해량 순위(0 = 1등)와 팀 인원(봇 포함) */
   place?: number;
   teamSize?: number;
+  /** 숙련도 경험치 계산용(이 판에서 이 사람의 킬·피해량) */
+  kills?: number;
+  damage?: number;
 }
 
 export const validUsername = isValidUsername;
@@ -1032,6 +1037,32 @@ export class AccountStore {
     return { count: keys.length, coins: c, gems: g };
   }
 
+  /** 다른 사람 프로필(닉네임). 없으면 not_found */
+  publicProfile(nickname: unknown): PublicProfile {
+    const k = this.findByNickname(nickname);
+    const u = k ? this.data.users[k] : undefined;
+    if (!k || !u) throw new AccountError('not_found');
+    const g = u.guild ? this.data.guilds?.[u.guild] : undefined;
+    const fighterId = mainFighter(u.profile);
+    const skin = this.skinFor(k, fighterId);
+    const fighters: PublicProfile['fighters'] = {};
+    for (const f of FIGHTERS) {
+      const fp = u.profile.fighters[f.id];
+      if (fp) fighters[f.id] = { trophies: fp.trophies, ...(fp.games ? { games: fp.games } : {}), ...(fp.mastery ? { mastery: fp.mastery } : {}) };
+    }
+    return {
+      nickname: u.nickname,
+      tag: u.profile.tag,
+      rankPoints: u.profile.rankPoints ?? 0,
+      ...(u.profile.avatar ? { avatar: u.profile.avatar } : {}),
+      ...(g && g.members.includes(k) ? { guild: g.name } : {}),
+      fighterId,
+      ...(skin ? { skin } : {}),
+      fighters,
+      totals: { ...(u.historyTotals ?? emptyTotals()) },
+    };
+  }
+
   /** 서버 전체 랭킹(랭크 점수 높은 순, 같으면 같은 순위·먼저 가입한 사람이 위) */
   ranking(key: string | null): { top: RankingEntry[]; me: RankingEntry | null; total: number } {
     const all = Object.entries(this.data.users)
@@ -1108,6 +1139,7 @@ export class AccountStore {
       const delta = r.outcome === 'win' ? TROPHY_WIN : r.outcome === 'loss' ? TROPHY_LOSS : 0;
       fp.trophies = Math.max(0, fp.trophies + delta);
       fp.games = (fp.games ?? 0) + 1;
+      fp.mastery = (fp.mastery ?? 0) + masteryGain({ outcome: r.outcome, kills: r.kills, damage: r.damage });
       u.profile.coins += r.outcome === 'win' ? COINS_WIN : COINS_OTHER;
       // 시즌 패스 경험치
       const pass = normalizePass(u.profile.pass);

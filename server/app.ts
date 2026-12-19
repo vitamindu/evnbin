@@ -229,7 +229,8 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
         .filter((s) => s.team === h.team)
         .sort((a, b) => b.damage - a.damage || b.kills - a.kills);
       const place = Math.max(0, mates.findIndex((s) => s.playerId === h.playerId));
-      list.push({ account, fighterId: h.fighterId, outcome, place, teamSize: mates.length });
+      const st = result.stats.find((x) => x.playerId === h.playerId);
+      list.push({ account, fighterId: h.fighterId, outcome, place, teamSize: mates.length, kills: st?.kills ?? 0, damage: st?.damage ?? 0 });
       accountOf.set(h.playerId, account);
     }
     try {

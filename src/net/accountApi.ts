@@ -33,6 +33,7 @@
  *   POST   /api/party/leave (Bearer)                 → PartyResponse
  *   POST   /api/party/kick (Bearer) {nickname}       → PartyResponse  (파티장만)
  *   GET    /api/history (Bearer)                      → HistoryResponse  (최근 30판 + 전체 합계)
+ *   GET    /api/user?nickname=… (Bearer)          → PublicProfile (다른 사람 프로필, 없으면 404 not_found)
  *   GET    /api/ranking (Bearer)                      → RankingResponse  (서버 전체, 랭크 점수 순 100명 + 내 순위)
  *   POST   /api/admin/grant (Bearer, 관리자) {target: 닉네임 | '*', coins, gems} → AdminGrantResponse  ('*' = 서버의 모든 계정)
  *   PUT    /api/skin    (Bearer) {fighterId, skinId|null} → { profile, username }  (가진 스킨만, null = 기본)
@@ -59,6 +60,8 @@ export interface AccountFighterProgress {
   trophies: number;
   power: number;
   games?: number;
+  /** 숙련도 누적 경험치(레벨은 src/data/mastery.ts) */
+  mastery?: number;
 }
 
 export interface AccountProfile {
@@ -364,6 +367,22 @@ export interface RankingResponse {
 }
 
 export const RANKING_SIZE = 100;
+
+/** 다른 사람의 프로필(GET /api/user?nickname=…, Bearer). 내 프로필 화면과 같은 정보 */
+export interface PublicProfile {
+  nickname: string;
+  tag: string;
+  rankPoints: number;
+  avatar?: string;
+  guild?: string;
+  /** 가장 많이 쓴 캐릭터와 현재 입은 스킨 */
+  fighterId: FighterId;
+  skin?: string;
+  /** 캐릭터별 진행(트로피·판수·숙련도) */
+  fighters: Partial<Record<FighterId, { trophies: number; games?: number; mastery?: number }>>;
+  /** 온라인 전적 요약 */
+  totals: HistoryTotals;
+}
 
 /** 관리자 지급: 한 번에 줄 수 있는 최대 수량(코인·보석 각각) */
 export const ADMIN_GRANT_MAX = 1_000_000;

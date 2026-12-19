@@ -8,6 +8,8 @@ export interface FighterProgress {
   power: number;
   /** 온라인 경기 수(서버가 센다) */
   games?: number;
+  /** 숙련도 누적 경험치(서버가 센다, src/data/mastery.ts) */
+  mastery?: number;
 }
 
 export interface Profile {

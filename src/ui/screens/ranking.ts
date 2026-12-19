@@ -8,6 +8,7 @@ import { getRanking, type RankingEntry } from '../account/rankingApi';
 import { avatarEl } from '../avatar';
 import type { AppContext } from '../context';
 import { rankEmblemSvg } from '../rankEmblem';
+import { openUserProfile } from '../overlays/profile';
 import { button, header, iconEl, txt } from '../widgets';
 import { myPortraitSrc, portraitSrc } from '../portraits';
 
@@ -44,6 +45,8 @@ export function createRankingScreen(ctx: AppContext): Screen {
       el('span', 'rkg-tier', [txt(rankLabel(r), 'rkg-tier-name'), txt(`${e.rankPoints} RP`, 'rkg-rp')]),
     ]);
     line.dataset.nickname = e.nickname;
+    line.classList.add('is-clickable');
+    line.addEventListener('click', () => void openUserProfile(ctx, e.nickname));
     return line;
   };
 
