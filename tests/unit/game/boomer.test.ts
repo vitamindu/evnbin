@@ -39,6 +39,13 @@ describe('BOOMER 스탯', () => {
     expect(A.ammo).toBe(1);
     expect(A.boomerang).toEqual({ returnSpeed: 11, lifeSec: 4 });
   });
+  it('2.7.1: 곡괭이 크기 ×1.5(반지름 0.27), 적중당 궁극기 충전 0.12(+20%)', () => {
+    expect(A.projectileRadius).toBe(0.27);
+    expect(A.superChargePerHit).toBeCloseTo(0.1 * 1.2, 9);
+    const { sim, me } = scene();
+    tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
+    expect(sim.projectiles.find((p) => p.boomerang)!.radius).toBe(0.27);
+  });
   it('궁극기: spin 3초, ×1.3, 반경 1.6, 0.3초마다 400(11레벨 800)', () => {
     expect(S.kind).toBe('spin');
     expect(S.spin).toEqual({ durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 400 });

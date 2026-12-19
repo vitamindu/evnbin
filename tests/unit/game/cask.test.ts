@@ -5,7 +5,7 @@ import { powerMult } from '../../../src/data/power';
 import { botInput } from '../../../src/game/bot';
 import { Sim, isTankByHp } from '../../../src/game/sim';
 import type { Fighter, Projectile } from '../../../src/game/types';
-import { attack, fighters, makeSim, run, superIn, testMap, tick } from './helpers';
+import { attack, fighters, makeSim, ofType, run, superIn, testMap, tick } from './helpers';
 
 const CASK = getFighter('cask');
 const A = CASK.attack;
@@ -45,13 +45,13 @@ describe('CASK 스탯·분류', () => {
     expect(CASK.moveSpeed).toBe(2.2);
   });
 
-  it('평타: burst 2회 × 4발 부채꼴 30°, 간격 0.25초, 발당 220(11레벨 440), 사거리 3.2, 탄속 8.5, 3칸/1.8초', () => {
+  it('평타: burst 2회 × 4발 부채꼴 30°, 간격 0.25초, 발당 198(11레벨 396, 2.7.1 −10%), 사거리 3.2, 탄속 8.5, 3칸/1.8초', () => {
     expect(A.kind).toBe('burst');
     expect(A.count).toBe(2);
     expect(A.volleySize).toBe(4);
     expect(A.spreadDeg).toBe(30);
     expect(A.burstInterval).toBe(0.25);
-    expect(A.damage).toBe(220);
+    expect(A.damage).toBe(198);
     expect(A.range).toBe(3.2);
     expect(A.projectileSpeed).toBe(8.5);
     expect(A.ammo).toBe(3);
@@ -59,11 +59,11 @@ describe('CASK 스탯·분류', () => {
     expect(A.superChargePerHit).toBe(0.025);
   });
 
-  it('궁극기: dash 6칸 / 속도 6.5 / 피해 700(11레벨 1400) / 넉백 2 / 벽 부수지 않음 / 피해 감소 30% / 끊기지 않음', () => {
+  it('궁극기: dash 6칸 / 속도 6.5 / 피해 630(11레벨 1260, 2.7.1 −10%) / 넉백 2 / 벽 부수지 않음 / 피해 감소 30% / 끊기지 않음', () => {
     expect(S.kind).toBe('dash');
     expect(S.range).toBe(6);
     expect(S.projectileSpeed).toBe(6.5);
-    expect(S.damage).toBe(700);
+    expect(S.damage).toBe(630);
     expect(S.knockback).toBe(2);
     expect(S.breaksWalls).toBe(false);
     expect(S.rollReduce).toBe(0.3);
@@ -88,14 +88,14 @@ describe('CASK 평타 Barrel Volley', () => {
     expect(me.ammo).toBeCloseTo(2, 0);
   });
 
-  it('가까이서 맞으면 발마다 11레벨 440이고 8발을 넘지 않는다', () => {
+  it('가까이서 맞으면 발마다 11레벨 396이고 8발을 넘지 않는다', () => {
     const { sim, me, foes } = scene({ foes: [[5.0, 7.5]], power: 11 });
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     run(sim, 30);
     const d = dealt(foes[0]!);
-    expect(d).toBeGreaterThanOrEqual(440 * 2); // 정면 가운데 근처 최소 2발
-    expect(d % 440).toBe(0);
-    expect(d).toBeLessThanOrEqual(440 * 8);
+    expect(d).toBeGreaterThanOrEqual(396 * 2); // 정면 가운데 근처 최소 2발
+    expect(d % 396).toBe(0);
+    expect(d).toBeLessThanOrEqual(396 * 8);
   });
 
   it('사거리 3.2를 넘으면 맞지 않는다', () => {
@@ -107,7 +107,7 @@ describe('CASK 평타 Barrel Volley', () => {
 });
 
 describe('CASK 궁극기 Rolling Cask', () => {
-  it('조준 방향으로 6칸 직선으로 굴러가고(속도 6.5), 적에게 1400(11레벨)을 한 번 주고 2칸 밀어낸다', () => {
+  it('조준 방향으로 6칸 직선으로 굴러가고(속도 6.5), 적에게 1260(11레벨)을 한 번 주고 2칸 밀어낸다', () => {
     const { sim, me, foes } = scene({ foes: [[7.5, 7.5]], power: 11 });
     me.superCharge = 1;
     const start = me.pos.x;
@@ -115,18 +115,33 @@ describe('CASK 궁극기 Rolling Cask', () => {
     expect(me.superCharge).toBe(0);
     run(sim, 60);
     expect(me.pos.x - start).toBeCloseTo(6, 1);
-    expect(dealt(foes[0]!)).toBe(1400);
+    expect(dealt(foes[0]!)).toBe(1260);
     expect(foes[0]!.pos.x).toBeGreaterThan(7.5 + 1.5);
   });
 
-  it('벽을 부수지 않고, 벽에 닿으면 멈춘다', () => {
+  it('벽을 부수지 않고, 벽에 닿으면 튕겨 남은 거리만큼 계속 굴러간다', () => {
     const sim = makeSim(testMap(30, 15, [[3, 7, 'A'], [7, 7, '#']]), [{ id: 'cask' }], { dummies: false, seed: 1 });
     const me = fighters(sim)[0]!;
     me.superCharge = 1;
     tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
-    run(sim, 60);
+    const ev = run(sim, 60);
     expect(sim.grid.get(7, 7)).toBe(1); // Tile.Wall 그대로
+    expect(ofType(ev, 'rollBounce')).toHaveLength(1);
+    // 정면으로 부딪히면 되돌아온다: 벽 앞(≈6.3)을 지나 출발점 쪽으로 돌아가 6칸을 다 채운다(3.5 → ≈6.3 → ≈3.8)
+    expect(me.pos.x).toBeLessThan(5);
     expect(me.pos.x).toBeLessThan(7);
+  });
+
+  it('비스듬히 부딪히면 벽면을 따라 반사된다(y 방향이 뒤집힌다)', () => {
+    const sim = makeSim(testMap(30, 15, [[3, 7, 'A']]), [{ id: 'cask' }], { dummies: false, seed: 1 });
+    const me = fighters(sim)[0]!;
+    me.pos = { x: 3.5, y: 12.2 }; // 아래쪽 맵 끝 가까이에서 오른쪽 아래로
+    me.superCharge = 1;
+    tick(sim, { [me.id]: superIn({ x: 1, y: 0.6 }) });
+    const ev = run(sim, 60);
+    expect(ofType(ev, 'rollBounce').length).toBeGreaterThanOrEqual(1);
+    expect(me.pos.y).toBeLessThan(14);
+    expect(me.pos.x).toBeGreaterThan(5);
   });
 
   it('구르는 동안 받는 피해가 30% 줄고, 끝나면 원래대로 돌아온다', () => {

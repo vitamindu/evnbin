@@ -368,6 +368,7 @@ export type SimEvent =
   | { type: 'chainHop'; unitId: EntityId; fromId: EntityId; toId: EntityId; from: Vec2; to: Vec2 }
   | { type: 'dashTeleport'; unitId: EntityId; from: Vec2; to: Vec2 }
   /** SPARK 궁극기: 자동 포탑 설치(replaced: 살아 있던 이전 포탑을 교체했는가) */
+  | { type: 'rollBounce'; unitId: EntityId; pos: Vec2; dir: number }
   | { type: 'boomerangTurn'; id: EntityId; pos: Vec2 }
   | { type: 'boomerangCatch'; id: EntityId; unitId: EntityId; pos: Vec2 }
   | { type: 'spin'; unitId: EntityId; untilTick: number; radius: number }
