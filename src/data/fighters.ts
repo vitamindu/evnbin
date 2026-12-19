@@ -1434,7 +1434,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     group: 'dealer',
     tagline: '던지면 돌아오는 건 곡괭이만이 아니야. 빚도 돌아오지.',
     palette: { primary: '#d98b2b', secondary: '#3d3326', accent: '#8fd3ff', skin: '#e2b48a', dark: '#1a140c' },
-    hp: 2900, // 11레벨 5800
+    hp: 4450, // 11레벨 8900(패치 2.7.2: 5800 → 8900)
     moveSpeed: 2.4,
     attack: {
       name: 'Return Pick',
@@ -1464,7 +1464,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 1.6,
       breaksWalls: false,
       knockback: 0,
-      spin: { durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 400 }, // 11레벨 800
+      spin: { durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 180 }, // 11레벨 360씩 0.3초마다 = 초당 1200(패치 2.7.2: 초당 800 → 1200)
     },
   },
 ];
