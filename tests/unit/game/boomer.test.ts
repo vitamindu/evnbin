@@ -26,9 +26,9 @@ function scene(o: { foes?: Array<[number, number]>; evolved?: boolean; power?: n
 const dealt = (f: Fighter) => f.maxHp - f.hp;
 
 describe('BOOMER 스탯', () => {
-  it('딜러·중거리형, 11레벨 체력 5800, 이동 2.4', () => {
+  it('딜러·중거리형, 11레벨 체력 8900, 이동 2.4', () => {
     expect(BOOMER.group).toBe('dealer');
-    expect(BOOMER.hp).toBe(2900);
+    expect(BOOMER.hp).toBe(4450);
     expect(BOOMER.moveSpeed).toBe(2.4);
   });
   it('평타: boomerang 사거리 6.5 / 탄속 9 / 700(11레벨 1400) / 탄창 1 / 돌아올 때 11', () => {
@@ -46,9 +46,9 @@ describe('BOOMER 스탯', () => {
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     expect(sim.projectiles.find((p) => p.boomerang)!.radius).toBe(0.27);
   });
-  it('궁극기: spin 3초, ×1.3, 반경 1.6, 0.3초마다 400(11레벨 800)', () => {
+  it('궁극기: spin 3초, ×1.3, 반경 1.6, 0.3초마다 180(11레벨 360, 초당 1200)', () => {
     expect(S.kind).toBe('spin');
-    expect(S.spin).toEqual({ durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 400 });
+    expect(S.spin).toEqual({ durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 180 });
     expect(EVOLUTION_ABILITY.boomer).toEqual({ moveSpeedMult: 1.2, damageReduce: 0.2 });
     expect(EVOLUTION_TEXT.boomer).toContain('20%');
   });
@@ -104,12 +104,12 @@ describe('BOOMER 곡괭이', () => {
 });
 
 describe('BOOMER 회전 베기', () => {
-  it('3초 동안 0.3초마다 반경 1.6 안의 적에게 800(11레벨), 밖은 안 맞는다', () => {
+  it('3초 동안 0.3초마다 반경 1.6 안의 적에게 360(11레벨), 밖은 안 맞는다', () => {
     const { sim, me, foes } = scene({ foes: [[4.5, 7.5], [9.5, 7.5]], power: 11 });
     me.superCharge = 1;
     tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
     run(sim, 3 * 30 + 5);
-    expect(dealt(foes[0]!)).toBe(800 * 10);
+    expect(dealt(foes[0]!)).toBe(360 * 10);
     expect(dealt(foes[1]!)).toBe(0);
     expect(me.spinUntilTick).toBeUndefined();
   });
