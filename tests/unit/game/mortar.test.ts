@@ -41,18 +41,18 @@ describe('MORTAR 스탯', () => {
     expect(MORTAR.hp).toBe(2700);
     expect(MORTAR.moveSpeed).toBe(2.4);
   });
-  it('평타 돈다발: 600(11레벨 1200), 사거리 6, 지폐 5장 ±35°(70°) 200씩', () => {
-    expect(A.damage).toBe(600);
+  it('평타 돈다발: 900(11레벨 1800), 사거리 6, 지폐 5장 ±35°(70°) 300씩(11레벨 600)', () => {
+    expect(A.damage).toBe(900);
     expect(A.range).toBe(6);
     expect(A.projectileSpeed).toBe(9);
     expect(A.ammo).toBe(3);
     expect(A.reload).toBe(1.8);
-    expect(A.bundle).toMatchObject({ count: 5, coneDeg: 70, damage: 200, range: 2.5 });
+    expect(A.bundle).toMatchObject({ count: 5, coneDeg: 70, damage: 300, range: 2.5 });
   });
   it('궁극기: battery 5칸, 체력 2500, 25초, 5초마다 1500', () => {
     expect(S.kind).toBe('battery');
     expect(S.range).toBe(5);
-    expect(B).toMatchObject({ hp: 2500, lifeSec: 25, interval: 5, fireRange: 8, damage: 1500, aoeRadius: 1.4, flightSec: 0.9 });
+    expect(B).toMatchObject({ hp: 2500, lifeSec: 25, interval: 5, fireRange: 8, damage: 1500, aoeRadius: 0.7, flightSec: 0.9 });
   });
   it('진화 문구·능력', () => {
     expect(EVOLUTION_TEXT.mortar).toContain('10');
@@ -61,14 +61,22 @@ describe('MORTAR 스탯', () => {
 });
 
 describe('MORTAR 돈다발', () => {
-  it('적을 맞히면 본탄 600 + 뒤로 퍼진 지폐가 다른 적에게 200씩', () => {
+  it('적을 맞히면 본탄 900 + 뒤로 퍼진 지폐가 다른 적에게 300씩', () => {
     const { sim, me, foes } = scene({ foes: [[7.5, 7.5], [9.0, 7.5]] });
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     const ev = run(sim, 40);
     expect(ofType(ev, 'billScatter')).toHaveLength(1);
-    expect(dealt(foes[0]!)).toBe(600); // 지폐는 맞은 대상을 다시 맞히지 않는다
+    expect(dealt(foes[0]!)).toBe(900); // 지폐는 맞은 대상을 다시 맞히지 않는다
     expect(dealt(foes[1]!)).toBeGreaterThan(0);
-    expect(dealt(foes[1]!) % 200).toBe(0);
+    expect(dealt(foes[1]!) % 300).toBe(0);
+  });
+  it('지폐는 적을 관통한다: 일렬로 선 두 번째·세 번째 적도 맞힌다', () => {
+    const { sim, me, foes } = scene({ foes: [[7.5, 7.5], [8.6, 7.5], [9.7, 7.5]] });
+    tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
+    run(sim, 40);
+    expect(dealt(foes[0]!)).toBe(900);
+    expect(dealt(foes[1]!)).toBeGreaterThan(0);
+    expect(dealt(foes[2]!)).toBeGreaterThan(0);
   });
   it('지폐 적중도 궁극기를 충전한다(본탄 + 지폐)', () => {
     const { sim, me } = scene({ foes: [[7.5, 7.5], [9.0, 7.5]] });

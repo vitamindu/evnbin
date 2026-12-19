@@ -446,6 +446,7 @@ export class BattleView {
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
           : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper) || this.isPrismShot(owner, p.isSuper));
         obj.rotation.y = isFan ? -p.fan!.dir : -Math.atan2(p.vel.y, p.vel.x);
+        if (p.boomerang) obj.scale.setScalar(p.radius / 0.18); // 곡괭이는 맞히는 크기에 맞춰 키운다
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
@@ -1539,6 +1540,12 @@ export class BattleView {
       }
       case 'burst':
       case 'dash': {
+        // CASK 산탄 두 번: 한 번에 나가는 volleySize발의 부채꼴(spreadDeg) 전체를 사거리까지 보여 준다
+        if (kind === 'burst' && 'volleySize' in d && d.volleySize && d.volleySize > 1) {
+          const vs = THREE.MathUtils.degToRad(d.spreadDeg);
+          flat(new THREE.CircleGeometry(range, 40, -vs / 2, vs));
+          break;
+        }
         // SNARE 부채꼴(burstFan): 퍼짐 각도를 발 수로 나눈 방향선 3개(-spreadDeg/2 … +spreadDeg/2, 2.4.1 기준 -9° / 0° / +9°), 길이 = 사거리
         if (kind === 'burst' && 'burstFan' in d && d.burstFan && d.count > 1) {
           const half = THREE.MathUtils.degToRad(d.spreadDeg) / 2;

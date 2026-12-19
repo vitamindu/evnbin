@@ -229,6 +229,7 @@ export interface ShotSpec {
   volleySize?: number;
   /** dash: 돌진 중 받는 피해 감소 비율(CASK 궁극기) */
   rollReduce?: number;
+  rollBounce?: boolean;
   /** dash: 기절·속박에도 끊기지 않는다(CASK 궁극기) */
   unstoppable?: boolean;
   /** melee 외곽 판정(VELIKA 기본 공격) */
@@ -288,6 +289,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.moveOnly ? { moveOnly: true } : {}),
       ...(s.waterWalk ? { waterWalk: true } : {}),
       ...(s.rollReduce ? { rollReduce: s.rollReduce } : {}),
+      ...(s.rollBounce ? { rollBounce: true } : {}),
       ...(s.unstoppable ? { unstoppable: true } : {}),
       ...(superSourceId ? { superSourceId } : {}),
     };
@@ -1373,7 +1375,7 @@ export class Sim implements SimView {
       team: f.team,
       pos: { ...f.pos },
       vel: fromAngle(dir, spec.projectileSpeed),
-      radius: PROJECTILE_RADIUS,
+      radius: spec.projectileRadius ?? PROJECTILE_RADIUS,
       damage: spec.damage,
       remaining: spec.range,
       isSuper: false,
@@ -3543,6 +3545,15 @@ export class Sim implements SimView {
       if (u.alive && spec.knockback > 0) this.applyKnockback(u, u.pos.x - to.x, u.pos.y - to.y, spec.knockback, act.dir);
     }
 
+    // CASK 굴러가기: 벽에 막히면 벽면에 반사되어 남은 거리만큼 계속 굴러간다
+    if (blocked && spec.rollBounce && act.remaining > 1e-6) {
+      const nv = reflectOffWalls(this.grid, f.pos, { x: dx * act.speed, y: dy * act.speed }, f.radius);
+      act.dir = angleOf(nv);
+      f.facing = act.dir;
+      act.hitIds = []; // 튕긴 뒤에는 같은 적도 다시 맞는다
+      this.events.push({ type: 'rollBounce', unitId: f.id, pos: { ...f.pos }, dir: act.dir });
+      return;
+    }
     if (blocked || act.remaining <= 1e-6) {
       if (f.action === act) f.action = null;
       if (spec.rollReduce && (f.damageReduceUntilTick ?? 0) > this.tick) f.damageReduceUntilTick = this.tick; // 굴러가기가 끝나면 피해 감소도 끝
@@ -3887,7 +3898,7 @@ export class Sim implements SimView {
         isSuper: false,
         breaksWalls: false,
         knockback: 0,
-        pierce: false,
+        pierce: true, // 지폐는 적을 관통한다(맞힌 적은 한 번씩)
         bill: true,
         hitIds: [hitId],
       });

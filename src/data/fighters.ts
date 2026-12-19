@@ -159,6 +159,8 @@ export interface SuperDef {
   name: string;
   /** dash(CASK): 돌진하는 동안 받는 피해를 이 비율만큼 줄인다(0~1) */
   rollReduce?: number;
+  /** dash(CASK): 벽·단단한 장애물에 닿으면 멈추지 않고 튕겨 남은 거리만큼 계속 굴러간다 */
+  rollBounce?: boolean;
   /** dash(CASK): 기절·속박 같은 CC가 걸려도 돌진이 끊기지 않는다(넉백은 원래 돌진 중에는 무시) */
   unstoppable?: boolean;
   description: string;
@@ -1260,7 +1262,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       aimSearchRange: 5,
       dashDamage: 625, // 11레벨 1250
       stunSec: 0.75,
-      strike: { windowSec: 5, uses: 2, kickRange: 0.5, q1Damage: 450, q2Mult: 2, q2MaxHpRatio: 0.1, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // 2.4.1: Q1 11레벨 1800 → 900(데이터 450). Q2 = Q1×2(11레벨 1800, Q1에 연동; 2.4.1 후속으로 1.5 → 2) + 대상 최대 체력 10%. 단일 대상 발차기 0.5칸
+      strike: { windowSec: 5, uses: 2, kickRange: 1, q1Damage: 450, q2Mult: 2, q2MaxHpRatio: 0.1, q1Charge: 0.15, q2Charge: 0.3, recoverSec: 0.25 }, // 2.4.1: Q1 11레벨 1800 → 900(데이터 450). Q2 = Q1×2(11레벨 1800, Q1에 연동; 2.4.1 후속으로 1.5 → 2) + 대상 최대 체력 10%. 단일 대상 발차기 1칸(패치 2.7.1: 0.5 → 1, ×2)
     },
   },
   {
@@ -1357,7 +1359,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Barrel Volley',
       description: '짧은 거리에서 산탄 네 발을 두 번 연달아 쏴요. 가까울수록 무서워요.',
       kind: 'burst',
-      damage: 220, // 11레벨 440 × 4발 × 2회
+      damage: 198, // 11레벨 396 × 4발 × 2회(패치 2.7.1: −10%)
       count: 2, // 연사 2회
       volleySize: 4, // 한 번에 4발 부채꼴
       spreadDeg: 30,
@@ -1372,7 +1374,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Rolling Cask',
       description: '통 속에 들어가 앞으로 곧장 굴러가요. 부딪힌 적을 밀어내고, 구르는 동안 받는 피해가 줄어요. 기절해도 멈추지 않아요.',
       kind: 'dash',
-      damage: 700, // 11레벨 1400
+      damage: 630, // 11레벨 1260(패치 2.7.1: −10%)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -1382,6 +1384,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 2,
       rollReduce: 0.3,
       unstoppable: true,
+      rollBounce: true,
     },
   },
   {
@@ -1397,7 +1400,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Cash Bundle',
       description: '돈다발 한 뭉치를 쏴요. 적을 맞히면 뒤쪽으로 지폐가 퍼져 나가요.',
       kind: 'burst',
-      damage: 600, // 11레벨 1200
+      damage: 900, // 11레벨 1800(패치 2.7.1: ×1.5)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -1406,7 +1409,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.8,
       superChargePerHit: 0.1,
-      bundle: { count: 5, coneDeg: 70, damage: 200, range: 2.5, speed: 9 }, // 11레벨 지폐 한 장 400
+      bundle: { count: 5, coneDeg: 70, damage: 300, range: 2.5, speed: 9 }, // 11레벨 지폐 한 장 600(패치 2.7.1: 400 → 600, 적 관통)
     },
     super: {
       name: 'Bomb Battery',
@@ -1421,7 +1424,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 0,
       // 11레벨 포탑 체력 5000, 포탄 3000
-      battery: { hp: 2500, radius: 0.5, lifeSec: 25, interval: 5, fireRange: 8, flightSec: 0.9, aoeRadius: 1.4, damage: 1500 },
+      battery: { hp: 2500, radius: 0.5, lifeSec: 25, interval: 5, fireRange: 8, flightSec: 0.9, aoeRadius: 0.7, damage: 1500 },
     },
   },
   {
@@ -1445,8 +1448,9 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 9,
       ammo: 1,
       reload: 2.5,
-      superChargePerHit: 0.1,
+      superChargePerHit: 0.12, // 패치 2.7.1: +20%(0.1 → 0.12)
       boomerang: { returnSpeed: 11, lifeSec: 4 },
+      projectileRadius: 0.27, // 패치 2.7.1: 크기 ×1.5(0.18 → 0.27)
     },
     super: {
       name: 'Spin Drill',
