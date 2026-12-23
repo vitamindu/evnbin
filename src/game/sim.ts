@@ -243,6 +243,12 @@ export interface ShotSpec {
   minShotInterval?: number;
   /** dash: 물 타일을 통과(BOULDER 궁극기) */
   waterWalk?: boolean;
+  cloud?: NonNullable<AttackDef['cloud']>;
+  storm?: NonNullable<SuperDef['storm']>;
+  aura?: NonNullable<SuperDef['aura']>;
+  fullAmmo?: NonNullable<AttackDef['fullAmmo']>;
+  /** 근접 타격에 맞은 대상 기절(초). 진화 SLUGGER의 홈런 */
+  stunSec?: number;
   /** 복사 궁극기 효과 출처 */
   superSourceId?: FighterId;
 }
@@ -281,6 +287,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.guard ? { guard: s.guard } : {}),
       ...(s.turret ? { turret: s.turret } : {}),
       ...(s.battery ? { battery: s.battery } : {}),
+      ...(s.storm ? { storm: s.storm } : {}),
+      ...(s.aura ? { aura: s.aura } : {}),
       ...(s.spin ? { spin: s.spin } : {}),
       ...(s.trap ? { trap: s.trap } : {}),
       ...(s.cage ? { cage: s.cage } : {}),
@@ -315,6 +323,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     split: a.split,
     ...(a.bundle ? { bundle: a.bundle } : {}),
     ...(a.boomerang ? { boomerang: a.boomerang } : {}),
+    ...(a.cloud ? { cloud: a.cloud } : {}),
+    ...(a.fullAmmo ? { fullAmmo: a.fullAmmo } : {}),
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
     ...(a.puddle ? { puddle: a.puddle } : {}),
@@ -1149,6 +1159,11 @@ export class Sim implements SimView {
       }
     }
     else {
+      // SLUGGER: 가득 찬 상태에서 휘두르면 홈런(밀쳐 내기, 진화하면 기절)
+      if (spec.fullAmmo && f.ammo >= f.maxAmmo - EPS) {
+        spec.knockback = spec.fullAmmo.knockback;
+        if (f.evolved && f.fighterId === 'slugger') spec.stunSec = EVOLUTION_ABILITY.slugger.homerunStunSec;
+      }
       f.ammo = Math.max(0, f.ammo - 1);
       if (f.heavyRocketReady && !superSourceId && spec.kind === 'burst') {
         // 진화 ORBIT: 장전된 강력 로켓이 이번 평타로 나간다(spawnShot이 heavyNext를 읽는다). 다시 15초를 센다
@@ -1254,6 +1269,15 @@ export class Sim implements SimView {
         break;
       case 'spin':
         this.startSpin(f, spec);
+        break;
+      case 'cloud':
+        this.placeCloud(f, spec, dir, ratio);
+        break;
+      case 'storm':
+        this.castStorm(f, spec, dir, ratio);
+        break;
+      case 'aura':
+        this.castAura(f, spec);
         break;
       case 'trap':
         this.placeTraps(f, spec, trapSpots);
@@ -3420,6 +3444,7 @@ export class Sim implements SimView {
         if (outer!.slow && u.alive) this.applySlow(u, outer!.slow.sec, outer!.slow.amount);
       }
       if (u.alive && spec.knockback > 0) this.applyKnockback(u, u.pos.x - f.pos.x, u.pos.y - f.pos.y, spec.knockback, dir);
+      if (u.alive && spec.stunSec) this.stunUnit(u, spec.stunSec);
     }
     if (outer && outerDealt > 0) this.heal(f, Math.round(outerDealt * outer.lifesteal));
     // 진화 TUNER: 평타 부채꼴이 팀원(자신 제외, 시야가 트인)에게 닿으면 고정 수치 회복(레벨·진화 배율 없음)
@@ -3927,11 +3952,90 @@ export class Sim implements SimView {
     });
   }
 
+  private castZone(f: Fighter, spec: ShotSpec, pos: Vec2, z: { radius: number; duration: number; slow: number; dps: number }, extra: Partial<Zone>) {
+    this.zones.push({
+      id: this.nextId++,
+      type: 'zone',
+      ownerId: f.id,
+      team: f.team,
+      pos: { ...pos },
+      radius: z.radius,
+      untilTick: this.tick + Math.max(1, secToTicks(z.duration)),
+      slow: z.slow,
+      dps: z.dps,
+      isSuper: spec.isSuper,
+      bornTick: this.tick,
+      ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}),
+      ...extra,
+    });
+  }
+
+  private aimPoint(f: Fighter, dir: number, range: number, ratio: number): Vec2 {
+    const d = Math.max(ZONE_MIN_DIST, range * Math.max(0, Math.min(1, ratio)));
+    return this.clampToMap({ x: f.pos.x + Math.cos(dir) * d, y: f.pos.y + Math.sin(dir) * d });
+  }
+
+  /** MIST 평타: 조준 지점에 향 구름. ticks번 pulse */
+  private placeCloud(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
+    const c = spec.cloud;
+    if (!c) return;
+    const every = Math.max(1, secToTicks(c.interval));
+    this.castZone(f, spec, this.aimPoint(f, dir, spec.range, ratio), { radius: c.radius, duration: c.duration, slow: 0, dps: 0 }, { look: 'cloud', pulse: { every, damage: spec.damage, left: c.ticks } });
+  }
+
+  private castStorm(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
+    const s = spec.storm;
+    if (!s) return;
+    const extra = f.evolved && f.fighterId === 'dune' ? EVOLUTION_ABILITY.dune.extraSec : 0;
+    this.castZone(f, spec, this.aimPoint(f, dir, s.maxAimRange, ratio), { radius: s.radius, duration: s.duration + extra, slow: 0, dps: 0 }, { look: 'storm' });
+  }
+
+  private castAura(f: Fighter, spec: ShotSpec) {
+    const a = spec.aura;
+    if (!a) return;
+    const radius = a.radius * (f.evolved && f.fighterId === 'mist' ? EVOLUTION_ABILITY.mist.auraRadiusMult : 1);
+    const every = Math.max(1, secToTicks(a.interval));
+    this.castZone(f, spec, f.pos, { radius, duration: a.duration, slow: a.slow, dps: 0 }, { look: 'aura', followOwner: true, pulse: { every, damage: a.damage, left: Math.floor(a.duration / a.interval) } });
+  }
+
+  /** 따라다니기·주기 피해·폭풍 은신 */
+  private stepSpecialZone(z: Zone): void {
+    if (z.followOwner) {
+      const o = this.getUnit(z.ownerId);
+      if (!o || !o.alive) {
+        z.untilTick = this.tick;
+        return;
+      }
+      z.pos = { ...o.pos };
+    }
+    if (z.pulse && z.pulse.left > 0 && (this.tick - (z.bornTick ?? this.tick)) % z.pulse.every === 0) {
+      z.pulse = { ...z.pulse, left: z.pulse.left - 1 };
+      for (const u of this.units) {
+        if (!isHittable(u) || u.team === z.team) continue;
+        if (dist(u.pos, z.pos) > z.radius + u.radius || !hasLineOfSight(this.grid, z.pos, u.pos)) continue;
+        this.damage(u, z.pulse.damage, z.ownerId, z.isSuper ?? false, z.superSourceId);
+      }
+    }
+    if (z.look === 'storm') {
+      for (const u of this.units) {
+        if (u.type !== 'fighter' || !u.alive || u.team !== z.team) continue;
+        if (dist(u.pos, z.pos) > z.radius || this.tick < u.revealedUntil) continue;
+        const was = (u.stealthUntilTick ?? 0) > this.tick;
+        u.stealthUntilTick = Math.max(u.stealthUntilTick ?? 0, this.tick + 2);
+        if (!was) this.events.push({ type: 'stealth', unitId: u.id, on: true });
+      }
+    }
+  }
+
   /** 지대 한 틱: 끝난 지대 정리, 안의 적에게 피해를 모아 ZONE_HIT_TICKS마다 정수로 준다 */
   private stepZones() {
     if (!this.zones.length) return;
     this.zones = this.zones.filter((z) => this.tick < z.untilTick);
     for (const z of this.zones) {
+      if (z.look) {
+        this.stepSpecialZone(z);
+        continue;
+      }
       for (const u of this.units) {
         if (!isHittable(u) || u.team === z.team) continue;
         if (dist(u.pos, z.pos) > z.radius + u.radius) continue;

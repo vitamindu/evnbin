@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -28,6 +28,7 @@ export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', deale
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
+  | 'cloud' // 조준 지점에 남는 향 구름: 일정 간격으로 안의 적에게 피해(MIST)
   | 'boomerang' // 부메랑: 나갈 때 벽에 막히면 돌아오고, 돌아올 때는 던진 사람에게 유도(BOOMER)
   | 'dash' // 기본 공격으로 짧게 돌진하며 지나가는 적에게 피해(REAPER)
   | 'spread' // 부채꼴로 여러 발 동시 발사
@@ -40,6 +41,8 @@ export type AttackKind =
 
 export type SuperKind =
   | AttackKind
+  | 'storm' // 조준 지점에 모래폭풍: 안의 아군은 은신(DUNE)
+  | 'aura' // 시전자를 따라다니는 향 장막: 안의 적에게 피해·감속(MIST)
   | 'dash' // 조준 방향으로 긴 돌진
   | 'leap' // 조준 지점으로 높이 뛰어 벽을 넘어 이동, 뛴 자리에 폭탄을 떨어뜨림
   | 'zone' // 조준 지점(포물선)에 일정 시간 남는 지대: 안의 적을 느리게 하고 계속 피해
@@ -111,6 +114,10 @@ export interface AttackDef {
    * 지폐는 본탄이 맞힌 대상을 맞히지 않는다(맞히면 궁극기가 찬다). 벽·사거리 끝에서는 퍼지지 않는다
    */
   bundle?: { count: number; coneDeg: number; damage: number; range: number; speed: number; radius?: number };
+  /** cloud(MIST): 구름 반지름·유지 시간(초)·피해 간격(초). 피해는 damage(1레벨 기본값)를 ticks번(간격 interval) 준다 */
+  cloud?: { radius: number; duration: number; ticks: number; interval: number };
+  /** SLUGGER: 탄창이 가득 찬 상태의 평타는 적을 knockback칸 밀고, 가득 찬 동안 이동 속도 ×speedMult */
+  fullAmmo?: { knockback: number; speedMult: number };
   /** boomerang(BOOMER): 돌아올 때 속도(타일/초)와 던진 뒤 사라지는 제한 시간(초). 오갈 때 적마다 한 번씩 피해(damage), 나갈 때는 벽에 막히면 바로 돌아온다 */
   boomerang?: { returnSpeed: number; lifeSec: number };
   /** 투사체 반지름(타일). 없으면 기본. 넓은 링 탄(KARIA)용 */
@@ -157,6 +164,10 @@ export interface AttackDef {
 
 export interface SuperDef {
   name: string;
+  /** storm(DUNE): 반지름·유지 시간(초)·조준 최대 거리 */
+  storm?: { radius: number; duration: number; maxAimRange: number };
+  /** aura(MIST): 시전자를 따라다니는 장막. interval마다 damage(1레벨 기본값), slow 비율 감속 */
+  aura?: { radius: number; duration: number; interval: number; damage: number; slow: number };
   /** dash(CASK): 돌진하는 동안 받는 피해를 이 비율만큼 줄인다(0~1) */
   rollReduce?: number;
   /** dash(CASK): 벽·단단한 장애물에 닿으면 멈추지 않고 튕겨 남은 거리만큼 계속 굴러간다 */
@@ -1465,6 +1476,124 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 0,
       spin: { durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 180 }, // 11레벨 360씩 0.3초마다 = 초당 1200(패치 2.7.2: 초당 800 → 1200)
+    },
+  },
+  {
+    id: 'slugger',
+    model: { type: 'primitive' },
+    name: 'SLUGGER',
+    group: 'fighter',
+    tagline: '풀스윙 한 번이면 오늘 경기는 끝이야.',
+    palette: { primary: '#e0484f', secondary: '#2b2f45', accent: '#ffd23f', skin: '#e9bc93', dark: '#1a1420' },
+    hp: 4500, // 11레벨 9000
+    moveSpeed: 2.5,
+    attack: {
+      name: 'Full Swing',
+      description: '방망이를 넓게 휘둘러요. 탄창이 가득 차 있으면 빨라지고, 그때의 타격은 적을 밀쳐 내요.',
+      kind: 'melee',
+      damage: 1300, // 11레벨 2600
+      count: 1,
+      spreadDeg: 120,
+      burstInterval: 0,
+      range: 2.4,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1.2,
+      superChargePerHit: 0.1,
+      fullAmmo: { knockback: 1.5, speedMult: 1.12 },
+    },
+    super: {
+      name: 'Bubble Ball',
+      description: '벽에 튕기는 커다란 풍선껌 공을 날려요. 적을 뚫고 지나가요.',
+      kind: 'spread',
+      damage: 1200, // 11레벨 2400
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 7,
+      range: 12,
+      breaksWalls: false,
+      knockback: 0,
+      pierce: true,
+      bounces: 5,
+      projectileRadius: 0.42,
+    },
+  },
+  {
+    id: 'dune',
+    model: { type: 'primitive' },
+    name: 'DUNE',
+    group: 'support',
+    tagline: '바람이 불면 길은 지워지고, 우리는 사라져.',
+    palette: { primary: '#d9a95b', secondary: '#2e6f6a', accent: '#f4e2b0', skin: '#c98e62', dark: '#2a1c10' },
+    hp: 3800, // 11레벨 7600
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Grit Fan',
+      description: '모래알을 넓은 부채꼴로 뿌려요. 부채꼴 안의 적을 모두 뚫고 맞혀요.',
+      kind: 'melee',
+      damage: 800, // 11레벨 1600
+      count: 1,
+      spreadDeg: 60,
+      burstInterval: 0,
+      range: 5,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1.7,
+      superChargePerHit: 0.11,
+    },
+    super: {
+      name: 'Sandstorm',
+      description: '모래폭풍을 일으켜요. 안에 있는 아군은 모습이 사라져요(공격하면 잠깐 드러나요).',
+      kind: 'storm',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 4,
+      breaksWalls: false,
+      knockback: 0,
+      storm: { radius: 3.5, duration: 8, maxAimRange: 4 },
+    },
+  },
+  {
+    id: 'mist',
+    model: { type: 'primitive' },
+    name: 'MIST',
+    group: 'dealer',
+    tagline: '향은 눈에 안 보이지만, 너는 이미 취했어.',
+    palette: { primary: '#9b6bd6', secondary: '#2f2647', accent: '#ff9ed1', skin: '#eec3a0', dark: '#1c1230' },
+    hp: 3600, // 11레벨 7200
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Scent Puff',
+      description: '앞에 향 구름을 뿜어요. 1초 동안 남아 안의 적을 최대 3번 때려요.',
+      kind: 'cloud',
+      damage: 250, // 11레벨 500씩 3번
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 5,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 2,
+      superChargePerHit: 0.04,
+      cloud: { radius: 1.2, duration: 1, ticks: 3, interval: 0.33 },
+    },
+    super: {
+      name: 'Heady Veil',
+      description: '5초 동안 몸 주위에 진한 향을 둘러요. 안의 적은 피해를 입고 느려져요.',
+      kind: 'aura',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 3,
+      breaksWalls: false,
+      knockback: 0,
+      aura: { radius: 3, duration: 5, interval: 0.5, damage: 250, slow: 0.15 }, // 11레벨 0.5초마다 500 = 초당 1000
     },
   },
 ];

@@ -36,6 +36,9 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   snare: '궁극기 덫의 폭발에 넉백 대신 2초 기절이 붙는다.',
   mite: '궁극기 머리가 폭발하면 그 자리에 육각형 모양으로 폭탄 여섯 개가 깔린다.',
   arcade: '궁극기 영역 안의 아군은 이동 속도 +25%.',
+  slugger: '가득 찬 상태의 홈런 타격이 적을 0.5초 기절시킨다.',
+  dune: '모래폭풍이 3초 더 오래 남는다.',
+  mist: '궁극기 향 장막의 반경이 25% 넓어진다.',
   boomer: '회전 베기를 쓰는 동안 이동 속도 +20%, 받는 피해 -20%.',
   mortar: '폭탄 포탑이 가장 가까운 적 한 명 대신 반경 10칸 안의 모든 적에게 포탄을 쏜다.',
   cask: '궁극기를 두 번 연속으로 쓸 수 있다(첫 번째 뒤 5초 안에).',
@@ -110,6 +113,9 @@ export const EVOLUTION_ABILITY = {
   mortar: { range: 10 },
   /** BOOMER: 회전 베기 중 이동 속도 ×moveSpeedMult, 받는 피해 damageReduce 감소 */
   boomer: { moveSpeedMult: 1.2, damageReduce: 0.2 },
+  slugger: { homerunStunSec: 0.5 },
+  dune: { extraSec: 3 },
+  mist: { auraRadiusMult: 1.25 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

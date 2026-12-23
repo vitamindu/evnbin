@@ -37,15 +37,15 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     expect(hasMobilitySkill(f('tuner'))).toBe(false);
   });
 
-  it('분류별 목록(파이터 25명): 탱커 4(CASK 추가), 딜러 14(MORTAR·BOOMER 추가), 인파이터 3(RIVET·CHAINER·VELIKA), 서포터 1, 암살자 3', () => {
+  it('분류별 목록(파이터 28명: SLUGGER·DUNE·MIST 추가): 탱커 4(CASK 추가), 딜러 14(MORTAR·BOOMER 추가), 인파이터 3(RIVET·CHAINER·VELIKA), 서포터 1, 암살자 3', () => {
     const by = (g: string) => FIGHTERS.filter((f) => f.group === g).map((f) => f.id);
     expect(by('tank')).toEqual(['boulder', 'grizzle', 'bastion', 'cask']);
-    expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare', 'mite', 'arcade', 'mortar', 'boomer']);
-    expect(by('fighter')).toEqual(['rivet', 'chainer', 'velika']); // CHAINER는 패치로 암살자에서 인파이터로, VELIKA는 새 인파이터(결투사형)
-    expect(by('support')).toEqual(['tuner']);
+    expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare', 'mite', 'arcade', 'mortar', 'boomer', 'mist']);
+    expect(by('fighter')).toEqual(['rivet', 'chainer', 'velika', 'slugger']); // CHAINER는 패치로 암살자에서 인파이터로, VELIKA는 새 인파이터(결투사형)
+    expect(by('support')).toEqual(['tuner', 'dune']);
     expect(by('assassin')).toEqual(['reaper', 'fister', 'karia']);
-    expect(FIGHTERS).toHaveLength(25);
-    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(25);
+    expect(FIGHTERS).toHaveLength(28);
+    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(28);
   });
 
   it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·KARIA)', () => {

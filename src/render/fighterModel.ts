@@ -2041,6 +2041,107 @@ function buildBoomer(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
+function buildSlugger(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.62, torsoH: 0.52, torsoD: 0.42, headR: 0.39, headLift: 0.85,
+    legR: 0.11, legLen: 0.19, legX: 0.14, armR: 0.095, armLen: 0.28, shoeH: 0.13,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.secondary, shoes: c.dark, skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  addEyes(rig.head, g, r, { size: 0.21, spread: 0.34, y: 0 });
+  // 거꾸로 쓴 야구 모자 + 양 갈래 머리
+  const cap = part(g.add(new THREE.SphereGeometry(r * 1.08, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46)), toon(c.secondary));
+  cap.position.y = r * 0.14;
+  rig.head.add(cap);
+  const brim = part(g.add(new RoundedBoxGeometry(r * 0.9, 0.05, r * 0.6, 2, 0.02)), toon(c.secondary), { outline: false });
+  brim.position.set(0, r * 0.45, -r * 1.05);
+  rig.head.add(brim);
+  for (const s of [-1, 1]) {
+    const tail = part(g.add(new THREE.SphereGeometry(r * 0.36, 14, 12)), toon(c.accent));
+    tail.position.set(s * r * 1.08, -r * 0.15, -r * 0.25);
+    rig.head.add(tail);
+  }
+  // 방망이
+  const bat = new THREE.Group();
+  const barrel = part(g.add(new THREE.CylinderGeometry(0.1, 0.04, 0.85, 12)), toon('#c98a4b'));
+  barrel.position.y = 0.3;
+  bat.add(barrel);
+  const tape = part(g.add(new THREE.CylinderGeometry(0.047, 0.047, 0.18, 10)), toon(c.accent), { outline: false });
+  tape.position.y = -0.04;
+  bat.add(tape);
+  bat.position.copy(rig.handR.position).add(new THREE.Vector3(0.02, 0.05, 0.12));
+  bat.rotation.x = -0.35;
+  rig.armR.add(bat);
+  rig.armR.rotation.set(-0.7, 0, 0.25);
+  return rig;
+}
+
+function buildDune(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.66, torsoH: 0.56, torsoD: 0.46, headR: 0.38, headLift: 0.85,
+    legR: 0.12, legLen: 0.18, legX: 0.15, armR: 0.1, armLen: 0.27, shoeH: 0.13,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.secondary, shoes: c.dark, skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.18, spread: 0.32, y: 0.02 });
+  // 두건(터번) + 입을 가린 천
+  const hood = part(g.add(new THREE.SphereGeometry(r * 1.13, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.48)), toon(c.secondary));
+  hood.position.y = r * 0.12;
+  rig.head.add(hood);
+  const veil = part(g.add(new THREE.CylinderGeometry(r * 1.03, r * 0.85, r * 0.62, 22, 1, true, -Math.PI * 0.55, Math.PI * 1.1)), toon(c.accent), { outline: false });
+  veil.position.y = -r * 0.5;
+  rig.head.add(veil);
+  // 긴 목도리 자락 + 모래 주머니
+  const scarf = part(g.add(new RoundedBoxGeometry(0.16, 0.6, 0.06, 2, 0.02)), toon(c.accent));
+  scarf.position.set(-0.18, torsoY - 0.05, -p.torsoD / 2 - 0.05);
+  scarf.rotation.x = 0.35;
+  rig.body.add(scarf);
+  const pouch = part(g.add(new THREE.SphereGeometry(0.15, 14, 12)), toon('#a9743f'));
+  pouch.position.copy(rig.handR.position).add(new THREE.Vector3(0, -0.02, 0.1));
+  rig.armR.add(pouch);
+  rig.armR.rotation.set(-0.6, 0, 0.2);
+  return rig;
+}
+
+function buildMist(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.56, torsoH: 0.54, torsoD: 0.4, headR: 0.39, headLift: 0.86,
+    legR: 0.1, legLen: 0.2, legX: 0.13, armR: 0.085, armLen: 0.27, shoeH: 0.14,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.secondary, shoes: c.dark, skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  addEyes(rig.head, g, r, { size: 0.21, spread: 0.34, y: 0 });
+  // 단발머리 + 올림 머리 장식
+  const hair = part(g.add(new THREE.SphereGeometry(r * 1.1, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.52)), toon(c.secondary));
+  hair.position.y = r * 0.08;
+  hair.rotation.x = -0.25;
+  rig.head.add(hair);
+  const bun = part(g.add(new THREE.SphereGeometry(r * 0.42, 16, 12)), toon(c.secondary));
+  bun.position.set(0, r * 1.15, -r * 0.1);
+  rig.head.add(bun);
+  const pin = part(g.add(new THREE.SphereGeometry(r * 0.16, 10, 8)), toon(c.accent), { outline: false });
+  pin.position.set(r * 0.35, r * 1.25, 0);
+  rig.head.add(pin);
+  // 향수병 분무기
+  const bottle = new THREE.Group();
+  const body = part(g.add(new THREE.SphereGeometry(0.15, 16, 12)), toon(c.accent));
+  bottle.add(body);
+  const neck = part(g.add(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 10)), toon('#f4e2b0'));
+  neck.position.y = 0.17;
+  bottle.add(neck);
+  const bulb = part(g.add(new THREE.SphereGeometry(0.07, 12, 10)), toon(c.primary));
+  bulb.position.set(0, 0.2, -0.12);
+  bottle.add(bulb);
+  bottle.position.copy(rig.handR.position).add(new THREE.Vector3(0.02, 0.05, 0.14));
+  rig.armR.add(bottle);
+  rig.armR.rotation.set(-0.8, 0, 0.15);
+  return rig;
+}
+
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -2067,6 +2168,9 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   cask: buildCask,
   mortar: buildMortar,
   boomer: buildBoomer,
+  slugger: buildSlugger,
+  dune: buildDune,
+  mist: buildMist,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */
