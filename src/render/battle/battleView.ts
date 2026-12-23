@@ -554,6 +554,14 @@ export class BattleView {
         this.firePools.set(z.id, pool);
         continue;
       }
+      if (z.look) {
+        const g = this.buildSpecialZone(z.look, z.radius, z.team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!);
+        g.position.set(z.pos.x, 0, z.pos.y);
+        if (z.followOwner) g.userData.followId = z.ownerId;
+        this.scene.add(g);
+        this.zones.set(z.id, g);
+        continue;
+      }
       const g = new THREE.Group();
       const fillMat = new THREE.MeshBasicMaterial({ color: '#bff3ff', transparent: true, opacity: 0.35, depthWrite: false });
       const fill = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 40).rotateX(-Math.PI / 2), fillMat);
@@ -575,6 +583,9 @@ export class BattleView {
       this.zones.set(z.id, g);
     }
     for (const [id, g] of this.zones) {
+      // 시전자를 따라다니는 장막(MIST)은 모델 위치에 붙인다
+      const follow = g.userData.followId !== undefined ? this.units.get(g.userData.followId as EntityId) : undefined;
+      if (follow) g.position.set(follow.model.root.position.x, 0, follow.model.root.position.z);
       if (zoneSeen.has(id)) continue;
       g.traverse((o) => {
         const m = o as THREE.Mesh;
@@ -1657,6 +1668,18 @@ export class BattleView {
         }
         break;
       }
+      case 'cloud':
+      case 'storm': {
+        // MIST 향 구름·DUNE 모래폭풍: 조준 지점에 반지름 원(지점 조준)
+        const zr = ('cloud' in d && d.cloud ? d.cloud.radius : 'storm' in d && d.storm ? d.storm.radius : 1.5);
+        const target = flat(new THREE.CircleGeometry(zr, 48));
+        target.name = 'lobTarget';
+        flat(new THREE.RingGeometry(zr - 0.08, zr, 48));
+        break;
+      }
+      case 'aura':
+        flat(new THREE.RingGeometry(('aura' in d && d.aura ? d.aura.radius : 3) - 0.1, 'aura' in d && d.aura ? d.aura.radius : 3, 64));
+        break;
       case 'guard':
       case 'spin':
       case 'head':
@@ -1771,7 +1794,7 @@ export class BattleView {
     }
     obj = group;
     obj.position.y = 0.03;
-    obj.userData.kind = kind === 'barrage' || kind === 'zone' ? 'lob' : kind;
+    obj.userData.kind = kind === 'barrage' || kind === 'zone' || kind === 'cloud' || kind === 'storm' ? 'lob' : kind;
     obj.userData.srcKind = kind;
     obj.userData.range = kind === 'trap' && 'trap' in d && d.trap ? Math.min(d.trap.maxAimRange, range) : kind === 'cabinet' && 'cabinet' in d && d.cabinet ? Math.min(d.cabinet.maxAimRange, range) : range;
     this.aimRoot.add(obj);
@@ -1828,7 +1851,7 @@ export class BattleView {
     if (shape.userData.kind === 'lob' || shape.userData.kind === 'leap') {
       const r = shape.userData.range as number;
       // 최소 거리는 sim과 같다(던지기·포격 LOB_MIN_DIST 0.2, 사슬 CHAIN_SLAM_MIN_DIST, 지대 ZONE_MIN_DIST): 스틱을 살짝만 끌어도 표시가 내 발밑에 겹치지 않는다
-      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max((shape.userData.slam ? CHAIN_SLAM_MIN_DIST : shape.userData.srcKind === 'zone' ? ZONE_MIN_DIST : LOB_MIN_DIST) / r, k);
+      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max((shape.userData.slam ? CHAIN_SLAM_MIN_DIST : ['zone', 'cloud', 'storm'].includes(shape.userData.srcKind) ? ZONE_MIN_DIST : LOB_MIN_DIST) / r, k);
       shape.position.set(p.x + Math.cos(dir) * r * kk, 0.03, p.z + Math.sin(dir) * r * kk);
       shape.rotation.y = 0;
       if (shape.userData.slam) {
@@ -2301,6 +2324,32 @@ export class BattleView {
   }
 
   /** 맞은 위치에 역할별 색의 큰 충격 고리와 밝은 중심광을 표시한다. */
+  /** MIST 향 구름·장막, DUNE 모래폭풍: 바닥 원 + 팀 색 테두리(탄환 색 규칙) + 떠 있는 덩어리 */
+  private buildSpecialZone(look: 'cloud' | 'aura' | 'storm', radius: number, teamColor: string): THREE.Group {
+    const storm = look === 'storm';
+    const tint = storm ? '#e8c07a' : '#d9a6ff';
+    const g = new THREE.Group();
+    const flat = (geo: THREE.BufferGeometry, color: string, opacity: number, y: number) => {
+      const m = new THREE.Mesh(geo.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+      m.position.y = y;
+      g.add(m);
+    };
+    flat(new THREE.CircleGeometry(radius, 40), tint, storm ? 0.32 : 0.2, 0.04);
+    flat(new THREE.RingGeometry(radius - 0.12, radius, 48), teamColor, 0.85, 0.05);
+    const n = storm ? 22 : look === 'aura' ? 14 : 7;
+    const puff = new THREE.SphereGeometry(1, 10, 8);
+    const mat = new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: storm ? 0.3 : 0.38, depthWrite: false });
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4;
+      const r = radius * 0.85 * Math.sqrt((i + 0.5) / n);
+      const m = new THREE.Mesh(puff, mat);
+      m.scale.setScalar(storm ? 0.28 + (i % 3) * 0.1 : 0.22 + (i % 3) * 0.08);
+      m.position.set(Math.cos(a) * r, 0.25 + (i % 4) * 0.14, Math.sin(a) * r);
+      g.add(m);
+    }
+    return g;
+  }
+
   private hitImpact(pos: Vec2, color: string, size: number) {
     this.ring(pos, size, color);
     this.spark(pos, color, size * 0.9);

@@ -209,6 +209,9 @@ function fakeModule(): AccountModule {
         cask: { trophies: 0, power: 1 },
         mortar: { trophies: 0, power: 1 },
         boomer: { trophies: 0, power: 1 },
+        slugger: { trophies: 0, power: 1 },
+        dune: { trophies: 0, power: 1 },
+        mist: { trophies: 0, power: 1 },
       },
     };
   };

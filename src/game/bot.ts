@@ -408,6 +408,12 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       const at = { x: f.pos.x + ((target.pos.x - f.pos.x) / Math.max(1e-6, d)) * CABINET_FORWARD, y: f.pos.y + ((target.pos.y - f.pos.y) / Math.max(1e-6, d)) * CABINET_FORWARD };
       return jitteredAim(sim, f.pos, at, CABINET_FORWARD / c.maxAimRange);
     }
+    case 'storm':
+      // 모래폭풍(DUNE): 적이 가까우면 자기 주변(적 쪽으로 조금)에 편다
+      return d <= def.attack.range + 2 ? jitteredAim(sim, f.pos, target.pos, 0.3) : undefined;
+    case 'aura':
+      // 향 장막(MIST): 적이 장막 반경 근처까지 오면 편다
+      return !retreating && s.aura && d <= s.aura.radius + 1.5 ? null : undefined;
     case 'spin':
       // 회전 베기(BOOMER): 적이 베기 반경 근처(+1.5)까지 붙으면 적 쪽으로 쓴다
       return !retreating && s.spin && d <= s.spin.radius + 1.5 ? jitteredAim(sim, f.pos, target.pos) : undefined;

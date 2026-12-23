@@ -475,6 +475,13 @@ export type MatchMode = 'training' | 'teamfight' | 'crystal' | 'ball';
 
 /** 바닥에 일정 시간 남는 지대(SHARD 궁극기 등): 안의 적을 느리게 하고 초당 피해 */
 export interface Zone {
+  /** 특수 지대(MIST 구름·장막, DUNE 모래폭풍). 없으면 일반 지대 */
+  look?: 'cloud' | 'aura' | 'storm';
+  bornTick?: number;
+  /** 시전자를 따라다닌다(MIST 궁극기) */
+  followOwner?: boolean;
+  /** every틱마다 안의 적에게 damage, left번 남음 */
+  pulse?: { every: number; damage: number; left: number };
   id: EntityId;
   type: 'zone';
   ownerId: EntityId;
