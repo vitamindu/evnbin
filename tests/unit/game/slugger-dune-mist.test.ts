@@ -109,3 +109,15 @@ describe('2.9.2', () => {
     expect(max).toBe(2);
   });
 });
+
+describe('2.9.3', () => {
+  it('SLUGGER 껌 공은 5초 가까이 남는다', () => {
+    const { sim, me } = scene('slugger', []);
+    me.superCharge = 1;
+    tick(sim, { [me.id]: superIn({ x: 1, y: 0.4 }) });
+    run(sim, 145);
+    expect(sim.projectiles).toHaveLength(1);
+    run(sim, 20);
+    expect(sim.projectiles).toHaveLength(0);
+  });
+});
