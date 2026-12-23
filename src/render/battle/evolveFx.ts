@@ -1,3 +1,4 @@
+import { getFighter } from '../../data/fighters';
 import * as THREE from 'three';
 import { bastionInBush, boulderEnraged, grizzleBoosted } from '../../game/evolution';
 import type { EntityId, Fighter, Projectile, SimEvent, Vec2 } from '../../game/types';
@@ -171,7 +172,7 @@ export class EvolveFx {
   syncUnit(u: Fighter, root: THREE.Object3D, tick: number) {
     this.tick = tick;
     let st = this.units.get(u.id);
-    if (!st && !u.evolved) return;
+    if (!st && !u.evolved && u.fighterId !== 'slugger') return;
     if (!st) {
       st = { boostT: 0, bushT: 0, slowT: 0, levT: 0, slowUntil: 0, levUntil: 0, grizzle: false, bastion: false };
       this.units.set(u.id, st);
@@ -201,7 +202,9 @@ export class EvolveFx {
 
   /** 진화 ORBIT 강력 로켓 충전 게이지(발밑 호). 진화하지 않았거나 죽었으면 없다 */
   private syncGauge(st: UnitState, root: THREE.Object3D, u: Fighter, tick: number) {
-    const on = u.alive && !!u.evolved && u.fighterId === 'orbit' && u.heavyRocketAtTick !== undefined;
+    // SLUGGER 풀 스매시(진화 무관)도 같은 발밑 게이지를 쓴다
+    const smash = u.fighterId === 'slugger' && u.smashAtTick !== undefined;
+    const on = u.alive && (smash || (!!u.evolved && u.fighterId === 'orbit' && u.heavyRocketAtTick !== undefined));
     if (!on) {
       if (st.gauge) this.removeGauge(st);
       return;
@@ -224,9 +227,9 @@ export class EvolveFx {
       st.gauge = { group, arcGeo, trackGeo, arcMat, trackMat, k: -1, ready: false };
     }
     const g = st.gauge;
-    const total = Math.max(1, EVOLUTION_ABILITY.orbit.loadSec * 30);
-    const ready = !!u.heavyRocketReady;
-    const k = ready ? 1 : Math.max(0, Math.min(1, 1 - ((u.heavyRocketAtTick ?? 0) - tick) / total));
+    const total = Math.max(1, (smash ? getFighter('slugger').attack.smash!.loadSec : EVOLUTION_ABILITY.orbit.loadSec) * 30);
+    const ready = smash ? !!u.smashReady : !!u.heavyRocketReady;
+    const k = ready ? 1 : Math.max(0, Math.min(1, 1 - (((smash ? u.smashAtTick : u.heavyRocketAtTick) ?? 0) - tick) / total));
     g.ready = ready;
     const q = Math.round(k * 100) / 100;
     if (q !== g.k) {

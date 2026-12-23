@@ -119,8 +119,8 @@ export interface AttackDef {
    * 한 적은 interval초 간격으로 최대 maxHits번 damage(1레벨 기본값)를 받는다
    */
   gust?: { look: 'sand' | 'mist'; speed: number; depth: number; linger: number; interval: number; maxHits: number; crawl?: { dist: number; speed: number } };
-  /** SLUGGER: 탄창이 가득 찬 상태의 평타는 적을 knockback칸 밀고, 가득 찬 동안 이동 속도 ×speedMult */
-  fullAmmo?: { knockback: number; speedMult: number };
+  /** SLUGGER 풀 스매시: loadSec초 동안 차고, 다 차면 다음 평타가 적을 knockback칸 민다. 장전돼 있는 동안 이동 속도 ×speedMult */
+  smash?: { loadSec: number; knockback: number; speedMult: number };
   /** boomerang(BOOMER): 돌아올 때 속도(타일/초)와 던진 뒤 사라지는 제한 시간(초). 오갈 때 적마다 한 번씩 피해(damage), 나갈 때는 벽에 막히면 바로 돌아온다 */
   boomerang?: { returnSpeed: number; lifeSec: number };
   /** 투사체 반지름(타일). 없으면 기본. 넓은 링 탄(KARIA)용 */
@@ -1492,7 +1492,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.5,
     attack: {
       name: 'Full Swing',
-      description: '방망이를 넓게 휘둘러요. 탄창이 가득 차 있으면 빨라지고, 그때의 타격은 적을 밀쳐 내요.',
+      description: '방망이를 넓게 휘둘러요. 풀 스매시가 장전되면 빨라지고, 다음 타격이 적을 밀쳐 내요.',
       kind: 'melee',
       damage: 1300, // 11레벨 2600
       count: 1,
@@ -1504,7 +1504,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       reload: 1.2,
       superChargePerHit: 0.1,
       windupSec: 0.7,
-      fullAmmo: { knockback: 1.5, speedMult: 1.12 },
+      smash: { loadSec: 4, knockback: 1.5, speedMult: 1.12 },
     },
     super: {
       name: 'Bubble Ball',

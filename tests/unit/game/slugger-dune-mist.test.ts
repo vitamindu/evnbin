@@ -27,19 +27,19 @@ function scene(id: FighterId, foes: Array<[number, number]>, o: { evolved?: bool
 }
 
 describe('SLUGGER', () => {
-  it('가득 찬 탄창의 타격만 밀쳐 내고, 가득 차면 빨라진다', () => {
+  it('풀 스매시는 4초 동안 차고, 장전된 타격만 밀쳐 내며 그동안 빨라진다', () => {
     const { sim, me, foes } = scene('slugger', [[5, 7.5]]);
     const def = getFighter('slugger');
+    expect(me.smashReady).toBeFalsy();
+    run(sim, 30 * 4 + 1);
+    expect(me.smashReady).toBe(true);
     expect(effectiveMoveSpeed(me, def.moveSpeed, sim.tick)).toBeCloseTo(def.moveSpeed * 1.12, 9);
     const x0 = foes[0]!.pos.x;
-    const early = tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
-    expect(effectiveMoveSpeed(me, def.moveSpeed, sim.tick)).toBeCloseTo(def.moveSpeed, 9);
-    // 선딜 0.3초: 처음 몇 틱은 피해가 없다
-    expect(ofType([...early, ...run(sim, 6)], 'hit')).toHaveLength(0);
-    run(sim, 30);
+    tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
+    expect(me.smashReady).toBe(false);
+    run(sim, 40);
     expect(foes[0]!.pos.x).toBeGreaterThan(x0 + 1);
     foes[0]!.pos = { x: 5, y: 7.5 };
-    me.ammo = 2;
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     run(sim, 30);
     expect(foes[0]!.pos.x).toBeCloseTo(5, 5);

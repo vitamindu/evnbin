@@ -179,7 +179,11 @@ export class BattleInput {
       const heavy = p.fighterId === 'orbit' && !!p.evolved && p.heavyRocketAtTick !== undefined && p.alive;
       const total = Math.max(1, EVOLUTION_ABILITY.orbit.loadSec * 30);
       const k = p.heavyRocketReady ? 1 : 1 - ((p.heavyRocketAtTick ?? 0) - s.state.tick) / total;
-      this.attackStick.setHeavy(heavy, k, heavy && !!p.heavyRocketReady);
+      // SLUGGER 풀 스매시도 같은 링
+      const smash = p.fighterId === 'slugger' && p.smashAtTick !== undefined && p.alive;
+      const smashTotal = Math.max(1, (getFighter('slugger').attack.smash?.loadSec ?? 1) * 30);
+      const sk = p.smashReady ? 1 : 1 - ((p.smashAtTick ?? 0) - s.state.tick) / smashTotal;
+      this.attackStick.setHeavy(heavy || smash, smash ? sk : k, smash ? !!p.smashReady : heavy && !!p.heavyRocketReady);
     }
     if (hooker) {
       // VELIKA E: 쿨다운 링 + 단계 태그(E1 준비 / 벽에 붙음 E2 남은 초 / 쿨다운 남은 초)
