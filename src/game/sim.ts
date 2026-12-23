@@ -1,3 +1,4 @@
+import { gustFront, gustTravelSec } from './gust';
 import { EVOLUTION_ABILITY, EVOLUTION_DAMAGE_MULT, EVOLUTION_HP_MULT } from '../data/evolution';
 import { effectiveEarth, effectiveMoveSpeed, effectiveRange, effectiveRootSec, effectiveSkillCooldown, effectiveStealthSec, bastionInBush, evolveExtraDamageMult, reloadSpeedMult, superChargeMult, totemGolem } from './evolution';
 import { MAX_POWER, powerMult } from '../data/power';
@@ -247,8 +248,6 @@ export interface ShotSpec {
   storm?: NonNullable<SuperDef['storm']>;
   aura?: NonNullable<SuperDef['aura']>;
   fullAmmo?: NonNullable<AttackDef['fullAmmo']>;
-  /** 근접 타격에 맞은 대상 기절(초). 진화 SLUGGER의 홈런 */
-  stunSec?: number;
   /** 복사 궁극기 효과 출처 */
   superSourceId?: FighterId;
 }
@@ -1090,7 +1089,6 @@ export class Sim implements SimView {
     this.markCombat(f);
     const spec = this.specOf(f, def, false);
     if (sw.knockback !== undefined) spec.knockback = sw.knockback;
-    if (sw.stunSec !== undefined) spec.stunSec = sw.stunSec;
     this.doMelee(f, spec, sw.dir);
   }
 
@@ -1164,7 +1162,6 @@ export class Sim implements SimView {
       // SLUGGER: 가득 찬 상태에서 휘두르면 홈런(밀쳐 내기, 진화하면 기절)
       if (spec.fullAmmo && f.ammo >= f.maxAmmo - EPS) {
         spec.knockback = spec.fullAmmo.knockback;
-        if (f.evolved && f.fighterId === 'slugger') spec.stunSec = EVOLUTION_ABILITY.slugger.homerunStunSec;
       }
       f.ammo = Math.max(0, f.ammo - 1);
       if (f.heavyRocketReady && !superSourceId && spec.kind === 'burst') {
@@ -1194,7 +1191,7 @@ export class Sim implements SimView {
     // VELIKA 평타: 선딜(windupSec) 동안 범위를 보여 준 뒤 시작 순간의 위치·방향으로 판정한다
     if (!isSuper && spec.kind === 'melee' && def.attack.windupSec) {
       const fireTick = this.tick + Math.max(1, secToTicks(def.attack.windupSec));
-      f.sweep = { fireTick, from: { ...f.pos }, dir, ...(spec.fullAmmo ? { knockback: spec.knockback, ...(spec.stunSec ? { stunSec: spec.stunSec } : {}) } : {}) };
+      f.sweep = { fireTick, from: { ...f.pos }, dir, ...(spec.fullAmmo ? { knockback: spec.knockback } : {}) };
       f.nextAttackTick = Math.max(f.nextAttackTick ?? 0, fireTick);
       if (def.hookKit) this.events.push({ type: 'velikaSweepWarn', unitId: f.id, from: { ...f.pos }, dir, range: spec.range, arc: spec.spreadDeg, outerFrom: spec.outer?.from ?? spec.range, startTick: this.tick, fireTick });
       return;
@@ -3446,7 +3443,6 @@ export class Sim implements SimView {
         if (outer!.slow && u.alive) this.applySlow(u, outer!.slow.sec, outer!.slow.amount);
       }
       if (u.alive && spec.knockback > 0) this.applyKnockback(u, u.pos.x - f.pos.x, u.pos.y - f.pos.y, spec.knockback, dir);
-      if (u.alive && spec.stunSec) this.stunUnit(u, spec.stunSec);
     }
     if (outer && outerDealt > 0) this.heal(f, Math.round(outerDealt * outer.lifesteal));
     // 진화 TUNER: 평타 부채꼴이 팀원(자신 제외, 시야가 트인)에게 닿으면 고정 수치 회복(레벨·진화 배율 없음)
@@ -3830,6 +3826,9 @@ export class Sim implements SimView {
 
   // ───────────── 투사체 ─────────────
 
+  /** 진화 SLUGGER: 이번 틱에 갈라져 나온 껌 공 */
+  private forked: Projectile[] = [];
+
   private stepProjectiles() {
     const keep: Projectile[] = [];
     const shards: Projectile[] = [];
@@ -3859,7 +3858,8 @@ export class Sim implements SimView {
         }
       }
     }
-    this.projectiles = keep.concat(shards);
+    this.projectiles = keep.concat(shards, this.forked);
+    this.forked = [];
   }
 
   /** 진화 ORBIT 강력 로켓이 끝난 자리(적중·벽·사거리 끝) 반경 wallBreakRadius칸의 부서지는 벽을 부순다 */
@@ -3984,17 +3984,17 @@ export class Sim implements SimView {
   private castGust(f: Fighter, spec: ShotSpec, dir: number) {
     const g = spec.gust;
     if (!g) return;
-    const life = spec.range / g.speed + g.linger;
+    const life = gustTravelSec(spec.range, g) + g.linger;
     this.castZone(f, spec, f.pos, { radius: spec.range, duration: life, slow: 0, dps: 0 }, {
       look: g.look,
-      gust: { dir, arc: spec.spreadDeg, speed: g.speed, depth: g.depth, damage: spec.damage, every: Math.max(1, secToTicks(g.interval)), maxHits: g.maxHits },
+      gust: { dir, arc: spec.spreadDeg, speed: g.speed, ...(g.crawl ? { crawl: g.crawl } : {}), depth: g.depth, damage: spec.damage, every: Math.max(1, secToTicks(g.interval)), maxHits: g.maxHits },
     });
   }
 
   /** 부채꼴 띠(앞머리 ~ depth 뒤)에 닿은 적에게 피해. 가까운 곳부터 차례로 닿는다 */
   private stepGust(z: Zone) {
     const g = z.gust!;
-    const front = Math.min(z.radius, g.speed * (this.tick - (z.bornTick ?? this.tick) + 1) * TICK_DT);
+    const front = gustFront((this.tick - (z.bornTick ?? this.tick) + 1) * TICK_DT, z.radius, g);
     const back = Math.max(0, front - g.depth);
     const half = (g.arc * Math.PI) / 360;
     for (const u of this.units) {
@@ -4286,6 +4286,16 @@ export class Sim implements SimView {
 
   /** 진화 능력 중 투사체 적중에 붙는 것: RIVET 궁극기 둔화, HINAKO 평타 즉시 재장전 */
   private evolveOnProjectileHit(owner: Fighter, p: Projectile, u: Unit) {
+    // SLUGGER: 껌 공이 처음 적을 맞히면 두 갈래로 갈라진다(최대 2개, 갈라진 공은 다시 갈라지지 않는다)
+    if (owner.fighterId === 'slugger' && p.isSuper && !p.superSourceId && !p.forked) {
+      p.forked = true;
+      const half = (EVOLUTION_ABILITY.slugger.forkDeg * Math.PI) / 180;
+      const speed = Math.hypot(p.vel.x, p.vel.y);
+      const a = angleOf(p.vel);
+      this.forked.push({ ...p, id: this.nextId++, pos: { ...p.pos }, vel: fromAngle(a - half, speed), hitIds: [...p.hitIds] });
+      p.vel = fromAngle(a + half, speed);
+      return;
+    }
     if (owner.fighterId === 'rivet' && p.isSuper && !p.superSourceId && u.type === 'fighter' && u.alive) {
       const cfg = EVOLUTION_ABILITY.rivet;
       const untilTick = this.tick + secToTicks(cfg.slowSec);

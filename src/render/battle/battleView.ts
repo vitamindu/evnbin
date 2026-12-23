@@ -1,3 +1,4 @@
+import { gustFront } from '../../game/gust';
 import * as THREE from 'three';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../config';
 import { getFighter } from '../../data/fighters';
@@ -891,11 +892,6 @@ export class BattleView {
       this.evo.onEvent(e, (id) => this.shotColor(this.units.get(id)?.unit));
       switch (e.type) {
         case 'attack': {
-          const au = this.units.get(e.unitId)?.unit;
-          if (!e.isSuper && au?.type === 'fighter' && au.fighterId === 'slugger') {
-            const atk = getFighter('slugger').attack;
-            this.batWindup(e.unitId, e.dir, atk.range, atk.spreadDeg, atk.windupSec!);
-          }
           const v = this.units.get(e.unitId);
           v?.model.attack();
           if (v && v.unit.type === 'fighter' && this.skinFx(e.unitId)?.theme === 'ember') {
@@ -2365,19 +2361,19 @@ export class BattleView {
       // 황금비 분포: 각도·띠 안 깊이를 고르게
       const a = ((i * 0.618034) % 1) * 2 - 1;
       const d = (i * 0.754877) % 1;
-      const s = sand ? 0.07 + (i % 4) * 0.025 : 0.2 + (i % 5) * 0.06;
+      const s = sand ? 0.07 + (i % 4) * 0.025 : 0.1 + (i % 5) * 0.03;
       m.scale.setScalar(s);
       g.add(m);
       bits.push({ m, a: a * half, d, s });
     }
-    g.userData.gust = { born: z.bornTick ?? this.simTick, range: z.radius, speed: gust.speed, depth: gust.depth, half, bits, edge, fill, sand };
+    g.userData.gust = { born: z.bornTick ?? this.simTick, range: z.radius, speed: gust.speed, crawl: gust.crawl, depth: gust.depth, half, bits, edge, fill, sand };
     return g;
   }
 
   private animateGust(g: THREE.Group, tickF: number) {
-    const u = g.userData.gust as { born: number; range: number; speed: number; depth: number; half: number; bits: { m: THREE.Mesh; a: number; d: number; s: number }[]; edge: THREE.Mesh; fill: THREE.Mesh; sand: boolean; front?: number };
+    const u = g.userData.gust as { born: number; range: number; speed: number; crawl?: { dist: number; speed: number }; depth: number; half: number; bits: { m: THREE.Mesh; a: number; d: number; s: number }[]; edge: THREE.Mesh; fill: THREE.Mesh; sand: boolean; front?: number };
     const age = Math.max(0, tickF - u.born + 1) / 30;
-    const front = Math.max(0.15, Math.min(u.range, u.speed * age));
+    const front = Math.max(0.15, gustFront(age, u.range, u));
     const back = Math.max(0, front - u.depth);
     if (u.front !== front) {
       u.front = front;
@@ -2425,22 +2421,6 @@ export class BattleView {
     this.dust(at);
     this.ring(at, range * 0.45, color);
     this.shakeCamera(0.06, 0.15);
-  }
-
-  /** SLUGGER 선딜: 휘두를 범위를 팀 색으로 옅게 예고(0.3초) */
-  private batWindup(unitId: EntityId, dir: number, range: number, spreadDeg: number, sec: number) {
-    const v = this.units.get(unitId);
-    if (!v) return;
-    const spread = THREE.MathUtils.degToRad(spreadDeg);
-    const mat = new THREE.MeshBasicMaterial({ color: this.shotColor(v.unit), transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
-    const geo = new THREE.CircleGeometry(range, 32, -spread / 2, spread).rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, mat);
-    m.rotation.y = -dir;
-    this.addEffect(m, sec, (k) => {
-      const u = this.units.get(unitId);
-      if (u) m.position.set(u.model.root.position.x, 0.07, u.model.root.position.z);
-      mat.opacity = 0.12 + 0.3 * k;
-    }, () => (geo.dispose(), mat.dispose()));
   }
 
   /** SLUGGER 풍선껌 공: 팀 색 큰 구슬 + 광택 */

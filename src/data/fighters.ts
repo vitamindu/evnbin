@@ -118,7 +118,7 @@ export interface AttackDef {
    * gust(DUNE·MIST): spreadDeg 부채꼴이 speed(타일/초)로 range까지 퍼진다. depth = 뒤로 남는 띠 두께(타일), linger = 끝에 닿은 뒤 남는 시간(초),
    * 한 적은 interval초 간격으로 최대 maxHits번 damage(1레벨 기본값)를 받는다
    */
-  gust?: { look: 'sand' | 'mist'; speed: number; depth: number; linger: number; interval: number; maxHits: number };
+  gust?: { look: 'sand' | 'mist'; speed: number; depth: number; linger: number; interval: number; maxHits: number; crawl?: { dist: number; speed: number } };
   /** SLUGGER: 탄창이 가득 찬 상태의 평타는 적을 knockback칸 밀고, 가득 찬 동안 이동 속도 ×speedMult */
   fullAmmo?: { knockback: number; speedMult: number };
   /** boomerang(BOOMER): 돌아올 때 속도(타일/초)와 던진 뒤 사라지는 제한 시간(초). 오갈 때 적마다 한 번씩 피해(damage), 나갈 때는 벽에 막히면 바로 돌아온다 */
@@ -1503,7 +1503,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.2,
       superChargePerHit: 0.1,
-      windupSec: 0.3,
+      windupSec: 0.7,
       fullAmmo: { knockback: 1.5, speedMult: 1.12 },
     },
     super: {
@@ -1520,7 +1520,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 0,
       pierce: true,
       bounces: 5,
-      projectileRadius: 0.735, // ×1.75(0.42 → 0.735)
+      projectileRadius: 0.5145, // 2.9.2: −30%(0.735 → 0.5145)
     },
   },
   {
@@ -1573,9 +1573,9 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Scent Puff',
-      description: '향을 부채꼴로 뿜어요. 끝까지 퍼진 뒤 잠깐 남아, 안의 적을 최대 3번 때려요.',
+      description: '향을 부채꼴로 뿜어요. 사거리 끝에 가까워지면 아주 천천히 퍼지며, 안의 적을 최대 3번 때려요.',
       kind: 'gust',
-      gust: { look: 'mist', speed: 9, depth: 1.6, linger: 0.8, interval: 0.33, maxHits: 3 },
+      gust: { look: 'mist', speed: 7, depth: 1.6, linger: 0, interval: 0.33, maxHits: 3, crawl: { dist: 1.2, speed: 1 } },
       damage: 250, // 11레벨 500씩 3번
       count: 1,
       spreadDeg: 45,
