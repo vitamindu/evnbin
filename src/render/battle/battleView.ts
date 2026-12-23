@@ -5,7 +5,7 @@ import { EVOLUTION_ABILITY } from '../../data/evolution';
 import { getSkin, type SkinEffects } from '../../data/skins';
 import { ThunderFx } from './thunderFx';
 import { EmberFx } from './emberFx';
-import type { EntityId, Fighter, SimEvent, SimView, Team, Unit, Vec2 } from '../../game/types';
+import type { Zone, EntityId, Fighter, SimEvent, SimView, Team, Unit, Vec2 } from '../../game/types';
 import type { Grid } from '../../game/world';
 import { isVisibleTo } from '../../game/visibility';
 import { buildFighterModel, type FighterModel } from '../fighterModel';
@@ -440,6 +440,8 @@ export class BattleView {
           ? this.snare.buildArrow(this.shotColor(owner))
           : isOrb
           ? this.nfx3.buildOrb(this.shotColor(owner), sentryShot)
+          : owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper
+          ? this.buildGumBall(this.shotColor(owner), p.radius)
           : isDisc
           ? this.buildDiscShot(this.shotColor(owner), p.radius)
           : ringShot
@@ -450,7 +452,7 @@ export class BattleView {
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && !(owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper) && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
@@ -555,7 +557,8 @@ export class BattleView {
         continue;
       }
       if (z.look) {
-        const g = this.buildSpecialZone(z.look, z.radius, z.team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!);
+        const tc = z.team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!;
+        const g = z.gust ? this.buildGust(z, tc) : this.buildSpecialZone(z.look as 'aura' | 'storm', z.radius, tc);
         g.position.set(z.pos.x, 0, z.pos.y);
         if (z.followOwner) g.userData.followId = z.ownerId;
         this.scene.add(g);
@@ -888,6 +891,11 @@ export class BattleView {
       this.evo.onEvent(e, (id) => this.shotColor(this.units.get(id)?.unit));
       switch (e.type) {
         case 'attack': {
+          const au = this.units.get(e.unitId)?.unit;
+          if (!e.isSuper && au?.type === 'fighter' && au.fighterId === 'slugger') {
+            const atk = getFighter('slugger').attack;
+            this.batWindup(e.unitId, e.dir, atk.range, atk.spreadDeg, atk.windupSec!);
+          }
           const v = this.units.get(e.unitId);
           v?.model.attack();
           if (v && v.unit.type === 'fighter' && this.skinFx(e.unitId)?.theme === 'ember') {
@@ -973,6 +981,9 @@ export class BattleView {
             this.nfx3.shieldJab({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, this.shotColor(u), n);
           } else if (mv && u?.type === 'fighter' && u.fighterId === 'velika') {
             this.velika.slash({ x: mv.model.root.position.x, y: mv.model.root.position.z }, e.dir, e.range, e.spreadDeg, 0, getFighter('velika').attack.outerFrom ?? 0);
+            (mv.model as FighterModel).swing?.('sweep');
+          } else if (mv && u?.type === 'fighter' && u.fighterId === 'slugger') {
+            this.batSwing(e.unitId, e.dir, e.range, e.spreadDeg);
             (mv.model as FighterModel).swing?.('sweep');
           } else if (e.spreadDeg >= 360 && u?.type === 'fighter' && getFighter(u.fighterId).chainKit) {
             if (fx?.whirl) this.whirlImage(e.unitId, e.range, fx.whirl);
@@ -1246,6 +1257,7 @@ export class BattleView {
   /** alpha: 이전 틱→현재 틱 사이 진행률(0~1) */
   frame(t: number, dt: number, alpha: number) {
     const tickF = this.simTick + alpha;
+    for (const g of this.zones.values()) if (g.userData.gust) this.animateGust(g, tickF);
     for (const v of this.units.values()) {
       let x = lerp(v.prev.x, v.curr.x, alpha);
       let y = lerp(v.prev.y, v.curr.y, alpha);
@@ -1363,7 +1375,7 @@ export class BattleView {
         l.shell.scale.setScalar(((l.shell.userData.baseScale as number | undefined) ?? 1.1) + (on ? 0.15 : 0));
       }
     }
-    for (const g of this.zones.values()) g.rotation.y = t * 0.3;
+    for (const g of this.zones.values()) if (!g.userData.gust) g.rotation.y = t * 0.3;
     for (const pool of this.firePools.values()) pool.update(t, tickF);
     for (const s of this.shots.values()) {
       if (s.orb) {
@@ -1668,10 +1680,14 @@ export class BattleView {
         }
         break;
       }
-      case 'cloud':
+      case 'gust': {
+        const sp = THREE.MathUtils.degToRad(d.spreadDeg);
+        flat(new THREE.CircleGeometry(range, 40, -sp / 2, sp));
+        break;
+      }
       case 'storm': {
-        // MIST 향 구름·DUNE 모래폭풍: 조준 지점에 반지름 원(지점 조준)
-        const zr = ('cloud' in d && d.cloud ? d.cloud.radius : 'storm' in d && d.storm ? d.storm.radius : 1.5);
+        // DUNE 모래폭풍: 조준 지점에 반지름 원(지점 조준)
+        const zr = 'storm' in d && d.storm ? d.storm.radius : 1.5;
         const target = flat(new THREE.CircleGeometry(zr, 48));
         target.name = 'lobTarget';
         flat(new THREE.RingGeometry(zr - 0.08, zr, 48));
@@ -1794,7 +1810,7 @@ export class BattleView {
     }
     obj = group;
     obj.position.y = 0.03;
-    obj.userData.kind = kind === 'barrage' || kind === 'zone' || kind === 'cloud' || kind === 'storm' ? 'lob' : kind;
+    obj.userData.kind = kind === 'barrage' || kind === 'zone' || kind === 'storm' ? 'lob' : kind;
     obj.userData.srcKind = kind;
     obj.userData.range = kind === 'trap' && 'trap' in d && d.trap ? Math.min(d.trap.maxAimRange, range) : kind === 'cabinet' && 'cabinet' in d && d.cabinet ? Math.min(d.cabinet.maxAimRange, range) : range;
     this.aimRoot.add(obj);
@@ -1851,7 +1867,7 @@ export class BattleView {
     if (shape.userData.kind === 'lob' || shape.userData.kind === 'leap') {
       const r = shape.userData.range as number;
       // 최소 거리는 sim과 같다(던지기·포격 LOB_MIN_DIST 0.2, 사슬 CHAIN_SLAM_MIN_DIST, 지대 ZONE_MIN_DIST): 스틱을 살짝만 끌어도 표시가 내 발밑에 겹치지 않는다
-      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max((shape.userData.slam ? CHAIN_SLAM_MIN_DIST : ['zone', 'cloud', 'storm'].includes(shape.userData.srcKind) ? ZONE_MIN_DIST : LOB_MIN_DIST) / r, k);
+      const kk = shape.userData.kind === 'leap' ? Math.max(2 / r, k) : Math.max((shape.userData.slam ? CHAIN_SLAM_MIN_DIST : ['zone', 'storm'].includes(shape.userData.srcKind) ? ZONE_MIN_DIST : LOB_MIN_DIST) / r, k);
       shape.position.set(p.x + Math.cos(dir) * r * kk, 0.03, p.z + Math.sin(dir) * r * kk);
       shape.rotation.y = 0;
       if (shape.userData.slam) {
@@ -2324,8 +2340,122 @@ export class BattleView {
   }
 
   /** 맞은 위치에 역할별 색의 큰 충격 고리와 밝은 중심광을 표시한다. */
-  /** MIST 향 구름·장막, DUNE 모래폭풍: 바닥 원 + 팀 색 테두리(탄환 색 규칙) + 떠 있는 덩어리 */
-  private buildSpecialZone(look: 'cloud' | 'aura' | 'storm', radius: number, teamColor: string): THREE.Group {
+  /**
+   * DUNE 모래바람·MIST 향: 앞머리 호(팀 색) + 띠 안에 흩어진 알갱이/연기. 매 프레임 animateGust가 앞머리 위치를 옮긴다.
+   * 탄환 색 규칙: 팀 색이 주색
+   */
+  private buildGust(z: Zone, teamColor: string): THREE.Group {
+    const gust = z.gust!;
+    const sand = z.look === 'sand';
+    const g = new THREE.Group();
+    g.rotation.y = -gust.dir;
+    const half = (gust.arc * Math.PI) / 360;
+    const edgeMat = new THREE.MeshBasicMaterial({ color: teamColor, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    const fillMat = new THREE.MeshBasicMaterial({ color: teamColor, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+    const edge = new THREE.Mesh(new THREE.BufferGeometry(), edgeMat);
+    const fill = new THREE.Mesh(new THREE.BufferGeometry(), fillMat);
+    g.add(fill, edge);
+    const main = new THREE.MeshBasicMaterial({ color: teamColor, transparent: true, opacity: sand ? 0.85 : 0.5, depthWrite: false });
+    const tint = new THREE.MeshBasicMaterial({ color: sand ? '#ffe9b8' : '#ffd1ee', transparent: true, opacity: sand ? 0.8 : 0.45, depthWrite: false });
+    const geo = sand ? new THREE.TetrahedronGeometry(1) : new THREE.SphereGeometry(1, 10, 8);
+    const n = sand ? 60 : 30;
+    const bits: { m: THREE.Mesh; a: number; d: number; s: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(geo, i % 3 === 0 ? tint : main);
+      // 황금비 분포: 각도·띠 안 깊이를 고르게
+      const a = ((i * 0.618034) % 1) * 2 - 1;
+      const d = (i * 0.754877) % 1;
+      const s = sand ? 0.07 + (i % 4) * 0.025 : 0.2 + (i % 5) * 0.06;
+      m.scale.setScalar(s);
+      g.add(m);
+      bits.push({ m, a: a * half, d, s });
+    }
+    g.userData.gust = { born: z.bornTick ?? this.simTick, range: z.radius, speed: gust.speed, depth: gust.depth, half, bits, edge, fill, sand };
+    return g;
+  }
+
+  private animateGust(g: THREE.Group, tickF: number) {
+    const u = g.userData.gust as { born: number; range: number; speed: number; depth: number; half: number; bits: { m: THREE.Mesh; a: number; d: number; s: number }[]; edge: THREE.Mesh; fill: THREE.Mesh; sand: boolean; front?: number };
+    const age = Math.max(0, tickF - u.born + 1) / 30;
+    const front = Math.max(0.15, Math.min(u.range, u.speed * age));
+    const back = Math.max(0, front - u.depth);
+    if (u.front !== front) {
+      u.front = front;
+      u.edge.geometry.dispose();
+      u.fill.geometry.dispose();
+      u.edge.geometry = new THREE.RingGeometry(Math.max(0, front - 0.14), front, 28, 1, -u.half, u.half * 2).rotateX(-Math.PI / 2);
+      u.fill.geometry = new THREE.RingGeometry(back, front, 28, 1, -u.half, u.half * 2).rotateX(-Math.PI / 2);
+      u.edge.position.y = 0.09;
+      u.fill.position.y = 0.06;
+    }
+    u.bits.forEach((b, i) => {
+      const r = Math.max(0.1, back + (front - back) * (0.15 + 0.85 * b.d));
+      const sway = Math.sin(age * (u.sand ? 18 : 6) + i) * (u.sand ? 0.02 : 0.06);
+      b.m.position.set(Math.cos(b.a + sway) * r, (u.sand ? 0.2 : 0.35) + (i % 5) * 0.1 + Math.sin(age * 8 + i) * 0.06, -Math.sin(b.a + sway) * r);
+      if (u.sand) b.m.rotation.set(age * 9 + i, age * 7, i);
+      else b.m.scale.setScalar(b.s * (0.6 + 0.8 * Math.min(1, age * 3)));
+    });
+  }
+
+  /** SLUGGER 방망이 휘두르기: 부채꼴을 한쪽에서 반대쪽으로 쓸고 지나가는 궤적 + 먼지 */
+  private batSwing(unitId: EntityId, dir: number, range: number, spreadDeg: number) {
+    const v = this.units.get(unitId);
+    if (!v) return;
+    const half = (spreadDeg * Math.PI) / 360;
+    const color = this.shotColor(v.unit);
+    const holder = new THREE.Group();
+    holder.position.set(v.model.root.position.x, 0.55, v.model.root.position.z);
+    holder.rotation.y = -dir;
+    const mats = [color, '#ffffff'].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: i ? 0.9 : 0.75, depthWrite: false, side: THREE.DoubleSide }));
+    const trail = new THREE.Mesh(new THREE.BufferGeometry(), mats[0]!);
+    const tip = new THREE.Mesh(new THREE.BufferGeometry(), mats[1]!);
+    holder.add(trail, tip);
+    this.addEffect(holder, 0.32, (k) => {
+      const e = Math.min(1, k / 0.45);
+      const end = half - 2 * half * (1 - Math.pow(1 - e, 2));
+      trail.geometry.dispose();
+      tip.geometry.dispose();
+      trail.geometry = new THREE.RingGeometry(range * 0.35, range, 28, 1, end, Math.max(0.01, half - end)).rotateX(-Math.PI / 2);
+      tip.geometry = new THREE.RingGeometry(range * 0.3, range * 1.04, 8, 1, end, 0.14).rotateX(-Math.PI / 2);
+      const fade = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
+      mats[0]!.opacity = 0.75 * fade;
+      mats[1]!.opacity = 0.9 * fade;
+    }, () => (trail.geometry.dispose(), tip.geometry.dispose(), mats.forEach((m) => m.dispose())));
+    const at = { x: v.model.root.position.x + Math.cos(dir) * range * 0.7, y: v.model.root.position.z + Math.sin(dir) * range * 0.7 };
+    this.dust(at);
+    this.ring(at, range * 0.45, color);
+    this.shakeCamera(0.06, 0.15);
+  }
+
+  /** SLUGGER 선딜: 휘두를 범위를 팀 색으로 옅게 예고(0.3초) */
+  private batWindup(unitId: EntityId, dir: number, range: number, spreadDeg: number, sec: number) {
+    const v = this.units.get(unitId);
+    if (!v) return;
+    const spread = THREE.MathUtils.degToRad(spreadDeg);
+    const mat = new THREE.MeshBasicMaterial({ color: this.shotColor(v.unit), transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+    const geo = new THREE.CircleGeometry(range, 32, -spread / 2, spread).rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.y = -dir;
+    this.addEffect(m, sec, (k) => {
+      const u = this.units.get(unitId);
+      if (u) m.position.set(u.model.root.position.x, 0.07, u.model.root.position.z);
+      mat.opacity = 0.12 + 0.3 * k;
+    }, () => (geo.dispose(), mat.dispose()));
+  }
+
+  /** SLUGGER 풍선껌 공: 팀 색 큰 구슬 + 광택 */
+  private buildGumBall(color: string, radius: number): THREE.Group {
+    const g = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }));
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.28, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    shine.position.set(-radius * 0.35, radius * 0.62, -radius * 0.35);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.04, radius * 0.08, 8, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7 }));
+    g.add(ball, shine, rim);
+    return g;
+  }
+
+  /** MIST 장막, DUNE 모래폭풍: 바닥 원 + 팀 색 테두리(탄환 색 규칙) + 떠 있는 덩어리 */
+  private buildSpecialZone(look: 'aura' | 'storm', radius: number, teamColor: string): THREE.Group {
     const storm = look === 'storm';
     const tint = storm ? '#e8c07a' : '#d9a6ff';
     const g = new THREE.Group();
@@ -2336,7 +2466,7 @@ export class BattleView {
     };
     flat(new THREE.CircleGeometry(radius, 40), tint, storm ? 0.32 : 0.2, 0.04);
     flat(new THREE.RingGeometry(radius - 0.12, radius, 48), teamColor, 0.85, 0.05);
-    const n = storm ? 22 : look === 'aura' ? 14 : 7;
+    const n = storm ? 22 : 14;
     const puff = new THREE.SphereGeometry(1, 10, 8);
     const mat = new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: storm ? 0.3 : 0.38, depthWrite: false });
     for (let i = 0; i < n; i++) {

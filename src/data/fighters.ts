@@ -28,7 +28,7 @@ export const GROUP_LABEL: Record<FighterGroup, string> = { tank: '탱커', deale
 
 /** 기본 공격 형태. 새 캐릭터는 가능하면 이 조합으로 표현하고, 부족할 때만 종류를 추가한다. */
 export type AttackKind =
-  | 'cloud' // 조준 지점에 남는 향 구름: 일정 간격으로 안의 적에게 피해(MIST)
+  | 'gust' // 부채꼴로 퍼져 나가는 바람·향: 앞머리가 닿는 순서대로(가까운 곳부터) 피해, 끝에서 잠깐 남을 수 있다(DUNE·MIST)
   | 'boomerang' // 부메랑: 나갈 때 벽에 막히면 돌아오고, 돌아올 때는 던진 사람에게 유도(BOOMER)
   | 'dash' // 기본 공격으로 짧게 돌진하며 지나가는 적에게 피해(REAPER)
   | 'spread' // 부채꼴로 여러 발 동시 발사
@@ -114,8 +114,11 @@ export interface AttackDef {
    * 지폐는 본탄이 맞힌 대상을 맞히지 않는다(맞히면 궁극기가 찬다). 벽·사거리 끝에서는 퍼지지 않는다
    */
   bundle?: { count: number; coneDeg: number; damage: number; range: number; speed: number; radius?: number };
-  /** cloud(MIST): 구름 반지름·유지 시간(초)·피해 간격(초). 피해는 damage(1레벨 기본값)를 ticks번(간격 interval) 준다 */
-  cloud?: { radius: number; duration: number; ticks: number; interval: number };
+  /**
+   * gust(DUNE·MIST): spreadDeg 부채꼴이 speed(타일/초)로 range까지 퍼진다. depth = 뒤로 남는 띠 두께(타일), linger = 끝에 닿은 뒤 남는 시간(초),
+   * 한 적은 interval초 간격으로 최대 maxHits번 damage(1레벨 기본값)를 받는다
+   */
+  gust?: { look: 'sand' | 'mist'; speed: number; depth: number; linger: number; interval: number; maxHits: number };
   /** SLUGGER: 탄창이 가득 찬 상태의 평타는 적을 knockback칸 밀고, 가득 찬 동안 이동 속도 ×speedMult */
   fullAmmo?: { knockback: number; speedMult: number };
   /** boomerang(BOOMER): 돌아올 때 속도(타일/초)와 던진 뒤 사라지는 제한 시간(초). 오갈 때 적마다 한 번씩 피해(damage), 나갈 때는 벽에 막히면 바로 돌아온다 */
@@ -1500,6 +1503,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.2,
       superChargePerHit: 0.1,
+      windupSec: 0.3,
       fullAmmo: { knockback: 1.5, speedMult: 1.12 },
     },
     super: {
@@ -1516,7 +1520,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 0,
       pierce: true,
       bounces: 5,
-      projectileRadius: 0.42,
+      projectileRadius: 0.735, // ×1.75(0.42 → 0.735)
     },
   },
   {
@@ -1530,8 +1534,9 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Grit Fan',
-      description: '모래알을 넓은 부채꼴로 뿌려요. 부채꼴 안의 적을 모두 뚫고 맞혀요.',
-      kind: 'melee',
+      description: '모래바람을 부채꼴로 날려요. 가까운 곳부터 차례로 적을 뚫고 지나가요.',
+      kind: 'gust',
+      gust: { look: 'sand', speed: 10, depth: 1.4, linger: 0, interval: 1, maxHits: 1 },
       damage: 800, // 11레벨 1600
       count: 1,
       spreadDeg: 60,
@@ -1568,18 +1573,18 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Scent Puff',
-      description: '앞에 향 구름을 뿜어요. 1초 동안 남아 안의 적을 최대 3번 때려요.',
-      kind: 'cloud',
+      description: '향을 부채꼴로 뿜어요. 끝까지 퍼진 뒤 잠깐 남아, 안의 적을 최대 3번 때려요.',
+      kind: 'gust',
+      gust: { look: 'mist', speed: 9, depth: 1.6, linger: 0.8, interval: 0.33, maxHits: 3 },
       damage: 250, // 11레벨 500씩 3번
       count: 1,
-      spreadDeg: 0,
+      spreadDeg: 45,
       burstInterval: 0,
       range: 5,
       projectileSpeed: 0,
       ammo: 3,
       reload: 2,
       superChargePerHit: 0.04,
-      cloud: { radius: 1.2, duration: 1, ticks: 3, interval: 0.33 },
     },
     super: {
       name: 'Heady Veil',

@@ -32,13 +32,16 @@ describe('SLUGGER', () => {
     const def = getFighter('slugger');
     expect(effectiveMoveSpeed(me, def.moveSpeed, sim.tick)).toBeCloseTo(def.moveSpeed * 1.12, 9);
     const x0 = foes[0]!.pos.x;
-    tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
+    const early = tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     expect(effectiveMoveSpeed(me, def.moveSpeed, sim.tick)).toBeCloseTo(def.moveSpeed, 9);
-    run(sim, 20);
+    // 선딜 0.3초: 처음 몇 틱은 피해가 없다
+    expect(ofType([...early, ...run(sim, 6)], 'hit')).toHaveLength(0);
+    run(sim, 30);
     expect(foes[0]!.pos.x).toBeGreaterThan(x0 + 1);
     foes[0]!.pos = { x: 5, y: 7.5 };
+    me.ammo = 2;
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
-    run(sim, 20);
+    run(sim, 30);
     expect(foes[0]!.pos.x).toBeCloseTo(5, 5);
   });
   it('궁극기 껌 공은 두 적을 뚫는다', () => {
@@ -51,9 +54,15 @@ describe('SLUGGER', () => {
 });
 
 describe('DUNE', () => {
-  it('평타 부채꼴은 겹쳐 선 적을 모두 맞힌다', () => {
-    const { sim, me } = scene('dune', [[5, 7.5], [7, 7.5]]);
-    expect(ofType(tick(sim, { [me.id]: attack({ x: 1, y: 0 }) }), 'hit')).toHaveLength(2);
+  it('모래바람은 가까운 적부터 차례로 한 번씩 맞힌다', () => {
+    const { sim, me, foes } = scene('dune', [[5, 7.5], [8, 7.5]]);
+    const first = tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
+    const when = new Map<number, number>();
+    for (let i = 0; i < 30; i++) for (const h of ofType(i ? run(sim, 1) : first, 'hit')) {
+      expect(when.has(h.targetId)).toBe(false);
+      when.set(h.targetId, i);
+    }
+    expect(when.get(foes[0]!.id)!).toBeLessThan(when.get(foes[1]!.id)!);
   });
   it('모래폭풍 안의 아군은 적에게 안 보이고, 공격하면 잠깐 드러난다', () => {
     const { sim, me, ally, foes } = scene('dune', [[20, 7.5]], { ally: true });
@@ -70,8 +79,8 @@ describe('DUNE', () => {
 });
 
 describe('MIST', () => {
-  it('향 구름은 한 적을 3번 때린다', () => {
-    const { sim, me, foes } = scene('mist', [[8, 7.5]]);
+  it('향은 퍼져 끝에 남고, 사거리 끝의 적을 최대 3번 때린다', () => {
+    const { sim, me, foes } = scene('mist', [[8.2, 7.5]]);
     const hits = [...ofType(tick(sim, { [me.id]: attack({ x: 1, y: 0 }) }), 'hit'), ...ofType(run(sim, 60), 'hit')].filter((h) => h.targetId === foes[0]!.id);
     expect(hits).toHaveLength(3);
     expect(hits[0]!.damage).toBe(250);
