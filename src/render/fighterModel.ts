@@ -2362,6 +2362,25 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
           }
         }
       }
+      // SLUGGER: 선딜에는 방망이를 뒤로 당기고, 판정 순간 크게 휘두른다
+      if (def.id === 'slugger') {
+        rig.body.rotation.y = 0;
+        if (preK >= 0) {
+          const up = Math.min(1, preK / 0.8);
+          rig.body.rotation.y = 1.1 * up;
+          rig.body.rotation.x -= 0.12 * up;
+          rig.armR.rotation.set(-1.3 * up - 0.7 * (1 - up), 0, 0.9 * up);
+        }
+        if (swingT >= 0) {
+          swingT += dt;
+          const k = Math.min(1, swingT / 0.3);
+          const e = 1 - Math.pow(1 - Math.min(1, k / 0.45), 2);
+          const back = Math.max(0, (k - 0.45) / 0.55);
+          rig.body.rotation.y = THREE.MathUtils.lerp(1.1, -1.3, e) * (1 - back);
+          rig.armR.rotation.set(THREE.MathUtils.lerp(-1.6, -0.7, back), 0, THREE.MathUtils.lerp(0.9, 0.25, e));
+          if (k >= 1) swingT = -1;
+        }
+      }
       // 벽에 붙은 포즈
       wallK += (wallTarget - wallK) * Math.min(1, dt * 14);
       if (wallK > 0.01) {

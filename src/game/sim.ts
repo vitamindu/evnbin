@@ -243,7 +243,7 @@ export interface ShotSpec {
   minShotInterval?: number;
   /** dash: 물 타일을 통과(BOULDER 궁극기) */
   waterWalk?: boolean;
-  cloud?: NonNullable<AttackDef['cloud']>;
+  gust?: NonNullable<AttackDef['gust']>;
   storm?: NonNullable<SuperDef['storm']>;
   aura?: NonNullable<SuperDef['aura']>;
   fullAmmo?: NonNullable<AttackDef['fullAmmo']>;
@@ -323,7 +323,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     split: a.split,
     ...(a.bundle ? { bundle: a.bundle } : {}),
     ...(a.boomerang ? { boomerang: a.boomerang } : {}),
-    ...(a.cloud ? { cloud: a.cloud } : {}),
+    ...(a.gust ? { gust: a.gust } : {}),
     ...(a.fullAmmo ? { fullAmmo: a.fullAmmo } : {}),
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
@@ -1089,6 +1089,8 @@ export class Sim implements SimView {
     f.sweep = undefined;
     this.markCombat(f);
     const spec = this.specOf(f, def, false);
+    if (sw.knockback !== undefined) spec.knockback = sw.knockback;
+    if (sw.stunSec !== undefined) spec.stunSec = sw.stunSec;
     this.doMelee(f, spec, sw.dir);
   }
 
@@ -1190,11 +1192,11 @@ export class Sim implements SimView {
       return;
     }
     // VELIKA 평타: 선딜(windupSec) 동안 범위를 보여 준 뒤 시작 순간의 위치·방향으로 판정한다
-    if (!isSuper && def.hookKit && spec.kind === 'melee' && def.attack.windupSec) {
+    if (!isSuper && spec.kind === 'melee' && def.attack.windupSec) {
       const fireTick = this.tick + Math.max(1, secToTicks(def.attack.windupSec));
-      f.sweep = { fireTick, from: { ...f.pos }, dir };
+      f.sweep = { fireTick, from: { ...f.pos }, dir, ...(spec.fullAmmo ? { knockback: spec.knockback, ...(spec.stunSec ? { stunSec: spec.stunSec } : {}) } : {}) };
       f.nextAttackTick = Math.max(f.nextAttackTick ?? 0, fireTick);
-      this.events.push({ type: 'velikaSweepWarn', unitId: f.id, from: { ...f.pos }, dir, range: spec.range, arc: spec.spreadDeg, outerFrom: spec.outer?.from ?? spec.range, startTick: this.tick, fireTick });
+      if (def.hookKit) this.events.push({ type: 'velikaSweepWarn', unitId: f.id, from: { ...f.pos }, dir, range: spec.range, arc: spec.spreadDeg, outerFrom: spec.outer?.from ?? spec.range, startTick: this.tick, fireTick });
       return;
     }
     switch (spec.kind) {
@@ -1270,8 +1272,8 @@ export class Sim implements SimView {
       case 'spin':
         this.startSpin(f, spec);
         break;
-      case 'cloud':
-        this.placeCloud(f, spec, dir, ratio);
+      case 'gust':
+        this.castGust(f, spec, dir);
         break;
       case 'storm':
         this.castStorm(f, spec, dir, ratio);
@@ -3952,6 +3954,9 @@ export class Sim implements SimView {
     });
   }
 
+  /** gust 적중 기록(지대:유닛 → 횟수·마지막 틱) */
+  private gustHits = new Map<string, { n: number; tick: number }>();
+
   private castZone(f: Fighter, spec: ShotSpec, pos: Vec2, z: { radius: number; duration: number; slow: number; dps: number }, extra: Partial<Zone>) {
     this.zones.push({
       id: this.nextId++,
@@ -3975,12 +3980,36 @@ export class Sim implements SimView {
     return this.clampToMap({ x: f.pos.x + Math.cos(dir) * d, y: f.pos.y + Math.sin(dir) * d });
   }
 
-  /** MIST 평타: 조준 지점에 향 구름. ticks번 pulse */
-  private placeCloud(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
-    const c = spec.cloud;
-    if (!c) return;
-    const every = Math.max(1, secToTicks(c.interval));
-    this.castZone(f, spec, this.aimPoint(f, dir, spec.range, ratio), { radius: c.radius, duration: c.duration, slow: 0, dps: 0 }, { look: 'cloud', pulse: { every, damage: spec.damage, left: c.ticks } });
+  /** DUNE·MIST 평타: 시전 위치에서 부채꼴이 퍼져 나간다 */
+  private castGust(f: Fighter, spec: ShotSpec, dir: number) {
+    const g = spec.gust;
+    if (!g) return;
+    const life = spec.range / g.speed + g.linger;
+    this.castZone(f, spec, f.pos, { radius: spec.range, duration: life, slow: 0, dps: 0 }, {
+      look: g.look,
+      gust: { dir, arc: spec.spreadDeg, speed: g.speed, depth: g.depth, damage: spec.damage, every: Math.max(1, secToTicks(g.interval)), maxHits: g.maxHits },
+    });
+  }
+
+  /** 부채꼴 띠(앞머리 ~ depth 뒤)에 닿은 적에게 피해. 가까운 곳부터 차례로 닿는다 */
+  private stepGust(z: Zone) {
+    const g = z.gust!;
+    const front = Math.min(z.radius, g.speed * (this.tick - (z.bornTick ?? this.tick) + 1) * TICK_DT);
+    const back = Math.max(0, front - g.depth);
+    const half = (g.arc * Math.PI) / 360;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === z.team) continue;
+      const d = dist(z.pos, u.pos);
+      if (d - u.radius > front || d + u.radius < back) continue;
+      const tol = d > u.radius ? Math.asin(u.radius / d) : Math.PI;
+      if (Math.abs(angleDiff(angleOf({ x: u.pos.x - z.pos.x, y: u.pos.y - z.pos.y }), g.dir)) > half + tol) continue;
+      if (!hasLineOfSight(this.grid, z.pos, u.pos)) continue;
+      const key = `${z.id}:${u.id}`;
+      const rec = this.gustHits.get(key);
+      if (rec && (rec.n >= g.maxHits || this.tick - rec.tick < g.every)) continue;
+      this.gustHits.set(key, { n: (rec?.n ?? 0) + 1, tick: this.tick });
+      this.damage(u, g.damage, z.ownerId, z.isSuper ?? false, z.superSourceId);
+    }
   }
 
   private castStorm(f: Fighter, spec: ShotSpec, dir: number, ratio: number) {
@@ -4000,6 +4029,7 @@ export class Sim implements SimView {
 
   /** 따라다니기·주기 피해·폭풍 은신 */
   private stepSpecialZone(z: Zone): void {
+    if (z.gust) this.stepGust(z);
     if (z.followOwner) {
       const o = this.getUnit(z.ownerId);
       if (!o || !o.alive) {
@@ -4031,6 +4061,10 @@ export class Sim implements SimView {
   private stepZones() {
     if (!this.zones.length) return;
     this.zones = this.zones.filter((z) => this.tick < z.untilTick);
+    if (this.gustHits.size > 64) {
+      const live = new Set(this.zones.map((z) => z.id));
+      for (const k of [...this.gustHits.keys()]) if (!live.has(Number(k.split(':')[0]))) this.gustHits.delete(k);
+    }
     for (const z of this.zones) {
       if (z.look) {
         this.stepSpecialZone(z);

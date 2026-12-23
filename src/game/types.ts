@@ -81,7 +81,7 @@ export interface Fighter extends UnitBase {
   copiedSuperExpiresTick?: number;
   /** VELIKA E(닻 갈고리): 이 틱 전까지 벽에 붙어 있다(ATTACHED). 이동 불가·평타 가능, 이 안에 E를 누르면 E2 돌진. 없으면 붙어 있지 않다 */
   /** VELIKA 평타 선딜: fireTick에 판정. from은 매 틱 시전자 위치로 갱신(따라감), dir은 누른 순간 고정. 기절하면 취소 */
-  sweep?: { fireTick: number; from: Vec2; dir: number };
+  sweep?: { fireTick: number; from: Vec2; dir: number; knockback?: number; stunSec?: number };
   hookAttachedUntilTick?: number;
   /** VELIKA E: 갈고리가 박힌 벽 위의 점(벽에 붙은 동안, 끌려가는 동안 사슬 표시용) */
   hookAnchor?: Vec2;
@@ -476,7 +476,9 @@ export type MatchMode = 'training' | 'teamfight' | 'crystal' | 'ball';
 /** 바닥에 일정 시간 남는 지대(SHARD 궁극기 등): 안의 적을 느리게 하고 초당 피해 */
 export interface Zone {
   /** 특수 지대(MIST 구름·장막, DUNE 모래폭풍). 없으면 일반 지대 */
-  look?: 'cloud' | 'aura' | 'storm';
+  look?: 'sand' | 'mist' | 'aura' | 'storm';
+  /** DUNE·MIST 평타: pos에서 dir 방향 arc도 부채꼴이 speed로 radius까지 퍼진다(띠 두께 depth) */
+  gust?: { dir: number; arc: number; speed: number; depth: number; damage: number; every: number; maxHits: number };
   bornTick?: number;
   /** 시전자를 따라다닌다(MIST 궁극기) */
   followOwner?: boolean;
