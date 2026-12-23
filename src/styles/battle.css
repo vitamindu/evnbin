@@ -1591,3 +1591,35 @@
   font-size: 14px;
   white-space: nowrap;
 }
+
+/* SLUGGER 풀 스매시 게이지(내 캐릭터) */
+.ub-smash {
+  position: relative;
+  width: 90px;
+  height: 14px;
+  margin-top: 3px;
+  border: 2.5px solid var(--ink);
+  border-radius: 6px;
+  background: #2a2350;
+  overflow: hidden;
+}
+.ub-smash b {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  background: #c9762b;
+}
+.ub-smash span {
+  position: relative;
+  display: block;
+  font-size: 9px;
+  line-height: 9px;
+  text-align: center;
+  color: #8f89b5;
+}
+.ub-smash.is-full b {
+  background: #ffd23f;
+}
+.ub-smash.is-full span {
+  color: var(--ink);
+}

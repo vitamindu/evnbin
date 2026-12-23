@@ -95,3 +95,17 @@ describe('MIST', () => {
     expect(sim.zones).toHaveLength(0);
   });
 });
+
+describe('2.9.2', () => {
+  it('진화 SLUGGER: 껌 공은 적중 시 2개로 갈라지고 더 늘지 않는다', () => {
+    const { sim, me } = scene('slugger', [[6, 7.5], [9, 9]], { evolved: true });
+    me.superCharge = 1;
+    tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
+    let max = 0;
+    for (let i = 0; i < 60; i++) {
+      run(sim, 1);
+      max = Math.max(max, sim.projectiles.length);
+    }
+    expect(max).toBe(2);
+  });
+});
