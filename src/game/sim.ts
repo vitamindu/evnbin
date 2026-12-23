@@ -247,7 +247,7 @@ export interface ShotSpec {
   gust?: NonNullable<AttackDef['gust']>;
   storm?: NonNullable<SuperDef['storm']>;
   aura?: NonNullable<SuperDef['aura']>;
-  fullAmmo?: NonNullable<AttackDef['fullAmmo']>;
+  smash?: NonNullable<AttackDef['smash']>;
   /** 복사 궁극기 효과 출처 */
   superSourceId?: FighterId;
 }
@@ -323,7 +323,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.bundle ? { bundle: a.bundle } : {}),
     ...(a.boomerang ? { boomerang: a.boomerang } : {}),
     ...(a.gust ? { gust: a.gust } : {}),
-    ...(a.fullAmmo ? { fullAmmo: a.fullAmmo } : {}),
+    ...(a.smash ? { smash: a.smash } : {}),
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
     ...(a.puddle ? { puddle: a.puddle } : {}),
@@ -484,6 +484,7 @@ export class Sim implements SimView {
       };
       if (this.match.mode === 'crystal') f.crystals = 0;
       if (f.evolved && f.fighterId === 'orbit') f.heavyRocketAtTick = secToTicks(EVOLUTION_ABILITY.orbit.loadSec);
+      if (f.fighterId === 'slugger') f.smashAtTick = secToTicks(getFighter('slugger').attack.smash!.loadSec);
       this.addUnit(f);
     }
     // 공은 파이터 다음에 만든다: 파이터 id는 명단 순서대로 1, 2, 3…이어야 한다(src/net/roster.ts)
@@ -909,6 +910,7 @@ export class Sim implements SimView {
     f.moving = false;
     if (f.spinUntilTick !== undefined) this.stepSpin(f);
     // 진화 ORBIT: 15초마다 강력 로켓 장전(장전돼 있는 동안은 기다린다)
+    if (f.smashAtTick !== undefined && !f.smashReady && this.tick >= f.smashAtTick) f.smashReady = true;
     if (f.heavyRocketAtTick !== undefined && !f.heavyRocketReady && this.tick >= f.heavyRocketAtTick) {
       f.heavyRocketReady = true;
       this.events.push({ type: 'heavyRocketReady', unitId: f.id });
@@ -1159,9 +1161,11 @@ export class Sim implements SimView {
       }
     }
     else {
-      // SLUGGER: 가득 찬 상태에서 휘두르면 홈런(밀쳐 내기, 진화하면 기절)
-      if (spec.fullAmmo && f.ammo >= f.maxAmmo - EPS) {
-        spec.knockback = spec.fullAmmo.knockback;
+      // SLUGGER: 풀 스매시가 장전돼 있으면 이번 휘두르기가 밀쳐 낸다
+      if (spec.smash && f.smashReady) {
+        spec.knockback = spec.smash.knockback;
+        f.smashReady = false;
+        f.smashAtTick = this.tick + secToTicks(spec.smash.loadSec);
       }
       f.ammo = Math.max(0, f.ammo - 1);
       if (f.heavyRocketReady && !superSourceId && spec.kind === 'burst') {
@@ -1191,7 +1195,7 @@ export class Sim implements SimView {
     // VELIKA 평타: 선딜(windupSec) 동안 범위를 보여 준 뒤 시작 순간의 위치·방향으로 판정한다
     if (!isSuper && spec.kind === 'melee' && def.attack.windupSec) {
       const fireTick = this.tick + Math.max(1, secToTicks(def.attack.windupSec));
-      f.sweep = { fireTick, from: { ...f.pos }, dir, ...(spec.fullAmmo ? { knockback: spec.knockback } : {}) };
+      f.sweep = { fireTick, from: { ...f.pos }, dir, ...(spec.smash ? { knockback: spec.knockback } : {}) };
       f.nextAttackTick = Math.max(f.nextAttackTick ?? 0, fireTick);
       if (def.hookKit) this.events.push({ type: 'velikaSweepWarn', unitId: f.id, from: { ...f.pos }, dir, range: spec.range, arc: spec.spreadDeg, outerFrom: spec.outer?.from ?? spec.range, startTick: this.tick, fireTick });
       return;
@@ -4700,6 +4704,10 @@ export class Sim implements SimView {
       u.skillReadyTick = undefined;
       u.revealedUntil = 0;
       u.inBush = isInBush(this.grid, u.pos);
+      if (u.smashAtTick !== undefined) {
+        u.smashReady = false;
+        u.smashAtTick = this.tick + secToTicks(getFighter('slugger').attack.smash!.loadSec);
+      }
       if (u.heavyRocketAtTick !== undefined) {
         u.heavyRocketReady = false;
         u.heavyRocketAtTick = this.tick + secToTicks(EVOLUTION_ABILITY.orbit.loadSec);

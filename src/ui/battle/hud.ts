@@ -44,7 +44,6 @@ interface UnitBar {
   lag: HTMLElement;
   num: HTMLElement;
   ammo: { box: HTMLElement; segs: HTMLElement[]; vals: number[] } | null;
-  smash: { box: HTMLElement; bar: HTMLElement; v: number } | null;
   /** 크리스탈 러시: 들고 있는 크리스탈 수(머리 위) */
   gems: HTMLElement;
   gemNum: HTMLElement;
@@ -244,7 +243,6 @@ export class BattleHud {
     guard.hidden = true;
     children.push(el('div', 'ub-bar-wrap', [el('div', 'ub-bar', [lag, fill, num]), guard]));
     let ammo: UnitBar['ammo'] = null;
-    let smash: UnitBar['smash'] = null;
     if (isMe && u.type === 'fighter') {
       const segs: HTMLElement[] = [];
       const cells: HTMLElement[] = [];
@@ -256,18 +254,12 @@ export class BattleHud {
       const box = el('div', 'ub-ammo', cells);
       ammo = { box, segs, vals: segs.map(() => -1) };
       children.push(box);
-      // SLUGGER: 풀 스매시 게이지(탄창이 가득 차면 다음 휘두르기가 풀 스매시)
-      if (u.fighterId === 'slugger') {
-        const bar = el('b');
-        smash = { box: el('div', 'ub-smash', [bar, el('span', '', ['풀 스매시'])]), bar, v: -1 };
-        children.push(smash.box);
-      }
     }
     const cls = `ub ${isMe ? 'is-me' : ally ? 'is-ally' : 'is-enemy'} is-${u.type}`;
     const root = el('div', cls, [el('div', 'ub-in', children)]);
     root.hidden = true;
     this.barLayer.append(root);
-    return { id: u.id, root, fill, lag, num, ammo, smash, gems, gemNum, gemCount: 0, guard, guardOn: false, nameEl, nameText: name ?? '', cc: null, hp: -1, maxHp: -1, x: NaN, y: NaN, shown: false, seen: 0 };
+    return { id: u.id, root, fill, lag, num, ammo, gems, gemNum, gemCount: 0, guard, guardOn: false, nameEl, nameText: name ?? '', cc: null, hp: -1, maxHp: -1, x: NaN, y: NaN, shown: false, seen: 0 };
   }
 
   private updateBar(s: BattleLike, u: Unit, ally: boolean) {
@@ -338,15 +330,6 @@ export class BattleHud {
       b.gemCount = carried;
       b.gems.hidden = carried <= 0;
       b.gemNum.textContent = String(carried);
-    }
-
-    if (b.smash && u.type === 'fighter') {
-      const v = Math.round(Math.max(0, Math.min(1, u.ammo / u.maxAmmo)) * 50) / 50;
-      if (v !== b.smash.v) {
-        b.smash.v = v;
-        b.smash.bar.style.transform = `scaleX(${v})`;
-        b.smash.box.classList.toggle('is-full', v >= 1);
-      }
     }
 
     if (b.ammo && u.type === 'fighter') {

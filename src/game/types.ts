@@ -63,6 +63,9 @@ export interface Fighter extends UnitBase {
   heavyRocketReady?: boolean;
   /** 진화 ORBIT: 이 틱에 다음 강력 로켓이 장전된다(장전돼 있는 동안은 의미 없음). 충전 표시용 */
   heavyRocketAtTick?: number;
+  /** SLUGGER 풀 스매시 장전됨 / 장전되는 틱(충전 표시용) */
+  smashReady?: boolean;
+  smashAtTick?: number;
   /** 0..maxAmmo. 소수 부분 = 다음 칸 재장전 진행도 */
   ammo: number;
   maxAmmo: number;

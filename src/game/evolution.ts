@@ -17,9 +17,8 @@ export interface EvolvedLike {
   arcadeSpeed?: boolean;
   /** BOOMER: 회전 베기가 끝나는 틱(이 틱 전까지 회전 중) */
   spinUntilTick?: number;
-  /** SLUGGER: 탄창이 가득 찼는지(이동 속도 증가) */
-  ammo?: number;
-  maxAmmo?: number;
+  /** SLUGGER: 풀 스매시 장전됨(이동 속도 증가) */
+  smashReady?: boolean;
 }
 
 const isEv = (f: EvolvedLike, id: FighterId): boolean => f.evolved === true && f.fighterId === id;
@@ -46,8 +45,8 @@ export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number, tick?: num
     v *= getFighter('boomer').super.spin!.speedMult;
     if (isEv(f, 'boomer')) v *= EVOLUTION_ABILITY.boomer.moveSpeedMult;
   }
-  // SLUGGER: 탄창이 가득 차 있으면 빨라진다
-  if (f.fighterId === 'slugger' && f.ammo !== undefined && f.maxAmmo !== undefined && f.ammo >= f.maxAmmo - 1e-6) v *= getFighter('slugger').attack.fullAmmo!.speedMult;
+  // SLUGGER: 풀 스매시가 장전돼 있으면 빨라진다
+  if (f.fighterId === 'slugger' && f.smashReady) v *= getFighter('slugger').attack.smash!.speedMult;
   // 진화한 ARCADE의 영역 안(자신·아군 모두): +25%. 곱셈으로 합친다
   if (f.arcadeSpeed) v *= EVOLUTION_ABILITY.arcade.moveSpeedMult;
   return v;
