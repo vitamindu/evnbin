@@ -3991,7 +3991,7 @@ export class Sim implements SimView {
     const life = gustTravelSec(spec.range, g) + g.linger;
     this.castZone(f, spec, f.pos, { radius: spec.range, duration: life, slow: 0, dps: 0 }, {
       look: g.look,
-      gust: { dir, arc: spec.spreadDeg, speed: g.speed, ...(g.crawl ? { crawl: g.crawl } : {}), depth: g.depth, damage: spec.damage, every: Math.max(1, secToTicks(g.interval)), maxHits: g.maxHits },
+      gust: { dir, arc: spec.spreadDeg, speed: g.speed, ...(g.near ? { near: g.near } : {}), ...(g.crawl ? { crawl: g.crawl } : {}), depth: g.depth, damage: spec.damage, every: Math.max(1, secToTicks(g.interval)), maxHits: g.maxHits },
     });
   }
 
@@ -4010,7 +4010,7 @@ export class Sim implements SimView {
       if (!hasLineOfSight(this.grid, z.pos, u.pos)) continue;
       const key = `${z.id}:${u.id}`;
       const rec = this.gustHits.get(key);
-      if (rec && (rec.n >= g.maxHits || this.tick - rec.tick < g.every)) continue;
+      if (rec && (rec.n >= (g.near && d < g.near.dist ? g.near.maxHits : g.maxHits) || this.tick - rec.tick < g.every)) continue;
       this.gustHits.set(key, { n: (rec?.n ?? 0) + 1, tick: this.tick });
       this.damage(u, g.damage, z.ownerId, z.isSuper ?? false, z.superSourceId);
     }

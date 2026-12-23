@@ -483,7 +483,7 @@ export interface Zone {
   /** 특수 지대(MIST 구름·장막, DUNE 모래폭풍). 없으면 일반 지대 */
   look?: 'sand' | 'mist' | 'aura' | 'storm';
   /** DUNE·MIST 평타: pos에서 dir 방향 arc도 부채꼴이 speed로 radius까지 퍼진다(띠 두께 depth) */
-  gust?: { dir: number; arc: number; speed: number; crawl?: { dist: number; speed: number }; depth: number; damage: number; every: number; maxHits: number };
+  gust?: { dir: number; arc: number; speed: number; crawl?: { dist: number; speed: number }; near?: { dist: number; maxHits: number }; depth: number; damage: number; every: number; maxHits: number };
   bornTick?: number;
   /** 시전자를 따라다닌다(MIST 궁극기) */
   followOwner?: boolean;
