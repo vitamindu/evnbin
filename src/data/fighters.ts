@@ -1515,11 +1515,11 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 0,
       burstInterval: 0,
       projectileSpeed: 7,
-      range: 12,
+      range: 36, // 2.9.3: 지속시간 3배(12 → 36칸, 약 5.1초)
       breaksWalls: false,
       knockback: 0,
       pierce: true,
-      bounces: 5,
+      bounces: 15, // 지속시간 3배에 맞춰 튕김 횟수도 3배
       projectileRadius: 0.5145, // 2.9.2: −30%(0.735 → 0.5145)
     },
   },

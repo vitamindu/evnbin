@@ -1554,7 +1554,8 @@ export class BattleView {
       case 'melee': {
         const spread = THREE.MathUtils.degToRad(kindOverride === 'melee' ? 360 : Math.max(8, d.spreadDeg));
         // 로컬 +x 방향을 중심으로 한 부채꼴 (평면 → 회전 후 월드 +x)
-        flat(new THREE.CircleGeometry(range, 40, -spread / 2, spread));
+        // 아주 멀리 튕겨 다니는 공(SLUGGER 36칸)은 조준 표시를 12칸까지만 그린다
+        flat(new THREE.CircleGeometry(Math.min(range, 12), 40, -spread / 2, spread));
         break;
       }
       case 'burst':
