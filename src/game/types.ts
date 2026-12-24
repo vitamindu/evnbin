@@ -89,6 +89,8 @@ export interface Fighter extends UnitBase {
   /** Chainer 궁극기로 복사한 파이터. 만료 때 지운다 */
   copiedSuperId?: FighterId;
   copiedSuperExpiresTick?: number;
+  /** 넉백 중에도 이어지는 연사(넉백이 끝나면 action으로 돌아간다) */
+  heldBurst?: Extract<FighterAction, { kind: 'burst' }>;
   /** VELIKA E(닻 갈고리): 이 틱 전까지 벽에 붙어 있다(ATTACHED). 이동 불가·평타 가능, 이 안에 E를 누르면 E2 돌진. 없으면 붙어 있지 않다 */
   /** VELIKA 평타 선딜: fireTick에 판정. from은 매 틱 시전자 위치로 갱신(따라감), dir은 누른 순간 고정. 기절하면 취소 */
   sweep?: { fireTick: number; from: Vec2; dir: number; knockback?: number; charged?: boolean; retried?: boolean };

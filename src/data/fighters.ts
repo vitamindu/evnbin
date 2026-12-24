@@ -1520,7 +1520,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.2,
       superChargePerHit: 0.1,
-      windupSec: 0.7,
+      windupSec: 0.15,
       smash: { loadSec: 4, knockback: 1.5, speedMult: 1.12 },
     },
     super: {
@@ -1741,7 +1741,7 @@ export const FIGHTERS: readonly FighterDef[] = [
         spawnDist: 1.3,
         firstDelay: 1,
         respawn: 4,
-        drone: { hp: 1400, radius: 0.3, speed: 2.6, damage: 300, interval: 1, reach: 0.5 }, // 11레벨 체력 2800·피해 600
+        drone: { hp: 750, radius: 0.3, speed: 2.6, damage: 300, interval: 1, reach: 0.5 }, // 11레벨 체력 2800·피해 600
       },
     },
   },

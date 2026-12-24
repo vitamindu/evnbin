@@ -104,6 +104,8 @@ export class OnlineSession implements BattleLike {
   private meOffset: Vec2 = { x: 0, y: 0 };
   /** meOffset이 돌진 시작 보정이라 더 멀리·더 빨리 줄이는 중 */
   private offsetDash = false;
+  /** 서버에서는 이미 죽었지만 화면 시간이 아직 거기까지 오지 않았다 */
+  private death: { ack: number; server: Fighter; tick: number } | null = null;
   private meShown: Vec2 | null = null;
   private meMode: 'pred' | 'remote' | null = null;
   private readonly netStats: NetStats = {
@@ -254,7 +256,11 @@ export class OnlineSession implements BattleLike {
     if (this.predictor) {
       const wasActive = this.predictor.active;
       const server = snap.units.find((u) => u.id === this.playerId);
-      const corr = this.predictor.reconcile(snap.ack, server?.type === 'fighter' ? server : undefined, snap.tick);
+      const me = server?.type === 'fighter' ? server : undefined;
+      // 내 죽음은 화면 시간(탄이 실제로 닿아 보이는 때)에 맞춘다. 그때까지는 계속 예측해 움직인다
+      const dying = !!me && !me.alive && this.predictor.active;
+      this.death = dying ? (this.death ?? { ack: snap.ack, server: me, tick: snap.tick }) : null;
+      const corr = dying ? null : this.predictor.reconcile(snap.ack, me, snap.tick);
       if (corr && wasActive && this.meMode === 'pred') {
         const d = Math.hypot(corr.x, corr.y);
         if (d > 1e-4) {
@@ -293,6 +299,7 @@ export class OnlineSession implements BattleLike {
     this.clock.reset();
     this.eventQueue.length = 0;
     this.predictor?.reset();
+    this.death = null;
     this.started = false;
   }
 
@@ -337,6 +344,11 @@ export class OnlineSession implements BattleLike {
     if (latest && this.renderTick > latest.tick) {
       this.netStats.extrapolatedTicks++;
       if (this.renderTick > latest.tick + MAX_EXTRAPOLATE) this.renderTick = latest.tick + MAX_EXTRAPOLATE;
+    }
+
+    if (this.death && this.renderTick >= this.death.tick) {
+      this.predictor?.reconcile(this.death.ack, this.death.server, this.death.tick);
+      this.death = null;
     }
 
     this.current = this.buildState();
