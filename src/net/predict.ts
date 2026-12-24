@@ -40,7 +40,7 @@ export function isPredictable(f: Fighter | undefined, predictDash = true, tick?:
   if (!f || !f.alive) return false;
   const attached = tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick;
   if (isHookAction(f.action) || attached) return predictDash;
-  return f.action === null || f.action.kind === 'burst' || (predictDash && isDashAction(f.action));
+  return f.action === null || f.action.kind === 'burst' || f.action.kind === 'knockback' || (predictDash && isDashAction(f.action));
 }
 
 /**
@@ -179,6 +179,13 @@ export function stepMove(grid: Grid, pos: Vec2, radius: number, moveSpeed: numbe
   return { pos: next, moved: Math.hypot(next.x - pos.x, next.y - pos.y) > 1e-4, dir: angleOf(m) };
 }
 
+/**
+ * 넉백 상태(서버 action과 같은 값).
+ * 서버는 넉백 중 이동 입력을 무시하지만, 예측은 입력 이동을 그대로 두고 밀려나는 것만 얹는다. 입력까지 버리면
+ * 화면에서 앞서 가 있던 거리(왕복 지연만큼)가 한꺼번에 사라져 뒤로 빨려 들어가 보인다(기절·속박 중 처리와 같은 원리)
+ */
+export type Knock = Extract<NonNullable<Fighter['action']>, { kind: 'knockback' }>;
+
 export class Predictor {
   /** 예측한 현재 위치(active일 때만 의미 있음) */
   pos: Vec2 = { x: 0, y: 0 };
@@ -206,6 +213,8 @@ export class Predictor {
   private lockFacing = false;
   /** 돌진 예측 중이면 그 상태(이동 입력은 무시하고 틱마다 돌진이 진행) */
   private dash: DashState | null = null;
+  /** 넉백 중이면 그 상태 */
+  private knock: Knock | null = null;
   /** VELIKA 서버 권위 이동 예측 중이면 그 상태 */
   private hook: HookMove | null = null;
 
@@ -240,6 +249,7 @@ export class Predictor {
     this.moving = false;
     this.dash = null;
     this.hook = null;
+    this.knock = null;
     this.boostUntil = undefined;
     this.arcadeSpeed = false;
     this.smashReady = false;
@@ -250,6 +260,13 @@ export class Predictor {
   /** 지금 돌진을 예측하고 있는가 */
   get dashing(): boolean {
     return this.dash !== null || this.hook !== null;
+  }
+
+  /** T틱이 넉백 중이면 밀려난 만큼 더 옮긴 위치 */
+  private knockStep(pos: Vec2, T: number | undefined): Vec2 {
+    const k = this.knock;
+    if (!k || T === undefined || T > k.untilTick) return pos;
+    return moveCircle(this.grid, pos, this.radius, k.vx * TICK_DT, k.vy * TICK_DT);
   }
 
   /** 이번 틱 입력을 보냈다: 기록하고 바로 움직인다 */
@@ -274,7 +291,7 @@ export class Predictor {
       return;
     }
     const r = stepMove(this.grid, this.pos, this.radius, this.speedAt(this.tickOf(this.pending.length - 1)), move);
-    this.pos = r.pos;
+    this.pos = this.knockStep(r.pos, this.tickOf(this.pending.length - 1));
     this.moving = r.moved;
     if (r.dir !== null && !this.lockFacing) this.facing = r.dir;
   }
@@ -297,6 +314,7 @@ export class Predictor {
       this.moving = false;
       this.dash = null;
       this.hook = null;
+      this.knock = null;
       return null;
     }
     let dash = dashStateOf(server);
@@ -305,6 +323,7 @@ export class Predictor {
     let p = { ...server.pos };
     let facing = server.facing;
     let moving = server.moving;
+    this.knock = server.action?.kind === 'knockback' ? server.action : null;
     for (const [i, inp] of this.pending.entries()) {
       if (hook) {
         const r = stepHookMove(this.grid, p, this.radius, hook, this.tickOf(i));
@@ -322,7 +341,7 @@ export class Predictor {
         continue;
       }
       const r = stepMove(this.grid, p, this.radius, this.speedAt(this.tickOf(i)), inp.move);
-      p = r.pos;
+      p = this.knockStep(r.pos, this.tickOf(i));
       moving = r.moved;
       if (r.dir !== null && !this.lockFacing) facing = r.dir;
     }
