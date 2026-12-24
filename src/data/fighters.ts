@@ -1666,7 +1666,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '멈추면 늦어. 같이 달려!',
     palette: { primary: '#ffd23f', secondary: '#24305e', accent: '#38d6ff', skin: '#e8b791', dark: '#161a30' },
     hp: 3200, // 11레벨 6400
-    moveSpeed: 2.3375, // 2.10.2: −15%(2.75)
+    moveSpeed: 2.688, // 2.10.2: −15%, 2.10.3: +15%
     superChargeMoving: 0.0175, // 움직이는 동안 약 57초면 가득(2.10.2: −30%)
     attack: {
       name: 'Quad Zap',
