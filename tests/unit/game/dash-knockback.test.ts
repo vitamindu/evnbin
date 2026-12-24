@@ -201,7 +201,7 @@ describe('넉백', () => {
     expect(ofType(after, 'attack').filter((e) => e.unitId === me.id)).toHaveLength(1);
   }));
 
-  it('넉백은 연사를 끊는다', () => {
+  it('넉백을 맞아도 연사는 끊기지 않는다(패치 2.10.4)', () => {
     const sim = makeSim(testMap(24, 9, [[8, 4, 'A'], [10, 4, 'Z']]), [
       { id: 'volley', team: 0 },
       { id: 'rivet', team: 1 },
@@ -220,7 +220,7 @@ describe('넉백', () => {
       tick(sim);
       for (const q of sim.projectiles) if (q.ownerId === me!.id && !seen.has(q.id)) newShots++;
     }
-    expect(newShots).toBe(0);
+    expect(newShots).toBeGreaterThan(0);
     expect(me!.action).toBeNull();
   });
 

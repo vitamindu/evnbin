@@ -1007,6 +1007,10 @@ export class Sim implements SimView {
     }
     if (f.action?.kind === 'knockback') {
       f.inBush = isInBush(this.grid, f.pos);
+      if (f.heldBurst) {
+        this.continueBurst(f, f.heldBurst);
+        if (f.heldBurst.remaining <= 0) f.heldBurst = undefined;
+      }
       return;
     }
     if (f.action?.kind === 'dash') {
@@ -3126,6 +3130,7 @@ export class Sim implements SimView {
    * VELIKA의 갈고리 비행·E2 돌진·R 도약은 여기서 정리한다(E는 끝나고 쿨다운이 시작, R 도약은 영역 없이 취소)
    */
   private breakAction(u: Fighter) {
+    u.heldBurst = undefined; // 기절·속박 등 진짜 끊기는 넉백 중이던 연사도 버린다
     const a = u.action;
     if (!a || a.kind === 'pull') return;
     if (a.kind === 'dash' && a.unstoppable) return; // CASK 굴러가기: 기절·속박에도 계속
@@ -4821,6 +4826,7 @@ export class Sim implements SimView {
     u.empowerLeft = undefined;
     u.cageQ2 = undefined;
     u.sweep = undefined;
+    u.heldBurst = undefined;
     // MITE: 죽거나 부활하면 머리가 다시 있다(이미 던진 머리 개체는 남아 있을 수 있다)
     u.headless = undefined;
   }
@@ -4911,7 +4917,10 @@ export class Sim implements SimView {
     const speed = acc.distance / (KNOCKBACK_TICKS * TICK_DT);
     const k: KnockState = { vx: (ux / sl) * speed, vy: (uy / sl) * speed, untilTick: this.tick + KNOCKBACK_TICKS };
     if (u.type === 'fighter') {
+      // 밀려나도 쏘던 연사는 끊기지 않는다(패치 2.10.4)
+      const burst = u.action?.kind === 'burst' ? u.action : u.heldBurst;
       this.breakAction(u);
+      u.heldBurst = burst;
       // 벽에 붙어 있다가 밀려나면 E가 끝난다
       const kit = getFighter(u.fighterId).hookKit;
       if (kit && u.hookAttachedUntilTick !== undefined) this.endHook(u, getFighter(u.fighterId), 'interrupt', kit.skillCooldown);
@@ -4927,8 +4936,10 @@ export class Sim implements SimView {
     const k = knockOf(u);
     if (!k) return;
     if (this.tick > k.untilTick) {
-      if (u.type === 'fighter') u.action = null;
-      else (u as SimDummy).knock = null;
+      if (u.type === 'fighter') {
+        u.action = u.heldBurst ?? null;
+        u.heldBurst = undefined;
+      } else (u as SimDummy).knock = null;
       return;
     }
     u.pos = moveCircle(this.grid, u.pos, u.radius, k.vx * TICK_DT, k.vy * TICK_DT);
