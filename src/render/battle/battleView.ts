@@ -810,6 +810,7 @@ export class BattleView {
     if (owner?.type !== 'fighter') return false;
     const d = getFighter(owner.fighterId);
     // FLINT는 한 발씩 쏘는 spread라 콩알이 아니라 보통 탄으로 그린다
+    if (!isSuper && d.attack.scatter) return true; // VOLTA: 둥근 탄
     return (isSuper ? d.super : d.attack).kind === 'spread' && !d.attack.charge;
   }
 
@@ -1566,6 +1567,13 @@ export class BattleView {
     switch (kind) {
       case 'spread':
       case 'melee': {
+        // FLINT·PARCEL: 한 발이 곧게 나가므로 일자 표시
+        if (('charge' in d && d.charge) || ('hop' in d && d.hop)) {
+          const geo = new THREE.PlaneGeometry(range, 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0.35);
+          geo.translate(range / 2, 0, 0);
+          flat(geo);
+          break;
+        }
         const spread = THREE.MathUtils.degToRad(kindOverride === 'melee' ? 360 : Math.max(8, d.spreadDeg));
         // 로컬 +x 방향을 중심으로 한 부채꼴 (평면 → 회전 후 월드 +x)
         // 아주 멀리 튕겨 다니는 공(SLUGGER 36칸)은 조준 표시를 12칸까지만 그린다
@@ -1574,6 +1582,12 @@ export class BattleView {
       }
       case 'burst':
       case 'dash': {
+        // VOLTA: 흩뿌리는 평타는 RIVET처럼 부채꼴
+        if (kind === 'burst' && 'scatter' in d && d.scatter) {
+          const sc = THREE.MathUtils.degToRad(d.spreadDeg);
+          flat(new THREE.CircleGeometry(range, 40, -sc / 2, sc));
+          break;
+        }
         // CASK 산탄 두 번: 한 번에 나가는 volleySize발의 부채꼴(spreadDeg) 전체를 사거리까지 보여 준다
         if (kind === 'burst' && 'volleySize' in d && d.volleySize && d.volleySize > 1) {
           const vs = THREE.MathUtils.degToRad(d.spreadDeg);

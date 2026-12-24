@@ -153,7 +153,7 @@ export interface Fighter extends UnitBase {
 }
 
 export type FighterAction =
-  | { kind: 'burst'; remaining: number; nextTick: number; dir: number; isSuper: boolean; superSourceId?: FighterId }
+  | { kind: 'burst'; remaining: number; nextTick: number; dir: number; /** VOLTA: 탄 자리 순서 */ order?: number[]; isSuper: boolean; superSourceId?: FighterId }
   | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean }
   | { kind: 'chainDash'; dir: number; remaining: number; speed: number }
   /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
