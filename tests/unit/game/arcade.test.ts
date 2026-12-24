@@ -55,12 +55,12 @@ function place(sim: Sim, me: Fighter, x: number, y: number) {
 }
 
 describe('ARCADE 스탯·분류', () => {
-  it('딜러·버프형, 11레벨 체력 9900(탱커 10000 미만), 이동 2.07(2.4.1: 2.3 → 1.38(60%), 이후 ×1.5), 탱커도 이동기도 아니다', () => {
+  it('딜러·버프형, 11레벨 체력 9900(탱커 10000 미만), 이동 1.5525(2.10.1: 2.07에서 −25%), 탱커도 이동기도 아니다', () => {
     expect(ARCADE.group).toBe('dealer');
     expect(ARCADE.hp).toBe(4950);
     expect(ARCADE.hp * powerMult(11)).toBe(9900);
     expect(isTankByHp('arcade')).toBe(false);
-    expect(ARCADE.moveSpeed).toBe(2.07);
+    expect(ARCADE.moveSpeed).toBe(1.5525);
     expect(hasMobilitySkill(ARCADE)).toBe(false);
   });
 
