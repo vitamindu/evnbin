@@ -83,3 +83,13 @@
 - **예측**: `src/net/predict.ts` `Predictor`가 `effectiveMoveSpeed(f, base, tick)`을 쓴다(진화 여부는 생성자 5번째 인자, GRIZZLE 증가 끝 틱·서버 틱은 `reconcile(ack, server, tick)`로 받음). 둔화·지대 감속은 예전부터 예측하지 않는다(서버가 보정).
 - **가짜 계정·세션**(`?fakeonline`): 가짜 계정이 `evolveFighter`(공용 코인 5000개, 관리자 무료)와 `evolved`를 저장하고, 가짜 경기는 내 진화 여부를 명단에 싣는다.
 - 테스트: `tests/evolution.spec.ts`(E2E), `tests/unit/net/predictEvolved.test.ts`.
+
+## 2.9.0 이후 추가 파이터의 진화 능력
+| 파이터 | 진화 능력 |
+|---|---|
+| SLUGGER | 궁극기 껌 공이 적을 맞히면 두 갈래(±25°)로 분열(최대 2개) |
+| DUNE | 모래폭풍 지속 +3초 |
+| MIST | 궁극기 향 장막 반경 +25% |
+| FLINT | 달궈진 탄이 처음 빗나가면 한 번 유지 |
+| VOLTA | 질주 중인 자신·아군의 재장전 속도 +30% |
+| PARCEL | 배송 거점의 드론 2기 |

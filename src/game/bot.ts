@@ -408,6 +408,11 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       const at = { x: f.pos.x + ((target.pos.x - f.pos.x) / Math.max(1e-6, d)) * CABINET_FORWARD, y: f.pos.y + ((target.pos.y - f.pos.y) / Math.max(1e-6, d)) * CABINET_FORWARD };
       return jitteredAim(sim, f.pos, at, CABINET_FORWARD / c.maxAimRange);
     }
+    case 'rush':
+      // 질주(VOLTA): 교전 거리거나 물러날 때
+      return retreating || d <= def.attack.range ? null : undefined;
+    case 'depot':
+      return !retreating && d <= 9 ? jitteredAim(sim, f.pos, target.pos, 0.3) : undefined;
     case 'storm':
       // 모래폭풍(DUNE): 적이 가까우면 자기 주변(적 쪽으로 조금)에 편다
       return d <= def.attack.range + 2 ? jitteredAim(sim, f.pos, target.pos, 0.3) : undefined;

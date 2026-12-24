@@ -199,6 +199,8 @@ export class Predictor {
   private arcadeSpeed = false;
   /** 마지막 서버 상태에서 SLUGGER 풀 스매시가 장전됐는가(이동 속도 +12%) */
   private smashReady = false;
+  /** 마지막 서버 상태의 VOLTA 질주 */
+  private haste: { hasteUntilTick: number; hasteMult: number } | undefined;
   private serverTick: number | undefined;
   /** 마지막 서버 상태가 연사(burst)·돌진 중이면 방향은 서버 값을 따른다 */
   private lockFacing = false;
@@ -223,8 +225,8 @@ export class Predictor {
 
   /** 서버가 그 틱에 쓰는 이동속도(진화 반영, 둔화 제외). tick = 그 입력이 서버에서 처리될 틱 */
   private speedAt(tick: number | undefined): number {
-    if (!this.evolved && !this.arcadeSpeed && !this.smashReady) return this.moveSpeed;
-    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: this.evolved, ...(this.smashReady ? { smashReady: true } : {}), ...(this.arcadeSpeed ? { arcadeSpeed: true } : {}), ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
+    if (!this.evolved && !this.arcadeSpeed && !this.smashReady && this.haste === undefined) return this.moveSpeed;
+    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: this.evolved, ...(this.smashReady ? { smashReady: true } : {}), ...(this.haste ?? {}), ...(this.arcadeSpeed ? { arcadeSpeed: true } : {}), ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
   }
 
   /** 아직 서버가 처리하지 않은 i번째 입력(0부터)이 처리될 틱 추정 */
@@ -241,6 +243,7 @@ export class Predictor {
     this.boostUntil = undefined;
     this.arcadeSpeed = false;
     this.smashReady = false;
+    this.haste = undefined;
     this.serverTick = undefined;
   }
 
@@ -285,6 +288,7 @@ export class Predictor {
     this.boostUntil = server?.speedBoostUntilTick;
     this.arcadeSpeed = !!server?.arcadeSpeed;
     this.smashReady = !!server?.smashReady;
+    this.haste = server?.hasteUntilTick !== undefined ? { hasteUntilTick: server.hasteUntilTick, hasteMult: server.hasteMult ?? 1 } : undefined;
     while (this.pending.length && this.pending[0]!.seq <= ack) this.pending.shift();
     const wasActive = this.active;
     const before = { ...this.pos };

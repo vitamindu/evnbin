@@ -22,7 +22,7 @@ export type EntityId = number;
 export type ControllerKind = 'player' | 'bot';
 
 /** 연습용 더미의 행동 */
-export type DummyBehavior = 'idle' | 'patrol' | 'turret' | 'golem' | 'head' | 'cabinet';
+export type DummyBehavior = 'idle' | 'patrol' | 'turret' | 'golem' | 'head' | 'cabinet' | 'depot' | 'drone';
 
 /** 피해를 받을 수 있는 개체의 공통 필드 */
 export interface UnitBase {
@@ -63,6 +63,13 @@ export interface Fighter extends UnitBase {
   heavyRocketReady?: boolean;
   /** 진화 ORBIT: 이 틱에 다음 강력 로켓이 장전된다(장전돼 있는 동안은 의미 없음). 충전 표시용 */
   heavyRocketAtTick?: number;
+  /** FLINT: 다음 평타가 달궈짐 / 진화: 빗나가 한 번 되살린 상태 */
+  charged?: boolean;
+  chargeRetried?: boolean;
+  /** VOLTA 질주: 이 틱 전까지 빨라진다. reload = 진화한 VOLTA가 준 재장전 증가 */
+  hasteUntilTick?: number;
+  hasteMult?: number;
+  hasteReload?: boolean;
   /** SLUGGER 풀 스매시 장전됨 / 장전되는 틱(충전 표시용) */
   smashReady?: boolean;
   smashAtTick?: number;
@@ -84,7 +91,7 @@ export interface Fighter extends UnitBase {
   copiedSuperExpiresTick?: number;
   /** VELIKA E(닻 갈고리): 이 틱 전까지 벽에 붙어 있다(ATTACHED). 이동 불가·평타 가능, 이 안에 E를 누르면 E2 돌진. 없으면 붙어 있지 않다 */
   /** VELIKA 평타 선딜: fireTick에 판정. from은 매 틱 시전자 위치로 갱신(따라감), dir은 누른 순간 고정. 기절하면 취소 */
-  sweep?: { fireTick: number; from: Vec2; dir: number; knockback?: number };
+  sweep?: { fireTick: number; from: Vec2; dir: number; knockback?: number; charged?: boolean; retried?: boolean };
   hookAttachedUntilTick?: number;
   /** VELIKA E: 갈고리가 박힌 벽 위의 점(벽에 붙은 동안, 끌려가는 동안 사슬 표시용) */
   hookAnchor?: Vec2;
@@ -187,6 +194,8 @@ export interface Dummy extends UnitBase {
   chaseTargetId?: EntityId;
   /** 폭탄 포탑(MORTAR): behavior 'turret'+ownerId인 것 중 5초마다 포물선 포탄을 쏘는 쪽. expireTick에 사라진다 */
   battery?: true;
+  /** drone: 자기 거점 id */
+  depotId?: EntityId;
 }
 
 export type Unit = Fighter | Dummy;
@@ -195,6 +204,14 @@ export type Unit = Fighter | Dummy;
 export interface Projectile {
   /** 진화 SLUGGER: 이미 갈라진 껌 공 */
   forked?: boolean;
+  /** FLINT: 달궈진 탄. retried = 진화로 이미 한 번 되살린 탄 */
+  charged?: boolean;
+  retried?: boolean;
+  /** FLINT 궁극기: base 방향 둘레로 흔들린다 */
+  wobble?: { base: number; amp: number; freq: number; age: number };
+  slow?: { amount: number; sec: number };
+  /** PARCEL 짐가방: 끝나는 자리에서 한 번 더 튀어 터진다 */
+  hop?: { dist: number; radius: number; damage: number; flightSec: number };
   id: EntityId;
   type: 'projectile';
   ownerId: EntityId;
@@ -280,6 +297,8 @@ export interface Lob {
   startTick: number;
   /** 터지는 틱 */
   endTick: number;
+  /** PARCEL: 튀어 넘어가는 짐가방(렌더용) */
+  parcel?: true;
   /** 땅에 떨어지는 틱(있으면 그때부터 endTick까지 바닥에서 깜빡인다). 없으면 endTick에 떨어지자마자 터진다 */
   landTick?: number;
   damage: number;

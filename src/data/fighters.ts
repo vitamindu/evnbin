@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -41,6 +41,8 @@ export type AttackKind =
 
 export type SuperKind =
   | AttackKind
+  | 'rush' // 자신과 주변 아군의 이동 속도 증가(VOLTA)
+  | 'depot' // 배송 거점 설치: 드론이 나와 적을 쫓는다(PARCEL)
   | 'storm' // 조준 지점에 모래폭풍: 안의 아군은 은신(DUNE)
   | 'aura' // 시전자를 따라다니는 향 장막: 안의 적에게 피해·감속(MIST)
   | 'dash' // 조준 방향으로 긴 돌진
@@ -121,6 +123,10 @@ export interface AttackDef {
   gust?: { look: 'sand' | 'mist'; speed: number; depth: number; linger: number; interval: number; maxHits: number; near?: { dist: number; maxHits: number }; crawl?: { dist: number; speed: number } };
   /** SLUGGER 풀 스매시: loadSec초 동안 차고, 다 차면 다음 평타가 적을 knockback칸 민다. 장전돼 있는 동안 이동 속도 ×speedMult */
   smash?: { loadSec: number; knockback: number; speedMult: number };
+  /** FLINT: 평타가 맞으면 다음 탄이 달궈진다(damage 1레벨 기본값, windupSec 선딜) */
+  charge?: { damage: number; windupSec: number; radius: number };
+  /** PARCEL: 탄이 적·벽·사거리 끝에 닿으면 dist칸 더 튀어 넘어가 폭발한다 */
+  hop?: { dist: number; radius: number; damage: number; flightSec: number };
   /** boomerang(BOOMER): 돌아올 때 속도(타일/초)와 던진 뒤 사라지는 제한 시간(초). 오갈 때 적마다 한 번씩 피해(damage), 나갈 때는 벽에 막히면 바로 돌아온다 */
   boomerang?: { returnSpeed: number; lifeSec: number };
   /** 투사체 반지름(타일). 없으면 기본. 넓은 링 탄(KARIA)용 */
@@ -167,6 +173,13 @@ export interface AttackDef {
 
 export interface SuperDef {
   name: string;
+  /** FLINT: 흔들리며 날아가는 탄(amp 도, freq 라디안/초)과 맞은 적 감속 */
+  wobble?: { amp: number; freq: number };
+  slow?: { amount: number; sec: number };
+  /** rush(VOLTA): 반경 안 아군(자신 포함)의 이동 속도 ×speedMult */
+  rush?: { radius: number; duration: number; speedMult: number };
+  /** depot(PARCEL): 거점 체력·드론 능력치(1레벨 기본값) */
+  depot?: { hp: number; radius: number; spawnDist: number; firstDelay: number; respawn: number; drone: { hp: number; radius: number; speed: number; damage: number; interval: number; reach: number } };
   /** storm(DUNE): 반지름·유지 시간(초)·조준 최대 거리 */
   storm?: { radius: number; duration: number; maxAimRange: number };
   /** aura(MIST): 시전자를 따라다니는 장막. interval마다 damage(1레벨 기본값), slow 비율 감속 */
@@ -303,6 +316,8 @@ export interface FighterDef {
   hp: number;
   /** 이동 속도(타일/초) */
   moveSpeed: number;
+  /** VOLTA: 움직이는 동안 초당 차는 궁극기 */
+  superChargeMoving?: number;
   attack: AttackDef;
   super: SuperDef;
   /** Chainer 고유 동작 */
@@ -1599,6 +1614,132 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 0,
       aura: { radius: 3, duration: 5, interval: 0.5, damage: 250, slow: 0.15 }, // 11레벨 0.5초마다 500 = 초당 1000
+    },
+  },
+  {
+    id: 'flint',
+    model: { type: 'primitive' },
+    name: 'FLINT',
+    group: 'dealer',
+    tagline: '첫 불똥은 인사, 두 번째가 본론이야.',
+    palette: { primary: '#c8552d', secondary: '#3b4252', accent: '#ffb84d', skin: '#d9a47c', dark: '#1c1512' },
+    hp: 2500, // 11레벨 5000
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Spark Shot',
+      description: '멀리까지 불똥 한 발을 쏴요. 맞히면 다음 한 발이 훨씬 뜨겁게 달궈져요.',
+      kind: 'spread',
+      damage: 800, // 11레벨 1600
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 9,
+      projectileSpeed: 13,
+      ammo: 1,
+      reload: 0.9,
+      superChargePerHit: 0.17,
+      charge: { damage: 2200, windupSec: 0.3, radius: 0.27 }, // 11레벨 4400
+    },
+    super: {
+      name: 'Ember Swarm',
+      description: '불똥 드론 일곱 기가 흔들리며 날아가요. 맞은 적은 느려져요.',
+      kind: 'spread',
+      damage: 500, // 11레벨 1000
+      count: 7,
+      spreadDeg: 90,
+      burstInterval: 0,
+      projectileSpeed: 7,
+      range: 8,
+      breaksWalls: false,
+      knockback: 0,
+      wobble: { amp: 22, freq: 9 },
+      slow: { amount: 0.4, sec: 2 },
+    },
+  },
+  {
+    id: 'volta',
+    model: { type: 'primitive' },
+    name: 'VOLTA',
+    group: 'support',
+    tagline: '멈추면 늦어. 같이 달려!',
+    palette: { primary: '#ffd23f', secondary: '#24305e', accent: '#38d6ff', skin: '#e8b791', dark: '#161a30' },
+    hp: 3200, // 11레벨 6400
+    moveSpeed: 2.75,
+    superChargeMoving: 0.025, // 움직이는 동안 40초면 가득
+    attack: {
+      name: 'Quad Zap',
+      description: '전기탄 네 발을 잇달아 쏴요.',
+      kind: 'burst',
+      damage: 320, // 11레벨 640
+      count: 4,
+      spreadDeg: 0,
+      burstInterval: 0.08,
+      range: 8,
+      projectileSpeed: 14,
+      ammo: 4,
+      reload: 1.2,
+      superChargePerHit: 0.035,
+    },
+    super: {
+      name: 'Go Go Go',
+      description: '자신과 주변 아군이 4초 동안 빨라져요. 움직이기만 해도 궁극기가 조금씩 차요.',
+      kind: 'rush',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 4,
+      breaksWalls: false,
+      knockback: 0,
+      rush: { radius: 4, duration: 4, speedMult: 1.35 },
+    },
+  },
+  {
+    id: 'parcel',
+    model: { type: 'primitive' },
+    name: 'PARCEL',
+    group: 'dealer',
+    tagline: '반송은 안 받습니다. 착불이에요.',
+    palette: { primary: '#2f9e8f', secondary: '#27344a', accent: '#ff8a3d', skin: '#c99271', dark: '#14201f' },
+    hp: 2800, // 11레벨 5600
+    moveSpeed: 2.35,
+    attack: {
+      name: 'Toss Parcel',
+      description: '짐가방을 던져요. 어딘가에 닿으면 한 번 더 튀어 넘어가 터져요.',
+      kind: 'spread',
+      damage: 700, // 11레벨 1400
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 7,
+      projectileSpeed: 9,
+      projectileRadius: 0.27,
+      ammo: 3,
+      reload: 1.6,
+      superChargePerHit: 0.12,
+      hop: { dist: 3, radius: 1.2, damage: 700, flightSec: 0.4 }, // 11레벨 1400
+    },
+    super: {
+      name: 'Delivery Hub',
+      description: '배송 거점을 세워요. 배달 드론이 계속 나와 적을 쫓아가요.',
+      kind: 'depot',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 2,
+      breaksWalls: false,
+      knockback: 0,
+      depot: {
+        hp: 2500, // 11레벨 5000
+        radius: 0.45,
+        spawnDist: 1.3,
+        firstDelay: 1,
+        respawn: 4,
+        drone: { hp: 1400, radius: 0.3, speed: 2.6, damage: 300, interval: 1, reach: 0.5 }, // 11레벨 체력 2800·피해 600
+      },
     },
   },
 ];

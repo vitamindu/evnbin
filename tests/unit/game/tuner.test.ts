@@ -12,7 +12,7 @@ const S = TUNER.super;
 const W = S.wave!;
 
 describe('TUNER 스탯·분류', () => {
-  it('서포터·지원형, 11레벨 체력 6000~8000, 이동 보통, 탱커도 이동기도 아니다. 서포터는 TUNER·DUNE', () => {
+  it('서포터·지원형, 11레벨 체력 6000~8000, 이동 보통, 탱커도 이동기도 아니다. 서포터는 TUNER·DUNE·VOLTA', () => {
     expect(TUNER.group).toBe('support');
     expect(TUNER.hp * powerMult(11)).toBeGreaterThanOrEqual(6000);
     expect(TUNER.hp * powerMult(11)).toBeLessThanOrEqual(8000);
@@ -22,7 +22,7 @@ describe('TUNER 스탯·분류', () => {
     expect(hasMobilitySkill(TUNER)).toBe(false);
     expect(A.kind).toBe('melee');
     expect(S.kind).toBe('wave');
-    expect(FIGHTERS.filter((f) => f.group === 'support').map((f) => f.id)).toEqual(['tuner', 'dune']);
+    expect(FIGHTERS.filter((f) => f.group === 'support').map((f) => f.id)).toEqual(['tuner', 'dune', 'volta']);
   });
 });
 

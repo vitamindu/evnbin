@@ -183,7 +183,9 @@ export class BattleInput {
       const smash = p.fighterId === 'slugger' && p.smashAtTick !== undefined && p.alive;
       const smashTotal = Math.max(1, (getFighter('slugger').attack.smash?.loadSec ?? 1) * 30);
       const sk = p.smashReady ? 1 : 1 - ((p.smashAtTick ?? 0) - s.state.tick) / smashTotal;
-      this.attackStick.setHeavy(heavy || smash, smash ? sk : k, smash ? !!p.smashReady : heavy && !!p.heavyRocketReady);
+      // FLINT 달궈짐: 가득 찬 링 + READY
+      const hot = p.fighterId === 'flint' && !!p.charged && p.alive;
+      this.attackStick.setHeavy(heavy || smash || hot, hot ? 1 : smash ? sk : k, hot || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
     }
     if (hooker) {
       // VELIKA E: 쿨다운 링 + 단계 태그(E1 준비 / 벽에 붙음 E2 남은 초 / 쿨다운 남은 초)

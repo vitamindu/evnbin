@@ -27,7 +27,7 @@
 
 ## 장기 계획
 파이터 13명 추가 계획과 한 줄 디자인은 `docs/10-fighter-roadmap.md`에 있다(가능하면 오리지널로, 번호는 사용자 목록 순서). 새 파이터 작업 전에 먼저 읽는다.
-**구현 완료 파이터는 28명**(KARIA·TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK·SNARE·VELIKA·MITE·ARCADE·CASK·MORTAR·BOOMER; 마지막 셋은 전용 모델·기본 이펙트까지, 세부 이펙트는 다듬는 중). **로드맵 파이터는 모두 구현됨**(사용자 확인: GRINDER 착오). 이후 사용자 목록(브롤러 12종 기반, 이름·외형은 오리지널)을 3명씩 추가 중: 1차 SLUGGER·DUNE·MIST 완료(`docs/23`), 남은 9명은 27(비)~35(콜레트). 다음은 CASK·MORTAR·BOOMER의 렌더·UI 다듬기. 명세 문서는 `docs/12-karia-spec.md`(KARIA), `docs/15-snare-spec.md`, `docs/16-velika-spec.md`, `docs/17-mite-spec.md`, `docs/18-arcade-spec.md` 등 파이터별 `docs/`에 있고, 새 파이터는 사용자와 질문·답변으로 명세를 확정한 뒤(원본 게임 복제 금지) 엔진 → 렌더·UI → 패치 노트·버전 순으로 단계별 push한다. `lv_karia.glb` 같은 다른 게임의 에셋은 절대 쓰지 않는다.
+**구현 완료 파이터는 31명**(KARIA·TOTEM·ORBIT·ALEMBIC·TUNER·BASTION·SPARK·SNARE·VELIKA·MITE·ARCADE·CASK·MORTAR·BOOMER; 마지막 셋은 전용 모델·기본 이펙트까지, 세부 이펙트는 다듬는 중). **로드맵 파이터는 모두 구현됨**(사용자 확인: GRINDER 착오). 이후 사용자 목록(브롤러 12종 기반, 이름·외형은 오리지널)을 3명씩 추가 중: 1차 SLUGGER·DUNE·MIST 완료(`docs/23`), 2차 FLINT·VOLTA·PARCEL 완료(`docs/24`), 남은 6명은 30(재키)~35(콜레트). 다음은 CASK·MORTAR·BOOMER의 렌더·UI 다듬기. 명세 문서는 `docs/12-karia-spec.md`(KARIA), `docs/15-snare-spec.md`, `docs/16-velika-spec.md`, `docs/17-mite-spec.md`, `docs/18-arcade-spec.md` 등 파이터별 `docs/`에 있고, 새 파이터는 사용자와 질문·답변으로 명세를 확정한 뒤(원본 게임 복제 금지) 엔진 → 렌더·UI → 패치 노트·버전 순으로 단계별 push한다. `lv_karia.glb` 같은 다른 게임의 에셋은 절대 쓰지 않는다.
 
 ## 수치 패치는 11레벨 기준
 사용자가 말하는 **피해 수치**(버프·너프, "1500으로 해줘", "600이던 걸 1200으로" 등)는 모두 **11레벨(피해 ×2, `src/data/power.ts`) 기준**이다.

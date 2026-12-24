@@ -172,7 +172,7 @@ export class EvolveFx {
   syncUnit(u: Fighter, root: THREE.Object3D, tick: number) {
     this.tick = tick;
     let st = this.units.get(u.id);
-    if (!st && !u.evolved && u.fighterId !== 'slugger') return;
+    if (!st && !u.evolved && u.fighterId !== 'slugger' && u.fighterId !== 'flint') return;
     if (!st) {
       st = { boostT: 0, bushT: 0, slowT: 0, levT: 0, slowUntil: 0, levUntil: 0, grizzle: false, bastion: false };
       this.units.set(u.id, st);
@@ -204,7 +204,8 @@ export class EvolveFx {
   private syncGauge(st: UnitState, root: THREE.Object3D, u: Fighter, tick: number) {
     // SLUGGER 풀 스매시(진화 무관)도 같은 발밑 게이지를 쓴다
     const smash = u.fighterId === 'slugger' && u.smashAtTick !== undefined;
-    const on = u.alive && (smash || (!!u.evolved && u.fighterId === 'orbit' && u.heavyRocketAtTick !== undefined));
+    const hot = u.fighterId === 'flint' && !!u.charged;
+    const on = u.alive && (hot || smash || (!!u.evolved && u.fighterId === 'orbit' && u.heavyRocketAtTick !== undefined));
     if (!on) {
       if (st.gauge) this.removeGauge(st);
       return;
@@ -228,7 +229,7 @@ export class EvolveFx {
     }
     const g = st.gauge;
     const total = Math.max(1, (smash ? getFighter('slugger').attack.smash!.loadSec : EVOLUTION_ABILITY.orbit.loadSec) * 30);
-    const ready = smash ? !!u.smashReady : !!u.heavyRocketReady;
+    const ready = hot || (smash ? !!u.smashReady : !!u.heavyRocketReady);
     const k = ready ? 1 : Math.max(0, Math.min(1, 1 - (((smash ? u.smashAtTick : u.heavyRocketAtTick) ?? 0) - tick) / total));
     g.ready = ready;
     const q = Math.round(k * 100) / 100;

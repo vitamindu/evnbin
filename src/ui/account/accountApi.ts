@@ -212,6 +212,9 @@ function fakeModule(): AccountModule {
         slugger: { trophies: 0, power: 1 },
         dune: { trophies: 0, power: 1 },
         mist: { trophies: 0, power: 1 },
+        flint: { trophies: 0, power: 1 },
+        volta: { trophies: 0, power: 1 },
+        parcel: { trophies: 0, power: 1 },
       },
     };
   };
