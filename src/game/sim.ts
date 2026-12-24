@@ -390,6 +390,8 @@ interface KnockState {
  */
 type SimDummy = Dummy & { knock?: KnockState | null };
 
+/** 이 틱 수 안에 맞거나 막힌 탄은 화면에 못 나올 수 있다(온라인 snap 간격 포함) */
+const SHORT_SHOT_TICKS = 3;
 type BurstAction = Extract<FighterAction, { kind: 'burst' }>;
 type DashAction = Extract<FighterAction, { kind: 'dash' }>;
 
@@ -576,6 +578,7 @@ export class Sim implements SimView {
     if (!over) for (const u of this.units) if (u.alive) this.regen(u);
     if (this.broken.length) this.events.push({ type: 'wallsBroken', tiles: dedupeTiles(this.broken) });
     if (!this.over) this.stepMatchClock();
+    this.attachShortShots();
     return this.events;
   }
 
@@ -3616,6 +3619,18 @@ export class Sim implements SimView {
    * 직선 투사체 하나. 몸 중심에서 출발한다(벽에 붙어 있어도 벽 안에서 시작하지 않게).
    * lateral: 진행 방향 기준 옆으로 띄우는 거리(+ = 진행 방향의 오른쪽, 화면 기준).
    */
+  /** 쏜 지 얼마 안 된 탄(SHORT_SHOT_TICKS 안에 끝나면 projectileEnd에 실어 보낸다) */
+  private readonly born = new Map<EntityId, { shot: Projectile; tick: number }>();
+
+  private attachShortShots() {
+    for (const e of this.events) {
+      if (e.type !== 'projectileEnd' || e.reason === 'range') continue;
+      const b = this.born.get(e.id);
+      if (b) e.shot = b.shot;
+    }
+    for (const [id, b] of this.born) if (this.tick - b.tick >= SHORT_SHOT_TICKS) this.born.delete(id);
+  }
+
   private spawnShot(owner: Unit, spec: ShotSpec, dir: number, lateral: number, speedMul = 1, groupId?: number, extra?: { roll: number; lead: number }) {
     const baseRadius = spec.projectileRadius ?? (spec.isSuper ? SUPER_PROJECTILE_RADIUS : PROJECTILE_RADIUS);
     const heavy = this.heavyNext && !spec.isSuper;
@@ -3663,6 +3678,8 @@ export class Sim implements SimView {
       ...(spec.hop ? { hop: spec.hop } : {}),
       hitIds: [],
     });
+    const born = this.projectiles[this.projectiles.length - 1]!;
+    this.born.set(born.id, { shot: { ...born, pos: { ...born.pos }, hitIds: [] }, tick: this.tick });
     if (spec.bundle) this.bundlers.set(this.projectiles[this.projectiles.length - 1]!.id, spec.bundle);
     if (spec.split && spec.split.count > 0) this.splitters.set(this.projectiles[this.projectiles.length - 1]!.id, spec.split);
     if (heavy) this.events.push({ type: 'heavyRocket', unitId: owner.id, projectileId: this.projectiles[this.projectiles.length - 1]!.id });

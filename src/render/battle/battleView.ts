@@ -6,7 +6,7 @@ import { EVOLUTION_ABILITY } from '../../data/evolution';
 import { getSkin, type SkinEffects } from '../../data/skins';
 import { ThunderFx } from './thunderFx';
 import { EmberFx } from './emberFx';
-import type { Zone, EntityId, Fighter, SimEvent, SimView, Team, Unit, Vec2 } from '../../game/types';
+import type { Zone, Projectile, EntityId, Fighter, SimEvent, SimView, Team, Unit, Vec2 } from '../../game/types';
 import type { Grid } from '../../game/world';
 import { isVisibleTo } from '../../game/visibility';
 import { buildFighterModel, type FighterModel } from '../fighterModel';
@@ -150,6 +150,10 @@ interface Effect {
 }
 
 /** 조준 표시: 누구의 어떤 공격을 어느 방향으로 (aim 길이 0~1 = 사거리 비율) */
+/** 잠깐 보여 주는 탄: 최소 비행 거리(타일)와 시간(틱) */
+const GHOST_MIN_DIST = 2;
+const GHOST_TICKS = 6;
+
 export interface AimSpec {
   unitId: EntityId;
   /** skill: KARIA 스킬(W·E) 조준 — 도형은 KariaFx가 그린다 */
@@ -260,6 +264,7 @@ export class BattleView {
   /** KARIA 전용 이펙트·조준 표시 */
   private readonly karia: KariaFx;
   private lastSim: SimView | null = null;
+  private ghosts: { shot: Projectile; step: Vec2; left: number }[] = [];
   private shakeAmp = 0;
   private shakeLeft = 0;
   private shakeDur = 1;
@@ -397,7 +402,7 @@ export class BattleView {
 
     this.karia.syncShockwaves(sim.shockwaves ?? []);
     const shotSeen = new Set<EntityId>();
-    for (const p of sim.projectiles) {
+    for (const p of this.withGhostShots(sim.projectiles)) {
       shotSeen.add(p.id);
       let s = this.shots.get(p.id);
       if (!s) {
@@ -1179,6 +1184,7 @@ export class BattleView {
           for (const t of e.tiles) this.debris({ x: t.x + 0.5, y: t.y + 0.5 });
           break;
         case 'projectileEnd': {
+          if (e.shot && !this.shots.has(e.id)) this.addGhostShot(e.shot, e.pos);
           const rocketColor = this.rocketShots.get(e.id);
           const spearColor = this.thunderShots.get(e.id);
           const emberShot = this.emberShots.get(e.id);
@@ -1216,6 +1222,32 @@ export class BattleView {
           break;
       }
     }
+  }
+
+  /** 붙어서 쏜 탄처럼 생기자마자 끝난 탄: 총구에서 GHOST_MIN_DIST칸은 날아가는 것을 보여 준다(판정과 무관) */
+  private addGhostShot(shot: Projectile, end: Vec2) {
+    const speed = Math.hypot(shot.vel.x, shot.vel.y) || 1;
+    const len = Math.max(GHOST_MIN_DIST, Math.hypot(end.x - shot.pos.x, end.y - shot.pos.y));
+    const step = { x: ((shot.vel.x / speed) * len) / GHOST_TICKS, y: ((shot.vel.y / speed) * len) / GHOST_TICKS };
+    this.ghosts.push({ shot: { ...shot, pos: { ...shot.pos } }, step, left: GHOST_TICKS });
+  }
+
+  /** snapshot(틱마다 한 번)에서 그릴 탄: 진짜 탄 + 잠깐 보여 주는 탄(한 틱씩 나아간다) */
+  private withGhostShots(real: readonly Projectile[]): readonly Projectile[] {
+    if (!this.ghosts.length) return real;
+    const out = [...real];
+    this.ghosts = this.ghosts.filter((g) => {
+      if (g.left <= 0) {
+        const id = g.shot.id;
+        for (const m of [this.beamShots, this.arrowShots, this.orbShots, this.emberShots, this.thunderShots, this.rocketShots, this.mossShots]) m.delete(id);
+        return false;
+      }
+      out.push({ ...g.shot, pos: { ...g.shot.pos } });
+      g.shot.pos = { x: g.shot.pos.x + g.step.x, y: g.shot.pos.y + g.step.y };
+      g.left--;
+      return true;
+    });
+    return out;
   }
 
   /** 공: 처음 보이면 만들고, 위치·들고 있는 사람을 기록한다 */

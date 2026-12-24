@@ -371,7 +371,7 @@ export type SimEvent =
   | { type: 'respawn'; unitId: EntityId }
   | { type: 'wallsBroken'; tiles: Vec2[] }
   | { type: 'explode'; pos: Vec2; radius: number; isSuper: boolean }
-  | { type: 'projectileEnd'; id: EntityId; pos: Vec2; reason: 'wall' | 'range' | 'hit' }
+  | { type: 'projectileEnd'; id: EntityId; pos: Vec2; reason: 'wall' | 'range' | 'hit'; /** 쏘자마자 맞아 화면에 한 번도 못 나온 탄(렌더러가 잠깐 그려 준다) */ shot?: Projectile }
   | { type: 'superReady'; unitId: EntityId }
   | { type: 'superCopied'; unitId: EntityId; sourceId: EntityId; fighterId: FighterId; expiresTick: number }
   | { type: 'superCopyExpired'; unitId: EntityId }
