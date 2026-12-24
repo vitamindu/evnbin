@@ -127,3 +127,40 @@ describe('2.10.2', () => {
     expect([...dirs.values()].sort((a, b) => a - b)).toEqual([-15, -5, 5, 15]);
   });
 });
+
+describe('2.10.3', () => {
+  it('FLINT 달궈진 탄: 쏘는 신호와 탄이 같은 틱에 나온다', () => {
+    const { sim, me } = scene('flint', []);
+    me.charged = true;
+    const first = tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
+    expect(ofType(first, 'attack')).toHaveLength(0);
+    for (let i = 0; i < 20; i++) {
+      const ev = run(sim, 1);
+      if (!ofType(ev, 'attack').length) expect(sim.projectiles).toHaveLength(0);
+      if (ofType(ev, 'attack').length) return expect(sim.projectiles).toHaveLength(1);
+    }
+    throw new Error('발사 신호 없음');
+  });
+  it('드론 2기는 겹치지 않고 벽을 뚫지 않는다', () => {
+    const rows = Array.from({ length: 15 }, (_, y) => {
+      const r = y === 0 || y === 14 ? '#'.repeat(30).split('') : ('#' + '.'.repeat(28) + '#').split('');
+      if (y >= 3 && y <= 11) r[9] = r[10] = '#';
+      if (y === 7) r[3] = 'A';
+      return r.join('');
+    });
+    const sim = makeSim({ ...testMap(30, 15, [[3, 7, 'A']]), rows }, [{ id: 'parcel', evolved: true }, { id: 'rivet', team: 1, spawnIndex: 0 }], { dummies: false, seed: 1 });
+    const [me, foe] = fighters(sim) as Fighter[];
+    foe!.pos = { x: 15, y: 7.5 };
+    foe!.maxHp = foe!.hp = 1e9;
+    me!.superCharge = 1;
+    tick(sim, { [me!.id]: superIn({ x: 0.5, y: 0 }) });
+    let hits = 0;
+    for (let i = 0; i < 30 * 20; i++) {
+      hits += ofType(run(sim, 1), 'hit').length;
+      const d = summons(sim, 'drone');
+      for (const u of d) expect(sim.grid.blocksMovement(Math.floor(u.pos.x), Math.floor(u.pos.y))).toBe(false);
+      if (d.length === 2) expect(Math.hypot(d[0]!.pos.x - d[1]!.pos.x, d[0]!.pos.y - d[1]!.pos.y)).toBeGreaterThan(0.55);
+    }
+    expect(hits).toBeGreaterThan(0);
+  });
+});

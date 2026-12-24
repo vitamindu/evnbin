@@ -1120,6 +1120,7 @@ export class Sim implements SimView {
       spec.projectileRadius = spec.charge.radius;
       spec.charged = true;
       if (sw.retried) spec.retried = true;
+      this.events.push({ type: 'attack', unitId: f.id, isSuper: false, dir: sw.dir });
       this.fireSpread(f, spec, sw.dir);
       return;
     }
@@ -1218,7 +1219,8 @@ export class Sim implements SimView {
     f.facing = dir;
     const wasStealth = (f.stealthUntilTick ?? 0) > this.tick;
     this.markCombat(f);
-    this.events.push({ type: 'attack', unitId: f.id, isSuper, dir });
+    // FLINT 달궈진 탄은 선딜 뒤 실제로 나갈 때 알린다(쏘는 동작과 탄이 같이 보이게)
+    if (!(spec.charged && spec.charge)) this.events.push({ type: 'attack', unitId: f.id, isSuper, dir });
     // KARIA 평타: 돌진 직후면 처형, 아니면 원소 링 한 발
     if (!isSuper && def.elementKit) {
       if (this.execActive(f)) this.fireExecution(f, def, spec, wasStealth);
@@ -1880,7 +1882,20 @@ export class Sim implements SimView {
     d.nextFireTick = this.tick + secToTicks(t.respawn);
   }
 
-  /** 드론: 가장 가까운 보이는 적에게 날아가(벽 위로) 붙어서 주기적으로 때린다. 거점이 없어지면 사라진다 */
+  /** 다른 드론과 겹치면 겹친 만큼 밀려난다(벽 안으로는 안 간다) */
+  private separateDrone(d: SimDummy) {
+    for (const u of this.units) {
+      if (u === d || u.type !== 'dummy' || u.behavior !== 'drone' || !u.alive) continue;
+      const gap = dist(d.pos, u.pos);
+      const overlap = d.radius + u.radius - gap;
+      if (overlap <= 1e-6) continue;
+      // 완전히 겹쳤으면 id로 방향을 정한다(결정적)
+      const a = gap > 1e-6 ? angleOf({ x: d.pos.x - u.pos.x, y: d.pos.y - u.pos.y }) : d.id > u.id ? 0 : Math.PI;
+      d.pos = moveCircle(this.grid, d.pos, d.radius, Math.cos(a) * overlap, Math.sin(a) * overlap);
+    }
+  }
+
+  /** 드론: 가장 가까운 보이는 적에게 다가가 붙어서 주기적으로 때린다. 거점이 없어지면 사라진다 */
   private stepDrone(d: SimDummy) {
     const depot = d.depotId !== undefined ? this.getUnit(d.depotId) : undefined;
     if (!depot?.alive) {
@@ -1904,11 +1919,16 @@ export class Sim implements SimView {
     if (!target) return;
     d.facing = angleOf({ x: target.pos.x - d.pos.x, y: target.pos.y - d.pos.y });
     const gap = best - target.radius - d.radius;
-    if (gap > S.reach) {
-      const step = Math.min(S.speed * TICK_DT, gap - S.reach * 0.5);
-      d.pos = this.clampToMap({ x: d.pos.x + Math.cos(d.facing) * step, y: d.pos.y + Math.sin(d.facing) * step });
+    // 벽은 못 지난다: 곧장 못 가면 길찾기 경로를 따라 돌아간다
+    if (gap > S.reach || !hasLineOfSight(this.grid, d.pos, target.pos)) {
+      const goal = this.headWaypoint(d, target.pos);
+      const a = angleOf({ x: goal.x - d.pos.x, y: goal.y - d.pos.y });
+      const step = Math.min(S.speed * TICK_DT, dist(d.pos, goal));
+      d.pos = moveCircle(this.grid, d.pos, d.radius, Math.cos(a) * step, Math.sin(a) * step);
+      this.separateDrone(d);
       return;
     }
+    this.separateDrone(d);
     if (this.tick < (d.nextFireTick ?? 0)) return;
     d.nextFireTick = this.tick + Math.max(1, secToTicks(S.interval));
     d.lastCombatTick = this.tick;
