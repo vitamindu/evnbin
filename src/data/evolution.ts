@@ -39,6 +39,9 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   slugger: '궁극기 껌 공이 적을 맞히면 두 갈래로 갈라진다(최대 2개).',
   dune: '모래폭풍이 3초 더 오래 남는다.',
   mist: '궁극기 향 장막의 반경이 25% 넓어진다.',
+  flint: '달궈진 탄이 처음 빗나가면 한 번은 유지된다.',
+  volta: '궁극기로 빨라진 동안 재장전 속도 +30%.',
+  parcel: '배송 거점의 드론이 동시에 2기가 된다.',
   boomer: '회전 베기를 쓰는 동안 이동 속도 +20%, 받는 피해 -20%.',
   mortar: '폭탄 포탑이 가장 가까운 적 한 명 대신 반경 10칸 안의 모든 적에게 포탄을 쏜다.',
   cask: '궁극기를 두 번 연속으로 쓸 수 있다(첫 번째 뒤 5초 안에).',
@@ -116,6 +119,9 @@ export const EVOLUTION_ABILITY = {
   slugger: { forkDeg: 25 },
   dune: { extraSec: 3 },
   mist: { auraRadiusMult: 1.25 },
+  flint: { retries: 1 },
+  volta: { reloadMult: 1.3 },
+  parcel: { drones: 2 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

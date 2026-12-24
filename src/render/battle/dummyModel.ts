@@ -20,12 +20,14 @@ export interface DummyModel {
   dispose(): void;
 }
 
-const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0', golem: '#6f9a3c', head: '#e8b73a', cabinet: '#8a4dff' };
+const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0', golem: '#6f9a3c', head: '#e8b73a', cabinet: '#8a4dff', depot: '#2f9e8f', drone: '#2f9e8f' };
 
 /** sentry: SPARK가 세운 자동 포탑(turret 더미 중 ownerId가 있는 것). 연습장 turret 더미는 false */
 export function buildDummyModel(behavior: DummyBehavior, sentry = false): DummyModel {
   if (behavior === 'golem') return buildGolemModel();
   if (behavior === 'turret' && sentry) return buildSentryModel();
+  if (behavior === 'depot') return buildDepotModel();
+  if (behavior === 'drone') return buildDroneModel();
   if (behavior === 'head') return buildHeadModel();
   if (behavior === 'cabinet') return buildCabinetModel();
   const root = new THREE.Group();
@@ -632,4 +634,87 @@ function buildCabinetModel(): DummyModel {
       root.removeFromParent();
     },
   };
+}
+
+/** PARCEL 배송 거점·드론 공통 뼈대: 팀 색 고리(setTeamColor) + 위아래로 흔들림 */
+function parcelModel(build: (add: (geo: THREE.BufferGeometry, color: string, outline?: boolean) => THREE.Mesh, body: THREE.Group) => (t: number) => void, ringR: number, ringY: number): DummyModel {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const geos: THREE.BufferGeometry[] = [];
+  const add = (geo: THREE.BufferGeometry, color: string, outline = true) => {
+    geos.push(geo);
+    const m = part(geo, toon(color), { outline });
+    body.add(m);
+    return m;
+  };
+  const teamMat = new THREE.MeshBasicMaterial({ color: '#4f8bff' });
+  const ringGeo = new THREE.TorusGeometry(ringR, 0.04, 8, 28);
+  geos.push(ringGeo);
+  const ring = new THREE.Mesh(ringGeo, teamMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = ringY;
+  body.add(ring);
+  const shadow = blobShadow(ringR + 0.2);
+  root.add(shadow);
+  const anim = build(add, body);
+  let flash = 0;
+  return {
+    root,
+    update(t, dt) {
+      anim(t);
+      flash = Math.max(0, flash - dt * 6);
+      body.scale.setScalar(1 + flash * 0.12);
+    },
+    setMoving() {},
+    attack: () => (flash = 0.8),
+    hit: () => (flash = 1),
+    setTeamColor: (color) => void teamMat.color.set(color),
+    dispose() {
+      root.removeFromParent();
+      geos.forEach((g) => g.dispose());
+      teamMat.dispose();
+    },
+  };
+}
+
+function buildDepotModel(): DummyModel {
+  return parcelModel(
+    (add) => {
+      add(new RoundedBoxGeometry(0.9, 0.55, 0.9, 2, 0.08), '#2f9e8f').position.y = 0.32;
+      const roof = add(new THREE.ConeGeometry(0.75, 0.42, 4), '#27344a');
+      roof.position.y = 0.82;
+      roof.rotation.y = Math.PI / 4;
+      add(new THREE.BoxGeometry(0.34, 0.34, 0.05), '#14201f', false).position.set(0, 0.24, 0.46);
+      add(new THREE.BoxGeometry(0.26, 0.22, 0.26), '#ff8a3d').position.set(0.42, 0.14, 0.45);
+      const lamp = add(new THREE.SphereGeometry(0.09, 10, 8), '#ff8a3d', false);
+      lamp.position.y = 1.1;
+      return (t) => lamp.scale.setScalar(1 + 0.25 * Math.sin(t * 5));
+    },
+    0.66,
+    0.06,
+  );
+}
+
+function buildDroneModel(): DummyModel {
+  return parcelModel(
+    (add, body) => {
+      add(new RoundedBoxGeometry(0.34, 0.24, 0.34, 2, 0.07), '#2f9e8f').position.y = 0.7;
+      add(new THREE.BoxGeometry(0.22, 0.16, 0.22), '#ff8a3d').position.y = 0.48;
+      add(new THREE.SphereGeometry(0.07, 10, 8), '#ffffff', false).position.set(0, 0.72, 0.18);
+      const rotors = [-1, 1].flatMap((x) =>
+        [-1, 1].map((z) => {
+          const rotor = add(new THREE.BoxGeometry(0.28, 0.02, 0.05), '#27344a', false);
+          rotor.position.set(x * 0.25, 0.86, z * 0.25);
+          return rotor;
+        }),
+      );
+      return (t) => {
+        rotors.forEach((r, i) => (r.rotation.y = t * 30 + i));
+        body.position.y = Math.sin(t * 4) * 0.06;
+      };
+    },
+    0.3,
+    0.7,
+  );
 }

@@ -17,6 +17,10 @@ export interface EvolvedLike {
   arcadeSpeed?: boolean;
   /** BOOMER: 회전 베기가 끝나는 틱(이 틱 전까지 회전 중) */
   spinUntilTick?: number;
+  /** VOLTA 질주 */
+  hasteUntilTick?: number;
+  hasteMult?: number;
+  hasteReload?: boolean;
   /** SLUGGER: 풀 스매시 장전됨(이동 속도 증가) */
   smashReady?: boolean;
 }
@@ -47,6 +51,8 @@ export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number, tick?: num
   }
   // SLUGGER: 풀 스매시가 장전돼 있으면 빨라진다
   if (f.fighterId === 'slugger' && f.smashReady) v *= getFighter('slugger').attack.smash!.speedMult;
+  // VOLTA 질주
+  if (tick !== undefined && (f.hasteUntilTick ?? 0) > tick) v *= f.hasteMult ?? 1;
   // 진화한 ARCADE의 영역 안(자신·아군 모두): +25%. 곱셈으로 합친다
   if (f.arcadeSpeed) v *= EVOLUTION_ABILITY.arcade.moveSpeedMult;
   return v;
@@ -84,7 +90,8 @@ export function boulderEnraged(f: EvolvedLike & { hp: number; maxHp: number }): 
 
 /** 재장전 속도 배율(기본 1) */
 export function reloadSpeedMult(f: EvolvedLike & { hp: number; maxHp: number }): number {
-  return boulderEnraged(f) ? EVOLUTION_ABILITY.boulder.reloadMult : 1;
+  // hasteReload는 질주가 끝나면 sim이 지운다
+  return (boulderEnraged(f) ? EVOLUTION_ABILITY.boulder.reloadMult : 1) * (f.hasteReload ? EVOLUTION_ABILITY.volta.reloadMult : 1);
 }
 
 /** BASTION(진화)이 수풀 안에서 능력(충전·회복·피해)을 받는 상태인가. 렌더 표시용 */

@@ -347,12 +347,13 @@ export class BattleView {
       let v = this.units.get(u.id);
       if (!v) {
         const sentry = u.type === 'dummy' && isSentry(u);
+        const delivery = u.type === 'dummy' && (u.behavior === 'depot' || u.behavior === 'drone');
         const model = u.type === 'fighter' ? buildFighterModel(getFighter(u.fighterId), { skin: this.skinOf(u.id) }) : buildDummyModel(u.behavior, sentry);
         model.root.scale.setScalar(MODEL_SCALE);
         model.root.userData.unitId = u.id;
         if (u.type === 'fighter' || u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || sentry) model.root.add(this.teamRing(u));
         // SPARK 포탑의 팀 링(몸의 고리)은 보는 사람 기준 우리 파랑 / 상대 빨강
-        if (sentry && 'setTeamColor' in model) model.setTeamColor?.(this.shotColor(u));
+        if ((sentry || delivery) && 'setTeamColor' in model) model.setTeamColor?.(this.shotColor(u));
         this.scene.add(model.root);
         v = { unit: u, model, prev: { ...u.pos }, curr: { ...u.pos }, facingPrev: u.facing, facingCurr: u.facing, hidden: false };
         this.units.set(u.id, v);
@@ -363,8 +364,9 @@ export class BattleView {
       v.curr = { ...u.pos };
       v.facingPrev = v.facingCurr;
       v.facingCurr = u.facing;
-      v.model.setMoving(u.type === 'fighter' ? u.moving : u.behavior === 'golem' || u.behavior === 'head' ? Math.hypot(u.pos.x - v.prev.x, u.pos.y - v.prev.y) > 0.01 : false);
+      v.model.setMoving(u.type === 'fighter' ? u.moving : u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'drone' ? Math.hypot(u.pos.x - v.prev.x, u.pos.y - v.prev.y) > 0.01 : false);
       v.hidden = !u.alive || this.hiddenFromViewer(sim, u);
+      if (u.type === 'fighter') this.syncHaste(u, v.model.root, sim.tick);
       if (u.type === 'fighter') {
         this.evo.syncUnit(u, v.model.root, sim.tick);
         // MITE: 궁극기 머리가 날아가 있는 동안 머리 없는 몸 / ARCADE 진화: 영역 안 이동 속도 증가 화살표
@@ -443,6 +445,10 @@ export class BattleView {
           ? this.nfx3.buildOrb(this.shotColor(owner), sentryShot)
           : owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper
           ? this.buildGumBall(this.shotColor(owner), p.radius)
+          : p.hop
+          ? this.buildBag(this.shotColor(owner))
+          : p.wobble
+          ? this.buildEmberDrone(this.shotColor(owner))
           : isDisc
           ? this.buildDiscShot(this.shotColor(owner), p.radius)
           : ringShot
@@ -453,7 +459,7 @@ export class BattleView {
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && !(owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper) && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && !(owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper) && !p.hop && !p.wobble && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
@@ -652,7 +658,9 @@ export class BattleView {
         }
         const flask = !!l.puddle || !!l.battery;
         let shell: THREE.Mesh;
-        if (flask) {
+        if (l.parcel) {
+          shell = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.28), new THREE.MeshToonMaterial({ color: baseColor }));
+        } else if (flask) {
           // ALEMBIC 병: 액체 색은 팀 색(우리 파랑 / 상대 빨강). 날아가며 빙글 돈다
           shell = this.nfx.buildFlask(baseColor, l.isSuper ? 2.2 : 1.5);
           this.blastQueue.push({ x: l.to.x, y: l.to.y, kind: 'flask', color: baseColor, big: l.isSuper, age: 0 });
@@ -668,7 +676,7 @@ export class BattleView {
         // 사슬 내려치기는 폭탄이 아니라 공격이라 경고 원도 팀 색(우리 파랑 / 상대 빨강)
         const marker = new THREE.Mesh(
           new THREE.RingGeometry(Math.max(0.1, l.aoeRadius - 0.08), l.aoeRadius, 40),
-          new THREE.MeshBasicMaterial({ color: l.slam || flask ? baseColor : '#ff5a5a', transparent: true, opacity: 0.55, depthWrite: false }),
+          new THREE.MeshBasicMaterial({ color: l.slam || flask || l.parcel ? baseColor : '#ff5a5a', transparent: true, opacity: 0.55, depthWrite: false }),
         );
         marker.rotation.x = -Math.PI / 2;
         marker.position.set(l.to.x, 0.04, l.to.y);
@@ -801,7 +809,8 @@ export class BattleView {
   private isPeaShot(owner: Unit | undefined, isSuper: boolean): boolean {
     if (owner?.type !== 'fighter') return false;
     const d = getFighter(owner.fighterId);
-    return (isSuper ? d.super : d.attack).kind === 'spread';
+    // FLINT는 한 발씩 쏘는 spread라 콩알이 아니라 보통 탄으로 그린다
+    return (isSuper ? d.super : d.attack).kind === 'spread' && !d.attack.charge;
   }
 
   /** PRISM 탄(기본·궁극기 모두): 캡슐이 아니라 동그란 구슬 */
@@ -958,7 +967,12 @@ export class BattleView {
           this.ring(e.pos, e.radius, e.isSuper ? '#ffe14d' : '#ff9a3c');
           break;
         }
-        case 'melee': {
+        case 'speedBoost': {
+        const su = this.units.get(e.unitId)?.unit;
+        if (su?.type === 'fighter' && su.fighterId === 'volta') this.ring(su.pos, getFighter('volta').super.rush!.radius, this.shotColor(su));
+        break;
+      }
+      case 'melee': {
           // Chainer 패시브(주변 360도 원형 타격)는 사슬을 휘두르는 회오리, 그 밖은 부채꼴 휘두르기
           const mv = this.units.get(e.unitId);
           const u = mv?.unit;
@@ -1693,6 +1707,17 @@ export class BattleView {
       case 'aura':
         flat(new THREE.RingGeometry(('aura' in d && d.aura ? d.aura.radius : 3) - 0.1, 'aura' in d && d.aura ? d.aura.radius : 3, 64));
         break;
+      case 'rush': {
+        const rr = 'rush' in d && d.rush ? d.rush.radius : 4;
+        flat(new THREE.RingGeometry(rr - 0.1, rr, 64));
+        break;
+      }
+      case 'depot': {
+        const at = 'depot' in d && d.depot ? d.depot.spawnDist : 1.3;
+        const spot = flat(new THREE.CircleGeometry(0.66, 28));
+        spot.position.x = at;
+        break;
+      }
       case 'guard':
       case 'spin':
       case 'head':
@@ -2422,6 +2447,46 @@ export class BattleView {
     this.dust(at);
     this.ring(at, range * 0.45, color);
     this.shakeCamera(0.06, 0.15);
+  }
+
+  /** VOLTA 질주 중인 파이터 발밑의 팀 색 속도 고리 */
+  private syncHaste(u: Fighter, root: THREE.Object3D, tick: number) {
+    const on = u.alive && (u.hasteUntilTick ?? 0) > tick;
+    let ring = root.getObjectByName('hasteRing') as THREE.Group | undefined;
+    if (on && !ring) {
+      ring = new THREE.Group();
+      ring.name = 'hasteRing';
+      // 내 발밑의 팀 색 원과 겹치지 않게 흰 호 + 팀 색 바깥 호
+      for (const [color, r0, r1] of [['#ffffff', 0.55, 0.72], [this.shotColor(u), 1.08, 1.26]] as const) {
+        const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
+        for (let i = 0; i < 3; i++) ring.add(new THREE.Mesh(new THREE.RingGeometry(r0, r1, 12, 1, (i * Math.PI * 2) / 3, Math.PI / 3).rotateX(-Math.PI / 2), mat));
+      }
+      ring.position.y = 0.1;
+      root.add(ring);
+    }
+    if (!ring) return;
+    ring.visible = on;
+    ring.rotation.y = -tick * 0.35;
+  }
+
+  /** PARCEL 짐가방(팀 색) */
+  private buildBag(color: string): THREE.Group {
+    const g = new THREE.Group();
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.52), new THREE.MeshBasicMaterial({ color }));
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.1), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    g.add(bag, band);
+    g.position.y = 0.5;
+    return g;
+  }
+
+  /** FLINT 불똥 드론(팀 색 몸 + 흰 날개) */
+  private buildEmberDrone(color: string): THREE.Group {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 8).rotateZ(-Math.PI / 2), new THREE.MeshBasicMaterial({ color }));
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.52), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    g.add(body, wing);
+    g.position.y = 0.6;
+    return g;
   }
 
   /** SLUGGER 풍선껌 공: 팀 색 큰 구슬 + 광택 */

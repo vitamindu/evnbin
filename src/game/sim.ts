@@ -248,6 +248,15 @@ export interface ShotSpec {
   storm?: NonNullable<SuperDef['storm']>;
   aura?: NonNullable<SuperDef['aura']>;
   smash?: NonNullable<AttackDef['smash']>;
+  charge?: NonNullable<AttackDef['charge']>;
+  hop?: NonNullable<AttackDef['hop']>;
+  wobble?: NonNullable<SuperDef['wobble']>;
+  slow?: NonNullable<SuperDef['slow']>;
+  rush?: NonNullable<SuperDef['rush']>;
+  depot?: NonNullable<SuperDef['depot']>;
+  /** FLINT: 이번 탄이 달궈졌다 / 진화로 되살린 탄이다 */
+  charged?: boolean;
+  retried?: boolean;
   /** 복사 궁극기 효과 출처 */
   superSourceId?: FighterId;
 }
@@ -287,6 +296,10 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.turret ? { turret: s.turret } : {}),
       ...(s.battery ? { battery: s.battery } : {}),
       ...(s.storm ? { storm: s.storm } : {}),
+      ...(s.wobble ? { wobble: s.wobble } : {}),
+      ...(s.slow ? { slow: s.slow } : {}),
+      ...(s.rush ? { rush: s.rush } : {}),
+      ...(s.depot ? { depot: s.depot } : {}),
       ...(s.aura ? { aura: s.aura } : {}),
       ...(s.spin ? { spin: s.spin } : {}),
       ...(s.trap ? { trap: s.trap } : {}),
@@ -324,6 +337,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.boomerang ? { boomerang: a.boomerang } : {}),
     ...(a.gust ? { gust: a.gust } : {}),
     ...(a.smash ? { smash: a.smash } : {}),
+    ...(a.charge ? { charge: a.charge } : {}),
+    ...(a.hop ? { hop: a.hop } : {}),
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
     ...(a.puddle ? { puddle: a.puddle } : {}),
@@ -936,6 +951,13 @@ export class Sim implements SimView {
     if (f.bufferedAttack && f.action?.kind !== 'queenDash') f.bufferedAttack = undefined;
     // Chainer: E2·W 대기 시간이 지나면 콤보가 끝나고 E1 대기시간으로 돌아간다
     if (f.chainSkillUntilTick !== undefined && this.tick >= f.chainSkillUntilTick) this.endChainCombo(f);
+    if (f.hasteUntilTick !== undefined && this.tick >= f.hasteUntilTick) {
+      f.hasteUntilTick = undefined;
+      f.hasteMult = undefined;
+      f.hasteReload = undefined;
+    }
+    // VOLTA: 움직이는 동안 궁극기가 찬다
+    if (def.superChargeMoving && f.alive && !this.over && input && Math.hypot(input.move.x, input.move.y) > 0.1) this.addSuperCharge(f, def.superChargeMoving * TICK_DT);
     // 시간이 지나면 저절로 차는 궁극기(FISTER)
     if (def.superChargePerSec && f.superCharge < 1 && !this.over) {
       f.superCharge = Math.min(1, f.superCharge + def.superChargePerSec * TICK_DT);
@@ -1091,6 +1113,14 @@ export class Sim implements SimView {
     this.markCombat(f);
     const spec = this.specOf(f, def, false);
     if (sw.knockback !== undefined) spec.knockback = sw.knockback;
+    if (sw.charged && spec.charge) {
+      spec.damage = spec.charge.damage;
+      spec.projectileRadius = spec.charge.radius;
+      spec.charged = true;
+      if (sw.retried) spec.retried = true;
+      this.fireSpread(f, spec, sw.dir);
+      return;
+    }
     this.doMelee(f, spec, sw.dir);
   }
 
@@ -1167,6 +1197,13 @@ export class Sim implements SimView {
         f.smashReady = false;
         f.smashAtTick = this.tick + secToTicks(spec.smash.loadSec);
       }
+      if (spec.charge && f.charged) {
+        spec.damage = spec.charge.damage;
+        spec.charged = true;
+        if (f.chargeRetried) spec.retried = true;
+        f.charged = false;
+        f.chargeRetried = false;
+      }
       f.ammo = Math.max(0, f.ammo - 1);
       if (f.heavyRocketReady && !superSourceId && spec.kind === 'burst') {
         // 진화 ORBIT: 장전된 강력 로켓이 이번 평타로 나간다(spawnShot이 heavyNext를 읽는다). 다시 15초를 센다
@@ -1190,6 +1227,13 @@ export class Sim implements SimView {
     if (!isSuper && def.chainKit && f.passiveStacks && f.passiveStacks > 0) {
       f.passiveStacks--;
       this.doMelee(f, { ...spec, kind: 'melee', damage: def.chainKit.passiveDamage, range: def.chainKit.passiveRadius, spreadDeg: 360 }, dir);
+      return;
+    }
+    // FLINT 달궈진 탄: 짧은 선딜 뒤에 나간다
+    if (spec.charged && spec.charge) {
+      const fireTick = this.tick + Math.max(1, secToTicks(spec.charge.windupSec));
+      f.sweep = { fireTick, from: { ...f.pos }, dir, charged: true, ...(spec.retried ? { retried: true } : {}) };
+      f.nextAttackTick = Math.max(f.nextAttackTick ?? 0, fireTick);
       return;
     }
     // VELIKA 평타: 선딜(windupSec) 동안 범위를 보여 준 뒤 시작 순간의 위치·방향으로 판정한다
@@ -1281,6 +1325,12 @@ export class Sim implements SimView {
         break;
       case 'aura':
         this.castAura(f, spec);
+        break;
+      case 'rush':
+        this.startRush(f, spec);
+        break;
+      case 'depot':
+        this.castDepot(f, spec, dir);
         break;
       case 'trap':
         this.placeTraps(f, spec, trapSpots);
@@ -1609,7 +1659,7 @@ export class Sim implements SimView {
 
   /** 소환물인가(골렘, 또는 ownerId가 있는 포탑). 연습장 turret 더미는 ownerId가 없어 소환물이 아니다 */
   private isSummon(u: Unit): boolean {
-    return u.type === 'dummy' && (u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || (u.behavior === 'turret' && u.ownerId !== undefined));
+    return u.type === 'dummy' && (u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || u.behavior === 'depot' || u.behavior === 'drone' || (u.behavior === 'turret' && u.ownerId !== undefined));
   }
 
   /** SPARK 포탑(ownerId가 있는 turret 더미)인가 */
@@ -1714,6 +1764,155 @@ export class Sim implements SimView {
       hitIds: [],
     });
     this.events.push({ type: 'attack', unitId: d.id, isSuper: true, dir });
+  }
+
+  // ───────────── FLINT · VOLTA · PARCEL ─────────────
+
+  /** 진화 FLINT: 달궈진 탄이 처음 빗나가면 한 번 되살린다 */
+  private retryCharge(p: Projectile) {
+    const f = this.getUnit(p.ownerId);
+    if (f?.type !== 'fighter' || !f.alive || !f.evolved || f.fighterId !== 'flint' || p.retried) return;
+    f.charged = true;
+    f.chargeRetried = true;
+  }
+
+  /** PARCEL: 짐가방이 끝난 자리에서 진행 방향으로 더 튀어 넘어가(벽 무관) 터진다 */
+  private hopParcel(p: Projectile) {
+    const h = p.hop!;
+    const a = angleOf(p.vel);
+    const to = this.clampToMap({ x: p.pos.x + Math.cos(a) * h.dist, y: p.pos.y + Math.sin(a) * h.dist });
+    this.lobs.push({
+      id: this.nextId++,
+      type: 'lob',
+      parcel: true,
+      ownerId: p.ownerId,
+      team: p.team,
+      from: { ...p.pos },
+      to,
+      startTick: this.tick,
+      endTick: this.tick + Math.max(1, secToTicks(h.flightSec)),
+      damage: h.damage,
+      aoeRadius: h.radius,
+      isSuper: p.isSuper,
+      breaksWalls: false,
+    });
+  }
+
+  /** VOLTA 궁극기: 반경 안 아군(자신 포함) 질주 */
+  private startRush(f: Fighter, spec: ShotSpec) {
+    const r = spec.rush;
+    if (!r) return;
+    const reload = !!f.evolved && f.fighterId === 'volta';
+    for (const u of this.units) {
+      if (u.type !== 'fighter' || !u.alive || u.team !== f.team || (u.id !== f.id && dist(u.pos, f.pos) > r.radius + u.radius)) continue;
+      u.hasteUntilTick = this.tick + secToTicks(r.duration);
+      u.hasteMult = r.speedMult;
+      u.hasteReload = reload || undefined;
+      this.events.push({ type: 'speedBoost', unitId: u.id, untilTick: u.hasteUntilTick, mult: r.speedMult });
+    }
+  }
+
+  private makeSummon(behavior: 'depot' | 'drone', f: Fighter, pos: Vec2, radius: number, hp: number, reuse: SimDummy | undefined): SimDummy {
+    const d: SimDummy = reuse ?? {
+      id: this.nextId++,
+      type: 'dummy',
+      behavior,
+      team: f.team,
+      pos: { ...pos },
+      spawn: { ...pos },
+      radius,
+      hp,
+      maxHp: hp,
+      alive: true,
+      respawnTick: GOLEM_NEVER,
+      facing: f.facing,
+      lastCombatTick: NEVER,
+      knock: null,
+    };
+    if (!reuse) this.addUnit(d);
+    Object.assign(d, { team: f.team, pos: { ...pos }, spawn: { ...pos }, radius, hp, maxHp: hp, alive: true, respawnTick: GOLEM_NEVER, knock: null, stunnedUntilTick: undefined, ownerId: f.id });
+    return d;
+  }
+
+  /** PARCEL 거점: 시전자당 1개. 다시 세우면 옮겨지고 드론은 새로 나온다 */
+  private castDepot(f: Fighter, spec: ShotSpec, dir: number) {
+    const t = spec.depot;
+    if (!t) return;
+    const want = this.clampToMap({ x: f.pos.x + Math.cos(dir) * t.spawnDist, y: f.pos.y + Math.sin(dir) * t.spawnDist });
+    const pos = this.findLanding(f.pos, want, t.radius);
+    const old = this.units.find((u): u is SimDummy => u.type === 'dummy' && u.behavior === 'depot' && u.ownerId === f.id);
+    const depot = this.makeSummon('depot', f, pos, t.radius, Math.round(t.hp * powerMult(f.power)), old);
+    depot.nextFireTick = this.tick + secToTicks(t.firstDelay);
+    depot.superSourceId = spec.superSourceId;
+    this.removeDrones(depot.id);
+  }
+
+  private removeDrones(depotId: EntityId) {
+    for (const u of this.units) {
+      if (u.type !== 'dummy' || u.behavior !== 'drone' || u.depotId !== depotId || !u.alive) continue;
+      u.alive = false;
+      u.hp = 0;
+      this.events.push({ type: 'death', unitId: u.id, pos: { ...u.pos } });
+    }
+  }
+
+  /** 거점: 드론이 모자라면 respawn초 뒤에 하나씩 내보낸다 */
+  private stepDepot(d: SimDummy) {
+    if ((d.stunnedUntilTick ?? 0) > this.tick) return;
+    const owner = d.ownerId !== undefined ? this.getUnit(d.ownerId) : undefined;
+    if (owner?.type !== 'fighter') return;
+    const t = getFighter('parcel').super.depot!;
+    const max = owner.evolved && owner.fighterId === 'parcel' ? EVOLUTION_ABILITY.parcel.drones : 1;
+    const mine = this.units.filter((u): u is SimDummy => u.type === 'dummy' && u.behavior === 'drone' && u.depotId === d.id);
+    if (mine.filter((u) => u.alive).length >= max) {
+      d.nextFireTick = this.tick + secToTicks(t.respawn);
+      return;
+    }
+    if (this.tick < (d.nextFireTick ?? 0)) return;
+    const drone = this.makeSummon('drone', owner, d.pos, t.drone.radius, Math.round(t.drone.hp * powerMult(owner.power)), mine.find((u) => !u.alive));
+    drone.team = d.team;
+    drone.depotId = d.id;
+    drone.nextFireTick = this.tick;
+    drone.superSourceId = d.superSourceId;
+    d.nextFireTick = this.tick + secToTicks(t.respawn);
+  }
+
+  /** 드론: 가장 가까운 보이는 적에게 날아가(벽 위로) 붙어서 주기적으로 때린다. 거점이 없어지면 사라진다 */
+  private stepDrone(d: SimDummy) {
+    const depot = d.depotId !== undefined ? this.getUnit(d.depotId) : undefined;
+    if (!depot?.alive) {
+      d.alive = false;
+      d.hp = 0;
+      this.events.push({ type: 'death', unitId: d.id, pos: { ...d.pos } });
+      return;
+    }
+    if (d.knock || (d.stunnedUntilTick ?? 0) > this.tick) return;
+    const S = getFighter('parcel').super.depot!.drone;
+    let target: Unit | null = null;
+    let best = Infinity;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === d.team || !isVisibleTo(this, u, d.team)) continue;
+      const dd = dist(d.pos, u.pos);
+      if (dd < best) {
+        best = dd;
+        target = u;
+      }
+    }
+    if (!target) return;
+    d.facing = angleOf({ x: target.pos.x - d.pos.x, y: target.pos.y - d.pos.y });
+    const gap = best - target.radius - d.radius;
+    if (gap > S.reach) {
+      const step = Math.min(S.speed * TICK_DT, gap - S.reach * 0.5);
+      d.pos = this.clampToMap({ x: d.pos.x + Math.cos(d.facing) * step, y: d.pos.y + Math.sin(d.facing) * step });
+      return;
+    }
+    if (this.tick < (d.nextFireTick ?? 0)) return;
+    d.nextFireTick = this.tick + Math.max(1, secToTicks(S.interval));
+    d.lastCombatTick = this.tick;
+    this.events.push({ type: 'melee', unitId: d.id, isSuper: true, dir: d.facing, range: S.reach + d.radius, spreadDeg: 360 });
+    this.damageOrigin = d;
+    this.damage(target, S.damage, d.ownerId ?? d.id, true, d.superSourceId);
+    this.damageOrigin = null;
   }
 
   // ───────────── SNARE 궁극기: 숨은 덫 ─────────────
@@ -3415,6 +3614,11 @@ export class Sim implements SimView {
       ...(spec.bounceRange ? { bounceRange: spec.bounceRange } : {}),
       ...(spec.bounceRangeMax !== undefined ? { bounceRangeMax: spec.bounceRangeMax, bounceBonus: 0 } : {}),
       ...(groupId !== undefined ? { groupId } : {}),
+      ...(spec.charged ? { charged: true } : {}),
+      ...(spec.retried ? { retried: true } : {}),
+      ...(spec.wobble ? { wobble: { base: dir, amp: (spec.wobble.amp * Math.PI) / 180, freq: spec.wobble.freq, age: 0 } } : {}),
+      ...(spec.slow ? { slow: spec.slow } : {}),
+      ...(spec.hop ? { hop: spec.hop } : {}),
       hitIds: [],
     });
     if (spec.bundle) this.bundlers.set(this.projectiles[this.projectiles.length - 1]!.id, spec.bundle);
@@ -3759,6 +3963,14 @@ export class Sim implements SimView {
       this.stepHead(d as SimDummy);
       return;
     }
+    if (d.behavior === 'depot') {
+      this.stepDepot(d as SimDummy);
+      return;
+    }
+    if (d.behavior === 'drone') {
+      this.stepDrone(d as SimDummy);
+      return;
+    }
     if (d.behavior === 'cabinet') return; // 기계는 가만히 서 있다(영역은 stepArcade·damage가 읽는다)
     if ((d as SimDummy).knock) return; // 밀려나는 중에는 아무것도 하지 않는다
     if ((d.stunnedUntilTick ?? 0) > this.tick) return; // 기절 중에도
@@ -3843,6 +4055,8 @@ export class Sim implements SimView {
         continue;
       }
       if (p.heavyRocket && !this.over) this.heavyRocketBlast(p);
+      if (p.charged && this.lastHitId === null) this.retryCharge(p);
+      if (p.hop && !this.over) this.hopParcel(p);
       if (p.puddle && !this.over) this.spawnFireZone(p.ownerId, p.team, p.pos, p.puddle, p.isSuper, p.superSourceId);
       if (p.chainSkill) {
         const owner = this.getUnit(p.ownerId);
@@ -4111,6 +4325,12 @@ export class Sim implements SimView {
     if (p.boomerang) return this.stepBoomerang(p);
     // 진화 SHARD 소용돌이 파편: 중심에서 바깥으로 향하는 방향에서 항상 swirl.angle만큼 벌어진 쪽으로 날아가 중심 둘레를 돌며 퍼진다
     if (p.swirl) p.vel = fromAngle(Math.atan2(p.pos.y - p.swirl.cy, p.pos.x - p.swirl.cx) + p.swirl.angle, len(p.vel));
+    if (p.wobble) {
+      const w = p.wobble;
+      const age = w.age + TICK_DT;
+      p.wobble = { ...w, age };
+      p.vel = fromAngle(w.base + w.amp * Math.sin(age * w.freq), len(p.vel));
+    }
     let budget = Math.min(len(p.vel) * TICK_DT, p.remaining);
     // 튕길 때마다 이번 틱의 남은 이동 거리로 다시 스윕한다(튕김 횟수가 유한하므로 끝난다)
     for (;;) {
@@ -4241,6 +4461,9 @@ export class Sim implements SimView {
     this.suppressCharge = false;
     this.damageOrigin = null;
     this.nextHitCrit = false;
+    if (p.slow && u.alive) this.applySlow(u, p.slow.sec, p.slow.amount);
+    // FLINT: 보통 평타가 맞으면 다음 탄이 달궈진다
+    if (!p.isSuper && !p.charged && p.creditId === undefined && owner?.type === 'fighter' && getFighter(owner.fighterId).attack.charge) owner.charged = true;
     if (p.chain) this.chainFrom(p, u, sourceId);
     if (owner?.type === 'fighter' && owner.evolved) this.evolveOnProjectileHit(owner, p, u);
     if (p.element) this.applyQueenElement(owner, p.element, u);
@@ -4704,6 +4927,11 @@ export class Sim implements SimView {
       u.skillReadyTick = undefined;
       u.revealedUntil = 0;
       u.inBush = isInBush(this.grid, u.pos);
+      u.charged = false;
+      u.chargeRetried = false;
+      u.hasteUntilTick = undefined;
+      u.hasteMult = undefined;
+      u.hasteReload = undefined;
       if (u.smashAtTick !== undefined) {
         u.smashReady = false;
         u.smashAtTick = this.tick + secToTicks(getFighter('slugger').attack.smash!.loadSec);
