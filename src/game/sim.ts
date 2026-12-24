@@ -250,6 +250,7 @@ export interface ShotSpec {
   smash?: NonNullable<AttackDef['smash']>;
   charge?: NonNullable<AttackDef['charge']>;
   hop?: NonNullable<AttackDef['hop']>;
+  scatter?: boolean;
   wobble?: NonNullable<SuperDef['wobble']>;
   slow?: NonNullable<SuperDef['slow']>;
   rush?: NonNullable<SuperDef['rush']>;
@@ -339,6 +340,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.smash ? { smash: a.smash } : {}),
     ...(a.charge ? { charge: a.charge } : {}),
     ...(a.hop ? { hop: a.hop } : {}),
+    ...(a.scatter ? { scatter: true } : {}),
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
     ...(a.puddle ? { puddle: a.puddle } : {}),
@@ -1259,6 +1261,7 @@ export class Sim implements SimView {
         break;
       case 'burst': {
         const act: BurstAction = { kind: 'burst', remaining: spec.count, nextTick: this.tick, dir, isSuper, ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+        if (spec.scatter) act.order = this.shuffled(spec.count);
         f.action = act;
         this.continueBurst(f, act);
         break;
@@ -3537,6 +3540,16 @@ export class Sim implements SimView {
   }
 
   /** 연사: 이번 틱까지 나가야 할 탄을 쏜다. 다 쏘면 행동 끝 */
+  /** 0..n-1을 시드 난수로 섞는다 */
+  private shuffled(n: number): number[] {
+    const a = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(this.rng.next() * (i + 1));
+      [a[i], a[j]] = [a[j]!, a[i]!];
+    }
+    return a;
+  }
+
   private continueBurst(f: Fighter, act: BurstAction) {
     const spec = this.specOf(f, getFighter(f.fighterId), act.isSuper, act.superSourceId);
     const interval = Math.max(0, spec.burstInterval) * TICK_RATE;
@@ -3554,6 +3567,10 @@ export class Sim implements SimView {
       } else if (spec.burstFan && spec.count > 1) {
         // 부채꼴 순차 발사(SNARE): 발 순서대로 -spread/2 ... +spread/2. 기준 방향 act.dir은 발사 시작 순간에 고정돼 있다
         const k = index / (spec.count - 1) - 0.5;
+        this.spawnShot(f, spec, act.dir + k * ((spec.spreadDeg * Math.PI) / 180), side);
+      } else if (act.order && spec.count > 1) {
+        // VOLTA: 부채꼴 안의 고른 자리들을 섞인 순서로 채운다
+        const k = act.order[index]! / (spec.count - 1) - 0.5;
         this.spawnShot(f, spec, act.dir + k * ((spec.spreadDeg * Math.PI) / 180), side);
       } else if (spec.spreadJitterDeg) {
         // ARCADE: 발사 순간마다 조준 방향에 ±spreadJitterDeg 시드 난수 퍼짐 + 탄마다 다른 roll.

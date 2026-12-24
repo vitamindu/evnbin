@@ -123,6 +123,8 @@ export interface AttackDef {
   gust?: { look: 'sand' | 'mist'; speed: number; depth: number; linger: number; interval: number; maxHits: number; near?: { dist: number; maxHits: number }; crawl?: { dist: number; speed: number } };
   /** SLUGGER 풀 스매시: loadSec초 동안 차고, 다 차면 다음 평타가 적을 knockback칸 민다. 장전돼 있는 동안 이동 속도 ×speedMult */
   smash?: { loadSec: number; knockback: number; speedMult: number };
+  /** VOLTA: burst의 탄을 부채꼴(spreadDeg) 안 자리들에 무작위 순서로 뿌린다 */
+  scatter?: boolean;
   /** FLINT: 평타가 맞으면 다음 탄이 달궈진다(damage 1레벨 기본값, windupSec 선딜) */
   charge?: { damage: number; windupSec: number; radius: number };
   /** PARCEL: 탄이 적·벽·사거리 끝에 닿으면 dist칸 더 튀어 넘어가 폭발한다 */
@@ -1664,21 +1666,22 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '멈추면 늦어. 같이 달려!',
     palette: { primary: '#ffd23f', secondary: '#24305e', accent: '#38d6ff', skin: '#e8b791', dark: '#161a30' },
     hp: 3200, // 11레벨 6400
-    moveSpeed: 2.75,
-    superChargeMoving: 0.025, // 움직이는 동안 40초면 가득
+    moveSpeed: 2.3375, // 2.10.2: −15%(2.75)
+    superChargeMoving: 0.0175, // 움직이는 동안 약 57초면 가득(2.10.2: −30%)
     attack: {
       name: 'Quad Zap',
-      description: '전기탄 네 발을 잇달아 쏴요.',
+      description: '둥근 전기탄 네 발을 부채꼴 안에 마구 뿌려요.',
       kind: 'burst',
-      damage: 320, // 11레벨 640
+      damage: 224, // 11레벨 448(2.10.2: −30%)
       count: 4,
-      spreadDeg: 0,
+      spreadDeg: 30, // 사거리·각도는 RIVET과 같다
+      scatter: true,
       burstInterval: 0.08,
-      range: 8,
+      range: 5.25,
       projectileSpeed: 14,
       ammo: 4,
       reload: 1.2,
-      superChargePerHit: 0.035,
+      superChargePerHit: 0.0245,
     },
     super: {
       name: 'Go Go Go',
@@ -1712,7 +1715,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
-      range: 7,
+      range: 5, // 2.10.2: −2칸
       projectileSpeed: 9,
       projectileRadius: 0.27,
       ammo: 3,
