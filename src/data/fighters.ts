@@ -1782,7 +1782,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '이 북소리, 발바닥으로 들어 봐!',
     palette: { primary: '#d64545', secondary: '#26304f', accent: '#ffd166', skin: '#c68a5e', dark: '#1b1526' },
     hp: 5400, // 11레벨 10800
-    moveSpeed: 2.21, // 3.0.1: -15%(2.6 → 2.21)
+    moveSpeed: 2.21, // 3.0.2: -15%(2.6 → 2.21)
     attack: {
       name: 'Ground Beat',
       description: '북을 내리쳐 주위 땅을 울려요. 벽 너머의 적도 맞아요.',
@@ -1791,7 +1791,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 1,
       spreadDeg: 360,
       burstInterval: 0,
-      range: 1.5, // 3.0.1: 반경 절반(3 → 1.5)
+      range: 1.5, // 3.0.2: 반경 절반(3 → 1.5)
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.7,
@@ -1802,7 +1802,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Grand Drum',
       description: '큰북을 울려 주위 적을 눈앞으로 끌어당겨요.',
       kind: 'drum',
-      damage: 0, // 3.0.1: 피해 없음(끌어당기기만)
+      damage: 0, // 3.0.2: 피해 없음(끌어당기기만)
       count: 1,
       spreadDeg: 360,
       burstInterval: 0,
@@ -1916,7 +1916,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       burstInterval: 0,
       range: 8.5,
       projectileSpeed: 11,
-      projectileRadius: 0.13, // 3.0.1: 빛줄기 크기 축소(0.2 → 0.13)
+      projectileRadius: 0.13, // 3.0.2: 빛줄기 크기 축소(0.2 → 0.13)
       ammo: 3,
       reload: 1.9,
       superChargePerHit: 0.1,
@@ -1935,7 +1935,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 9,
       breaksWalls: true,
       knockback: 0,
-      aoeRadius: 0.35, // 3.0.1: 새 크기(bird.radius)만큼만 맞는다
+      aoeRadius: 0.35, // 3.0.2: 새 크기(bird.radius)만큼만 맞는다
       bird: { controlSec: 6, turnDeg: 420, radius: 0.35 },
     },
   },
@@ -1947,7 +1947,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '태엽을 감을수록, 나는 더 빨라진다!',
     palette: { primary: '#3f7fd1', secondary: '#c9a24b', accent: '#ff5d5d', skin: '#e9c7a0', dark: '#17213a' },
     hp: 3700, // 11레벨 7400
-    moveSpeed: 1.6, // 3.0.1: 0단계는 많이 느리다(2.2 → 1.6)
+    moveSpeed: 1.6, // 3.0.2: 0단계는 많이 느리다(2.2 → 1.6)
     attack: {
       name: 'Cog Shot',
       description: '톱니 하나를 쏴요. 적을 맞히면 양옆으로 작은 톱니가 갈라져 나가요.',
