@@ -15,7 +15,7 @@ import {
 import { Sim } from '../../../src/game/sim';
 import type { EntityId, FighterInput, SimEvent, SpawnFighter } from '../../../src/game/types';
 import { Tile, type MapDef } from '../../../src/game/world';
-import { attack, center, fighters, ofType, run, runUntil, testMap, tick } from './helpers';
+import { attack, center, fighters, ofType, run, runUntil, testMap, tick, superIn } from './helpers';
 
 /**
  * 세로 경기장 11×20: 위쪽 줄(y=1, x=4..6)은 팀1 골대(h), 아래쪽 줄(y=18)은 팀0 골대(g).
@@ -415,5 +415,39 @@ describe('공 줍기 패치: 작은 줍기 거리, 돌진·하드 CC 중 못 줍
     tick(sim);
     expect(sim.ball!.carrierId).toBeNull();
     expect(sim.ball!.vel.y).toBeGreaterThan(1); // 아래(+y)로 굴러 나간다
+  });
+
+  it('KILN 흙벽은 골대에도 세워지고 공을 막는다. 10초 뒤에는 다시 골이 들어간다', () => {
+    const sim = ballSim(PITCH, [{ fighterId: 'kiln', team: 0 }, { team: 1, spawnIndex: 0 }]);
+    const [me, foe] = fighters(sim);
+    me!.pos = { x: 5.5, y: 6.5 };
+    foe!.pos = { x: 1.5, y: 16.5 };
+    me!.superCharge = 1;
+    const ev = tick(sim, { [me!.id]: superIn({ x: 0, y: -5 / 7 }) });
+    expect(ofType(ev, 'wallsBuilt')[0]!.tiles).toEqual([{ x: 4, y: 1 }, { x: 5, y: 1 }, { x: 6, y: 1 }]);
+    const shoot = () => {
+      sim.ball!.pos = { x: 5.5, y: 4 };
+      sim.ball!.vel = { x: 0, y: -8 };
+      return run(sim, 25);
+    };
+    me!.pos = { x: 1.5, y: 14.5 };
+    expect(ofType(shoot(), 'goal')).toHaveLength(0);
+    run(sim, 301);
+    expect(ofType(shoot(), 'goal')).toHaveLength(1);
+  });
+
+  it('COG는 경기 시작·골 뒤 재시작에 0단계, 진화하면 1단계에서 시작한다', () => {
+    for (const evolved of [false, true]) {
+      const sim = ballSim(PITCH, [{ fighterId: 'cog', team: 0, evolved }, { team: 1 }]);
+      const [me] = fighters(sim);
+      const base = evolved ? 1 : 0;
+      expect(me!.cogStage).toBe(base);
+      me!.cogStage = 3;
+      sim.ball!.pos = { x: 5.5, y: 3 };
+      sim.ball!.vel = { x: 0, y: -8 };
+      expect(ofType(run(sim, 20), 'goal')).toHaveLength(1);
+      run(sim, BALL_KICKOFF_TICKS + 1);
+      expect(me!.cogStage).toBe(base);
+    }
   });
 });

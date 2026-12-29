@@ -511,6 +511,7 @@ export class Sim implements SimView {
         maxHp: hp,
         ...(spec.power && spec.power > 1 ? { power: spec.power } : {}),
         ...(spec.evolved ? { evolved: true } : {}),
+        ...(spec.fighterId === 'cog' ? { cogStage: cogStartStage(spec) } : {}),
         alive: true,
         respawnTick: 0,
         facing: defaultFacing(spec.team),
@@ -4992,7 +4993,7 @@ export class Sim implements SimView {
   /** 서 있는 흙벽. 끝나거나 부서지면 원래 타일로 되돌린다 */
   private clayWalls: { untilTick: number; tiles: { x: number; y: number; tile: Tile }[] }[] = [];
 
-  /** 흙벽 자리: 조준 방향에 수직으로 이어진 칸 중 빈 바닥·수풀이고 유닛·공·크리스탈·골대가 없는 곳 */
+  /** 흙벽 자리: 조준 방향에 수직으로 이어진 칸 중 빈 바닥·수풀이고 유닛·공·크리스탈이 없는 곳(골대에는 세울 수 있다) */
   private planWall(f: Fighter, spec: ShotSpec, dir: number, ratio: number): Vec2[] {
     const w = spec.wall!;
     const d = Math.max(1, spec.range * Math.max(0, Math.min(1, ratio)));
@@ -5009,7 +5010,7 @@ export class Sim implements SimView {
 
   private wallSpotFree(tx: number, ty: number): boolean {
     const tile = this.grid.get(tx, ty);
-    if ((tile !== Tile.Floor && tile !== Tile.Bush) || this.grid.goalAt(tx + 0.5, ty + 0.5) !== null) return false;
+    if (tile !== Tile.Floor && tile !== Tile.Bush) return false;
     const touches = (p: Vec2, r: number) => {
       const dx = p.x - Math.max(tx, Math.min(p.x, tx + 1));
       const dy = p.y - Math.max(ty, Math.min(p.y, ty + 1));
@@ -5430,7 +5431,7 @@ export class Sim implements SimView {
       }
       u.stunnedUntilTick = undefined;
       this.clearQueenState(u);
-      if (u.cogStage) u.cogStage = u.evolved ? Math.min(u.cogStage, EVOLUTION_ABILITY.cog.keepStage) : 0;
+      if (u.fighterId === 'cog') u.cogStage = cogStartStage(u);
     } else {
       (u as SimDummy).knock = null;
     }
@@ -5541,6 +5542,8 @@ export class Sim implements SimView {
       u.inBush = isInBush(this.grid, u.pos);
       u.charged = false;
       u.chargeRetried = false;
+      // 부활·골 뒤 재시작 모두 처음 단계부터
+      if (u.fighterId === 'cog') u.cogStage = cogStartStage(u);
       u.hasteUntilTick = undefined;
       u.hasteMult = undefined;
       u.hasteReload = undefined;
@@ -5558,6 +5561,11 @@ export class Sim implements SimView {
     }
     this.events.push({ type: 'respawn', unitId: u.id });
   }
+}
+
+/** COG가 경기 시작·부활·재시작 때 갖는 단계: 0, 진화하면 1 */
+function cogStartStage(f: { evolved?: boolean }): number {
+  return f.evolved ? EVOLUTION_ABILITY.cog.startStage : 0;
 }
 
 /** 타일이 주는 원소(수풀 = grass, 물, 벽 = 대지). 바닥은 null(W 취소) */
