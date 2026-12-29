@@ -31,24 +31,24 @@ describe('BOOMER 스탯', () => {
     expect(BOOMER.hp).toBe(4450);
     expect(BOOMER.moveSpeed).toBe(2.4);
   });
-  it('평타: boomerang 사거리 6.5 / 탄속 9 / 700(11레벨 1400) / 탄창 1 / 돌아올 때 11', () => {
+  it('평타: boomerang 사거리 6.5 / 탄속 10.8(+20%) / 700(11레벨 1400) / 탄창 1 / 돌아올 때도 10.8', () => {
     expect(A.kind).toBe('boomerang');
     expect(A.range).toBe(6.5);
-    expect(A.projectileSpeed).toBe(9);
+    expect(A.projectileSpeed).toBe(10.8);
     expect(A.damage).toBe(700);
     expect(A.ammo).toBe(1);
-    expect(A.boomerang).toEqual({ returnSpeed: 11, lifeSec: 4 });
+    expect(A.boomerang).toEqual({ returnSpeed: 10.8, lifeSec: 4 });
   });
-  it('2.7.1: 곡괭이 크기 ×1.5(반지름 0.27), 적중당 궁극기 충전 0.12(+20%)', () => {
-    expect(A.projectileRadius).toBe(0.27);
+  it('곡괭이 크기 반지름 0.3105(0.27에서 +15%), 적중당 궁극기 충전 0.12(+20%)', () => {
+    expect(A.projectileRadius).toBeCloseTo(0.27 * 1.15, 9);
     expect(A.superChargePerHit).toBeCloseTo(0.1 * 1.2, 9);
     const { sim, me } = scene();
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
-    expect(sim.projectiles.find((p) => p.boomerang)!.radius).toBe(0.27);
+    expect(sim.projectiles.find((p) => p.boomerang)!.radius).toBeCloseTo(0.3105, 9);
   });
-  it('궁극기: spin 3초, ×1.3, 반경 1.6, 0.3초마다 180(11레벨 360, 초당 1200)', () => {
+  it('궁극기: spin 3초, ×1.43(+10%), 반경 1.6, 0.3초마다 270(11레벨 540, 초당 1800)', () => {
     expect(S.kind).toBe('spin');
-    expect(S.spin).toEqual({ durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 180 });
+    expect(S.spin).toEqual({ durationSec: 3, speedMult: 1.43, radius: 1.6, interval: 0.3, damage: 270 });
     expect(EVOLUTION_ABILITY.boomer).toEqual({ moveSpeedMult: 1.2, damageReduce: 0.2 });
     expect(EVOLUTION_TEXT.boomer).toContain('20%');
   });
@@ -104,12 +104,12 @@ describe('BOOMER 곡괭이', () => {
 });
 
 describe('BOOMER 회전 베기', () => {
-  it('3초 동안 0.3초마다 반경 1.6 안의 적에게 360(11레벨), 밖은 안 맞는다', () => {
+  it('3초 동안 0.3초마다 반경 1.6 안의 적에게 540(11레벨), 밖은 안 맞는다', () => {
     const { sim, me, foes } = scene({ foes: [[4.5, 7.5], [9.5, 7.5]], power: 11 });
     me.superCharge = 1;
     tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
     run(sim, 3 * 30 + 5);
-    expect(dealt(foes[0]!)).toBe(360 * 10);
+    expect(dealt(foes[0]!)).toBe(540 * 10);
     expect(dealt(foes[1]!)).toBe(0);
     expect(me.spinUntilTick).toBeUndefined();
   });
@@ -121,18 +121,18 @@ describe('BOOMER 회전 베기', () => {
     run(sim, 3);
     expect(me.superCharge).toBeCloseTo(A.superChargePerHit, 5);
   });
-  it('도는 동안 평타 불가, 이동 속도 ×1.3(진화 ×1.56), 진화는 피해 −20%', () => {
+  it('도는 동안 평타 불가, 이동 속도 ×1.43(진화 ×1.716), 진화는 피해 −20%', () => {
     const { sim, me } = scene();
     me.superCharge = 1;
     tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
     const ammo = me.ammo;
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     expect(me.ammo).toBe(ammo);
-    expect(effectiveMoveSpeed(me, BOOMER.moveSpeed, sim.tick)).toBeCloseTo(2.4 * 1.3, 5);
+    expect(effectiveMoveSpeed(me, BOOMER.moveSpeed, sim.tick)).toBeCloseTo(2.4 * 1.43, 5);
     const ev = scene({ evolved: true });
     ev.me.superCharge = 1;
     tick(ev.sim, { [ev.me.id]: superIn({ x: 1, y: 0 }) });
-    expect(effectiveMoveSpeed(ev.me, BOOMER.moveSpeed, ev.sim.tick)).toBeCloseTo(2.4 * 1.3 * 1.2, 5);
+    expect(effectiveMoveSpeed(ev.me, BOOMER.moveSpeed, ev.sim.tick)).toBeCloseTo(2.4 * 1.43 * 1.2, 5);
     expect(ev.me.damageReduceAmount).toBe(0.2);
   });
   it('끝나면 속도가 원래대로', () => {

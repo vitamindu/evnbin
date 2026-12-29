@@ -283,7 +283,8 @@ describe('CRYSTAL RUSH 봇', () => {
       const held = fighters(sim).reduce((n, f) => n + (f.crystals ?? 0), 0);
       for (const f of fighters(sim)) {
         expect(Number.isFinite(f.pos.x) && Number.isFinite(f.pos.y)).toBe(true);
-        if (f.alive && !isAirborne(f)) expect(circleBlocked(sim.grid, f.pos.x, f.pos.y, f.radius)).toBe(false);
+        const onWaterDash = f.action?.kind === 'dash' && f.action.isSuper && !!getFighter(f.fighterId).super.waterWalk;
+        if (f.alive && !isAirborne(f) && !onWaterDash) expect(circleBlocked(sim.grid, f.pos.x, f.pos.y, f.radius)).toBe(false);
       }
       expect(sim.match.crystals).toEqual([
         fighters(sim).filter((f) => f.team === 0).reduce((n, f) => n + (f.crystals ?? 0), 0),

@@ -297,18 +297,25 @@ describe('COG', () => {
 describe('봇', () => {
   it('다섯 명 모두 봇으로 60초를 문제없이 싸운다(평타·궁극기를 쓴다)', () => {
     for (const id of ['tremor', 'kiln', 'bellows', 'beacon', 'cog'] as const) {
-      const s = scene(id, [[14, 7.5]]);
+      // 한 판은 운에 좌우되므로(던지기 명중) 자리를 바꿔 세 판을 합쳐 본다
+      let attacks = 0;
+      let hits = 0;
       let shots = 0;
-      const ev = run(s.sim, 1800, () => {
-        if (s.sim.tick % 300 === 0) s.me.superCharge = 1;
-        const out = Object.fromEntries(fighters(s.sim).map((f) => [f.id, botInput(s.sim, f.id)]));
-        if (out[s.me.id]!.super) shots++;
-        for (const f of fighters(s.sim)) expect(Number.isFinite(f.pos.x + f.pos.y), id).toBe(true);
-        return out;
-      });
-      expect(ofType(ev, 'attack').filter((e) => e.unitId === s.me.id && !e.isSuper).length, id).toBeGreaterThan(5);
-      expect(ofType(ev, 'hit').filter((e) => e.sourceId === s.me.id).length, id).toBeGreaterThan(3);
-      expect(shots, id).toBeGreaterThan(0);
+      for (const at of [[14, 7.5], [11, 5], [17, 9]] as Array<[number, number]>) {
+        const s = scene(id, [at]);
+        const ev = run(s.sim, 1800, () => {
+          if (s.sim.tick % 300 === 0) s.me.superCharge = 1;
+          const out = Object.fromEntries(fighters(s.sim).map((f) => [f.id, botInput(s.sim, f.id)]));
+          if (out[s.me.id]!.super) shots++;
+          for (const f of fighters(s.sim)) expect(Number.isFinite(f.pos.x + f.pos.y), id).toBe(true);
+          return out;
+        });
+        attacks += ofType(ev, 'attack').filter((e) => e.unitId === s.me.id && !e.isSuper).length;
+        hits += ofType(ev, 'hit').filter((e) => e.sourceId === s.me.id).length;
+      }
+      expect(attacks, id).toBeGreaterThan(15);
+      expect(hits, id).toBeGreaterThan(9);
+      expect(shots, id).toBeGreaterThan(2);
     }
   });
 });

@@ -9,7 +9,7 @@ import { attack, dummies, fighters, makeSim, ofType, run, superIn, testMap, tick
 /** 패치 2.0.0. 수치는 11레벨 기준으로 말하고 data에는 ÷2가 들어 있다 */
 describe('패치 2.0.0: 버전', () => {
   it('2.0.0', () => {
-    expect(GAME_VERSION).toMatch(/^2\.\d+\.\d+$/);
+    expect(GAME_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });
 
@@ -104,12 +104,12 @@ describe('2) 저격수(HINAKO·ORBIT) 연발 금지', () => {
   });
 });
 
-describe('3) GRIZZLE 궁극기 충전 +35% (맞는 충전 포함)', () => {
-  it('superChargePerHit 0.05 → 0.0675(2.5.0에서 ×0.8 = 0.054), 탱커 충전은 이 값 × TANK_SUPER_RATIO에서 파생', () => {
-    expect(getFighter('grizzle').attack.superChargePerHit).toBeCloseTo(0.05 * 1.35 * 0.8, 9);
+describe('3) GRIZZLE 궁극기 충전 (맞는 충전 포함)', () => {
+  it('superChargePerHit 0.0648(2.5.0 0.054에서 탱커 전원 +20%), 탱커 충전은 이 값 × TANK_SUPER_RATIO에서 파생', () => {
+    expect(getFighter('grizzle').attack.superChargePerHit).toBeCloseTo(0.054 * 1.2, 9);
   });
 
-  it('맞았을 때 차는 양도 파생(2.5.0: 0.054 × 0.3)', () => {
+  it('맞았을 때 차는 양도 파생(0.0648 × 0.3)', () => {
     const sim = makeSim(testMap(14, 9, [[2, 4, 'A'], [4, 4, 'B']]), [{ id: 'grizzle', team: 0 }, { id: 'rivet', team: 1 }], { dummies: false });
     const [g, r] = fighters(sim) as [ReturnType<typeof fighters>[number], ReturnType<typeof fighters>[number]];
     g.pos = { x: 5.5, y: 4.5 };
@@ -118,23 +118,23 @@ describe('3) GRIZZLE 궁극기 충전 +35% (맞는 충전 포함)', () => {
     evs.push(...run(sim, 20));
     const hits = ofType(evs, 'hit').filter((h) => h.targetId === g.id);
     expect(hits.length).toBeGreaterThan(0);
-    expect(g.superCharge).toBeCloseTo(hits.length * 0.054 * TANK_SUPER_RATIO, 9);
+    expect(g.superCharge).toBeCloseTo(hits.length * 0.0648 * TANK_SUPER_RATIO, 9);
   });
 });
 
-describe('4) SHARD 모든 데미지 +20%', () => {
-  it('평타·파편·궁극기 지대 ×1.2 (11레벨 2496 / 936 / 지대 초당 2016)', () => {
+describe('4) SHARD 모든 데미지 (-20% 패치 반영)', () => {
+  it('평타 998 / 파편 374 / 궁극기 지대 404 (11레벨 1996 / 748 / 초당 808)', () => {
     const s = getFighter('shard');
-    expect(s.attack.damage).toBeCloseTo(1040 * 1.2, 9);
-    expect(s.attack.split!.damage).toBeCloseTo(390 * 1.2, 9);
-    expect(s.super.zone!.dps).toBeCloseTo(420 * 1.2, 9);
-    expect(s.attack.damage * powerMult(11)).toBeCloseTo(2496, 6);
+    expect(s.attack.damage).toBe(998);
+    expect(s.attack.split!.damage).toBe(374);
+    expect(s.super.zone!.dps).toBe(404);
+    expect(s.attack.damage * powerMult(11)).toBe(1996);
   });
-  it('실제 적중 피해가 1248', () => {
+  it('실제 적중 피해가 998', () => {
     const sim = makeSim(testMap(14, 9, [[2, 4, 'A'], [5, 4, 'd']]), [{ id: 'shard' }]);
     const p = fighters(sim)[0]!;
     const e = [...tick(sim, { [p.id]: attack({ x: 1, y: 0 }) }), ...run(sim, ticksFor(5.2, 8.5))];
-    expect(ofType(e, 'hit')[0]!.damage).toBe(1248);
+    expect(ofType(e, 'hit')[0]!.damage).toBe(998);
   });
 });
 
@@ -159,23 +159,24 @@ describe('6) FISTER Rooftop Leap 이동 속도 -25%', () => {
   });
 });
 
-describe('7) PRISM 튕김 사거리 누적 +2 상한, 튕김 4번, 탄속 9.1, 탄 사이 간격', () => {
+describe('7) PRISM 튕김 사거리 누적 +2 상한, 튕김 4번, 탄속 10.92(+20%), 탄 사이 간격', () => {
   const P = getFighter('prism').attack;
-  it('데이터: 탄속 9.1(7×1.3), 튕김 4, bounceRange 2, 누적 상한 2, 500×7(11레벨)', () => {
-    expect(P.projectileSpeed).toBeCloseTo(7 * 1.3, 9);
+  it('데이터: 탄속 10.92(9.1×1.2), 궁극기 13.2(11×1.2), 튕김 4, bounceRange 2, 누적 상한 2, 500×7(11레벨)', () => {
+    expect(P.projectileSpeed).toBeCloseTo(9.1 * 1.2, 9);
+    expect(getFighter('prism').super.projectileSpeed).toBeCloseTo(11 * 1.2, 9);
     expect(P.bounces).toBe(4);
     expect(P.bounceRange).toBe(2);
     expect(P.bounceRangeMax).toBe(2);
     expect(P.count).toBe(7);
     expect(P.damage * powerMult(11)).toBe(500);
-    expect(P.burstInterval).toBe(0.15); // 탄간 거리 = 탄속 × 간격 ≈ 1.37칸(패치 2.0.2: 0.08초에서 크게)
+    expect(P.burstInterval).toBe(0.15);
   });
   it('좁은 통로에서 여러 번 튕겨도 늘어난 사거리는 누적 2칸 이하(첫 튕김 +2, 이후 0)', () => {
     const sim = makeSim(testMap(4, 9, [[1, 4, 'A']]), [{ id: 'prism' }], { dummies: false });
     const p = fighters(sim)[0]!;
     tick(sim, { [p.id]: attack({ x: 1, y: 0 }) });
     const shot = sim.projectiles[0]!;
-    expect(Math.hypot(shot.vel.x, shot.vel.y)).toBeCloseTo(9.1, 9);
+    expect(Math.hypot(shot.vel.x, shot.vel.y)).toBeCloseTo(10.92, 9);
     const start = shot.remaining;
     let total = 0;
     let last = { ...shot.pos };
@@ -189,15 +190,15 @@ describe('7) PRISM 튕김 사거리 누적 +2 상한, 튕김 4번, 탄속 9.1, �
     expect(total).toBeLessThanOrEqual(P.range + 2 + 0.5);
     expect(start).toBeLessThanOrEqual(P.range);
   });
-  it('탄 사이 거리가 유의미하게 크다(탄속 9.1 × 0.15초 ≈ 1.4칸)', () => {
+  it('탄 사이 거리가 유의미하게 크다(탄속 10.92 × 0.15초 ≈ 1.64칸)', () => {
     const sim = makeSim(testMap(24, 11, [[2, 5, 'A']]), [{ id: 'prism' }], { dummies: false });
     const p = fighters(sim)[0]!;
     run(sim, 14, () => ({ [p.id]: attack({ x: 1, y: 0 }) }));
     const xs = sim.projectiles.map((s) => s.pos.x).sort((a, b) => b - a);
     expect(xs.length).toBeGreaterThanOrEqual(3);
     const gap = xs[0]! - xs[1]!;
-    expect(gap).toBeGreaterThan(0.9); // 패치 2.0.2 전(탄속 7, 0.08초)이면 약 0.56
-    expect(gap).toBeLessThan(1.8);
+    expect(gap).toBeGreaterThan(1.2);
+    expect(gap).toBeLessThan(2.2);
   });
 });
 

@@ -559,7 +559,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 8,
       ammo: 3,
       reload: 1.7,
-      superChargePerHit: 0.05,
+      superChargePerHit: 0.06, // 탱커 전원 궁극기 충전 +20%(0.05 → 0.06, 피격 충전도 파생)
     },
     super: {
       name: 'Avalanche Roll',
@@ -672,7 +672,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Shatter Shot',
       description: '얼음 탄이 맞거나 끝까지 날아가면 파편으로 갈라져요.',
       kind: 'burst',
-      damage: 1248, // 패치 2.0.0: +20%(1040 → 1248, 11레벨 2496)
+      damage: 998, // 모든 데미지 -20%(1248 → 998, 11레벨 1996)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -681,7 +681,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.76, // 패치 2.5.0: 충전 시간 +10%(1.6 → 1.76)
       superChargePerHit: 0.09, // 패치 1.0.1: 0.06 → 0.09(+50%)
-      split: { count: 6, damage: 468, range: 2.2, speed: 8, radius: 0.27 }, // 패치 2.0.0: +20%(390 → 468). 패치 2.1.0: 파편 크기 ×1.5(0.18 → 0.27)
+      split: { count: 6, damage: 374, range: 2.2, speed: 8, radius: 0.27 }, // 모든 데미지 -20%(468 → 374, 11레벨 748). 패치 2.1.0: 파편 크기 ×1.5(0.18 → 0.27)
       projectileRadius: 0.27, // 패치 2.1.0: 평타 탄 크기 ×1.5(0.18 → 0.27)
     },
     super: {
@@ -696,7 +696,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 5.6,
       breaksWalls: false,
       knockback: 0,
-      zone: { radius: 2.2, duration: 4, slow: 0.3, dps: 504 } // 패치 2.0.0: +20%(420 → 504),
+      zone: { radius: 2.2, duration: 4, slow: 0.3, dps: 404 } // 모든 데미지 -20%(504 → 404, 11레벨 초당 808),
     },
   },
   {
@@ -720,7 +720,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 9,
       ammo: 3,
       reload: 1.3,
-      superChargePerHit: 0.054, // 패치 2.5.0: 궁극기 충전 -20%(0.0675 → 0.054). 패치 2.0.0: +35%(0.05 → 0.0675, 맞아서 차는 충전도 이 값에서 파생)
+      superChargePerHit: 0.0648, // 탱커 전원 궁극기 충전 +20%(0.054 → 0.0648, 피격 충전도 파생)
       lateralOffset: 0.25,
     },
     super: {
@@ -758,7 +758,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 0,
       burstInterval: 0.15, // 패치 2.0.2: 탄 사이 간격을 크게(0.08 → 0.15초, 탄 사이 거리 약 1.4칸)
       range: 6.3,
-      projectileSpeed: 9.1, // 패치 2.0.2: 탄속 +30%(7 → 9.1)
+      projectileSpeed: 10.92, // 탄속 +20%(9.1 → 10.92)
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.035,
@@ -775,7 +775,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 12,
       spreadDeg: 0,
       burstInterval: 0.07,
-      projectileSpeed: 11,
+      projectileSpeed: 13.2, // 탄속 +20%(11 → 13.2)
       range: 8.4,
       breaksWalls: false,
       knockback: 0,
@@ -796,7 +796,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Shadow Step',
       description: '조준한 쪽으로 짧게 돌진하며 지나가는 적을 벤다. 재장전이 느리다.',
       kind: 'dash',
-      damage: 900,
+      damage: 1000, // 11레벨 2000(900 → 1000)
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
@@ -1165,7 +1165,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 0,
       ammo: 3,
       reload: 1,
-      superChargePerHit: 0.04,
+      superChargePerHit: 0.048, // 탱커 전원 궁극기 충전 +20%(0.04 → 0.048, 피격 충전도 파생)
     },
     super: {
       name: 'Bulwark Rush',
@@ -1345,7 +1345,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 2.0,
       superChargePerHit: 0.1,
-      // 2.12.0(사용자 요청): 한 변 1.0 → 1.3, 원 반지름 0.5 → 0.65(이웃 원이 딱 맞닿음). 실제 접촉은 touchRadius: 삼각형 정중앙(외접 반지름 1.3/√3 = 0.7506)까지 덮어 가운데에 선 적에게도 터진다
+      // 3.0.0(사용자 요청): 한 변 1.0 → 1.3, 원 반지름 0.5 → 0.65(이웃 원이 딱 맞닿음). 실제 접촉은 touchRadius: 삼각형 정중앙(외접 반지름 1.3/√3 = 0.7506)까지 덮어 가운데에 선 적에게도 터진다
       // 2.5.0: 한 변 0.8 → 1.0(= 반지름×2, 접촉 원이 딱 접함. 접점 틈은 sim의 쓸기 판정·MINE_TOUCH_EPS가 막는다). 2.4.1: 반지름 1.0 → 0.5, 유지 5 → 3초, 비행 0.3 → 0.9초. 한 변 1.6 → 0.8: 접촉이 중심 거리 ≤ 반지름이므로 한 변 ≤ 2×0.5 = 1.0이어야 틈이 없고, 0.8이면 삼각형 중심(0.46)까지 모두 덮여 몸(크기 무관)이 못 지나간다
       mine: { sides: 3, spacing: 1.3, radius: 0.65, touchRadius: 0.76, lifeSec: 3, flightSec: 0.9, blastRadius: 1.2 },
     },
@@ -1414,6 +1414,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     palette: { primary: '#b8742f', secondary: '#5a3a1c', accent: '#f0c24b', skin: '#e7b98f', dark: '#24160a' },
     hp: 5600, // 11레벨 11200(탱커 10000 이상)
     moveSpeed: 2.2,
+    superChargePerSec: 0.04, // 궁극기 자동 충전(기본 30초 + 탱커 충전 +20% 반영 = 25초)
     attack: {
       name: 'Barrel Volley',
       description: '짧은 거리에서 산탄 네 발을 두 번 연달아 쏴요. 가까울수록 무서워요.',
@@ -1427,11 +1428,11 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 8.5,
       ammo: 3,
       reload: 1.8,
-      superChargePerHit: 0.025,
+      superChargePerHit: 0.03, // 탱커 전원 궁극기 충전 +20%(0.025 → 0.03, 피격 충전도 파생)
     },
     super: {
       name: 'Rolling Cask',
-      description: '통 속에 들어가 앞으로 곧장 굴러가요. 부딪힌 적을 밀어내고, 구르는 동안 받는 피해가 줄어요. 기절해도 멈추지 않아요.',
+      description: '통 속에 들어가 앞으로 곧장 굴러가요. 부딪힌 적을 밀어내고, 구르는 동안 받는 피해가 줄어요. 기절해도 멈추지 않고, 궁극기는 시간이 지나면 저절로 차요.',
       kind: 'dash',
       damage: 630, // 11레벨 1260(패치 2.7.1: −10%)
       count: 1,
@@ -1504,12 +1505,12 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 0,
       burstInterval: 0,
       range: 6.5,
-      projectileSpeed: 9,
+      projectileSpeed: 10.8, // 탄속 +20%(9 → 10.8)
       ammo: 1,
       reload: 2.5,
       superChargePerHit: 0.12, // 패치 2.7.1: +20%(0.1 → 0.12)
-      boomerang: { returnSpeed: 11, lifeSec: 4 },
-      projectileRadius: 0.27, // 패치 2.7.1: 크기 ×1.5(0.18 → 0.27)
+      boomerang: { returnSpeed: 10.8, lifeSec: 4 }, // 돌아올 때도 나갈 때와 같은 속도(10.8)
+      projectileRadius: 0.3105, // 반지름 +15%(0.27 → 0.3105)
     },
     super: {
       name: 'Spin Drill',
@@ -1523,7 +1524,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 1.6,
       breaksWalls: false,
       knockback: 0,
-      spin: { durationSec: 3, speedMult: 1.3, radius: 1.6, interval: 0.3, damage: 180 }, // 11레벨 360씩 0.3초마다 = 초당 1200(패치 2.7.2: 초당 800 → 1200)
+      spin: { durationSec: 3, speedMult: 1.43, radius: 1.6, interval: 0.3, damage: 270 }, // 이동속도 +10%(1.3 → 1.43), 피해 ×1.5(180 → 270, 11레벨 540씩 0.3초마다 = 초당 1800)
     },
   },
   {
@@ -1621,11 +1622,11 @@ export const FIGHTERS: readonly FighterDef[] = [
       description: '향을 부채꼴로 뿜어요. 사거리 끝에 가까워지면 아주 천천히 퍼지며, 안의 적을 최대 3번 때려요.',
       kind: 'gust',
       gust: { look: 'mist', speed: 7, depth: 1.6, linger: 0, interval: 0.17, maxHits: 3, near: { dist: 2.8, maxHits: 1 }, crawl: { dist: 1.2, speed: 1 } },
-      damage: 250, // 11레벨 500씩 3번
+      damage: 300, // 피해 +20%(250 → 300, 11레벨 600씩 3번)
       count: 1,
       spreadDeg: 45,
       burstInterval: 0,
-      range: 5,
+      range: 6, // 사거리 +20%(5 → 6)
       projectileSpeed: 0,
       ammo: 3,
       reload: 2,
@@ -1663,8 +1664,8 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
-      range: 9,
-      projectileSpeed: 13,
+      range: 7, // 사거리 -2칸(9 → 7)
+      projectileSpeed: 10.4, // 탄속 -20%(13 → 10.4)
       ammo: 1,
       reload: 0.9,
       superChargePerHit: 0.17,
@@ -1698,10 +1699,10 @@ export const FIGHTERS: readonly FighterDef[] = [
     superChargeMoving: 0.0175, // 움직이는 동안 약 57초면 가득(2.10.2: −30%)
     attack: {
       name: 'Quad Zap',
-      description: '둥근 전기탄 네 발을 부채꼴 안에 마구 뿌려요.',
+      description: '둥근 전기탄 여섯 발을 부채꼴 안에 마구 뿌려요.',
       kind: 'burst',
       damage: 224, // 11레벨 448(2.10.2: −30%)
-      count: 4,
+      count: 6, // 탄환 4 → 6발
       spreadDeg: 30, // 사거리·각도는 RIVET과 같다
       scatter: true,
       burstInterval: 0.08,
@@ -1749,7 +1750,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.12,
-      hop: { dist: 3, radius: 1.2, damage: 700, flightSec: 0.4 }, // 11레벨 1400
+      hop: { dist: 2, radius: 0.9, damage: 700, flightSec: 0.4 }, // 원모양 튀는 거리 −1칸(3 → 2), 폭발 반지름 75%(1.2 → 0.9), 11레벨 1400
     },
     super: {
       name: 'Delivery Hub',

@@ -989,7 +989,7 @@ export class Sim implements SimView {
     }
     // VOLTA: 움직이는 동안 궁극기가 찬다
     if (def.superChargeMoving && f.alive && !this.over && input && Math.hypot(input.move.x, input.move.y) > 0.1) this.addSuperCharge(f, def.superChargeMoving * TICK_DT);
-    // 시간이 지나면 저절로 차는 궁극기(FISTER)
+    // 시간이 지나면 저절로 차는 궁극기(FISTER·CASK)
     if (def.superChargePerSec && f.superCharge < 1 && !this.over) {
       f.superCharge = Math.min(1, f.superCharge + def.superChargePerSec * TICK_DT);
       if (f.superCharge >= 1 - EPS) {

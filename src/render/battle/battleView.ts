@@ -1,4 +1,5 @@
 import { gustFront } from '../../game/gust';
+import { bounceWallRadius, traceBouncePath } from '../../game/bouncePath';
 import * as THREE from 'three';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../config';
 import { getFighter } from '../../data/fighters';
@@ -234,6 +235,7 @@ export class BattleView {
   private readonly shotGeo = new THREE.SphereGeometry(0.22, 14, 10);
   private readonly discMats = new Map<string, { fill: THREE.MeshBasicMaterial; rim: THREE.MeshBasicMaterial }>();
   private readonly shotKits = new Map<string, { core: THREE.BufferGeometry; halo: THREE.BufferGeometry; trail: THREE.BufferGeometry; shadow: THREE.BufferGeometry; r: number }>();
+  private readonly flintKits = new Map<string, { core: THREE.BufferGeometry; shell: THREE.BufferGeometry; halo: THREE.BufferGeometry; trail: THREE.BufferGeometry; shadow: THREE.BufferGeometry; ring?: THREE.BufferGeometry }>();
   private readonly trailTex = trailTexture();
   private readonly dotTex = softDotTexture();
   private readonly shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', map: this.dotTex, transparent: true, opacity: 0.32, depthWrite: false });
@@ -257,6 +259,15 @@ export class BattleView {
   private aim: AimSpec | null = null;
   private readonly aimRoot = new THREE.Group();
   private readonly aimShapes = new Map<string, THREE.Object3D>();
+  private readonly bounceAimGroup = new THREE.Group();
+  private readonly bounceSegGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
+  private readonly bounceJointGeo = new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2);
+  private readonly bounceDotGeo = new THREE.RingGeometry(0.32, 0.48, 20).rotateX(-Math.PI / 2);
+  private readonly bounceSegMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide });
+  private readonly bounceDotMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide });
+  private readonly bounceSegs: THREE.Mesh[] = [];
+  private readonly bounceJoints: THREE.Mesh[] = [];
+  private readonly bounceDots: THREE.Mesh[] = [];
   private readonly ballAimGroup = new THREE.Group();
   private readonly ballAimLineGeo = new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
   private readonly ballAimLineMat = new THREE.MeshBasicMaterial({ color: '#79e8ff', transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide });
@@ -316,7 +327,23 @@ export class BattleView {
       this.ballAimGroup.add(dot);
     }
     this.ballAimGroup.visible = false;
-    this.aimRoot.add(this.ballAimGroup);
+    for (let i = 0; i < 16; i++) {
+      const seg = new THREE.Mesh(this.bounceSegGeo, this.bounceSegMat);
+      seg.visible = false;
+      this.bounceSegs.push(seg);
+      this.bounceAimGroup.add(seg);
+    }
+    for (let i = 0; i < 15; i++) {
+      const joint = new THREE.Mesh(this.bounceJointGeo, this.bounceSegMat);
+      joint.visible = false;
+      this.bounceJoints.push(joint);
+      const bdot = new THREE.Mesh(this.bounceDotGeo, this.bounceDotMat);
+      bdot.visible = false;
+      this.bounceDots.push(bdot);
+      this.bounceAimGroup.add(joint, bdot);
+    }
+    this.bounceAimGroup.visible = false;
+    this.aimRoot.add(this.ballAimGroup, this.bounceAimGroup);
     this.scene.add(this.map.object, this.aimRoot);
     this.karia = new KariaFx(this.scene, this.trailTex, (o, d, st, x) => this.addEffect(o, d, st, x), (a, d) => this.shakeCamera(a, d));
     this.aimRoot.add(this.karia.aimGroup);
@@ -439,6 +466,8 @@ export class BattleView {
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
         const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
+        // FLINT 평타: 날카로운 부싯돌 불똥 쐐기 탄(달궈진 탄은 과열 링 추가, 팀 색 규칙 준수)
+        const isFlint = !p.isSuper && !p.wobble && owner?.type === 'fighter' && owner.fighterId === 'flint';
         const own = this.shop.buildShot(p, this.shotColor(owner), owner?.type === 'fighter' ? owner.fighterId : undefined);
         if (own && (p.clay || p.bird)) this.burstShots.set(p.id, { kind: p.bird ? 'bird' : 'clay', color: this.shotColor(owner) });
         const obj = own
@@ -461,6 +490,8 @@ export class BattleView {
           ? this.snare.buildArrow(this.shotColor(owner))
           : isOrb
           ? this.nfx3.buildOrb(this.shotColor(owner), sentryShot)
+          : isFlint
+          ? this.buildFlintShot(owner, p.radius > 0.2)
           : owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper
           ? this.buildGumBall(this.shotColor(owner), p.radius)
           : p.hop
@@ -477,7 +508,7 @@ export class BattleView {
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!own && !isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && !(owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper) && !p.hop && !p.wobble && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!own && !isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !isFlint && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && !(owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper) && !p.hop && !p.wobble && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
@@ -926,6 +957,55 @@ export class BattleView {
   /** KILN 흙벽이 설 칸: 맵이 상자로 그리지 않게 미리 알린다(온라인은 격자가 사건보다 먼저 바뀐다) */
   markClay(tiles: readonly Vec2[]) {
     this.map.markClay(tiles);
+  }
+
+  /**
+   * FLINT 평타: 부싯돌·불똥 저격수 컨셉의 날카로운 불똥 쐐기 탄환(지오메트리·재질 캐시 공유).
+   * 달궈진 탄(charged)은 더 크고 선명한 과열 창촉 + 회전하는 과열 고리가 붙는다. 색은 탄환 색 규칙(팀 색 + 흰 코어).
+   */
+  private buildFlintShot(owner: Unit | undefined, charged: boolean): THREE.Group {
+    const key = charged ? 'c' : 'n';
+    let kit = this.flintKits.get(key);
+    if (!kit) {
+      const r = charged ? 0.27 : 0.18;
+      const sx = charged ? 2.6 : 2.55;
+      const sy = charged ? 0.78 : 0.72;
+      const shell = new THREE.OctahedronGeometry(r, 0);
+      shell.scale(sx, sy, sy);
+      const core = new THREE.OctahedronGeometry(r * (charged ? 0.68 : 0.6), 0);
+      core.scale(sx * 0.95, sy * 0.76, sy * 0.76);
+      core.translate(r * 0.35, 0, 0);
+      const halo = new THREE.OctahedronGeometry(r * 1.32, 0);
+      halo.scale(sx * 1.08, sy * 1.25, sy * 1.25);
+      const trail = trailGeometry(charged ? 2.5 : 1.7, r * 2.5, r * 0.32).translate(-r * 0.9, 0, 0);
+      const shadow = new THREE.PlaneGeometry(r * 5.2, r * 2.4).rotateX(-Math.PI / 2);
+      const ring = charged ? new THREE.TorusGeometry(r * 1.18, 0.036, 6, 18).rotateY(Math.PI / 2) : undefined;
+      kit = { core, shell, halo, trail, shadow, ...(ring ? { ring } : {}) };
+      this.flintKits.set(key, kit);
+    }
+    const color = this.shotColor(owner);
+    const glow = this.glow(color);
+    const g = new THREE.Group();
+    const trail = new THREE.Mesh(kit.trail, glow.trail);
+    trail.renderOrder = 1;
+    const halo = new THREE.Mesh(kit.halo, glow.halo);
+    halo.renderOrder = 2;
+    const shell = new THREE.Mesh(kit.shell, toon(color));
+    shell.renderOrder = 3;
+    const core = new THREE.Mesh(kit.core, toon('#ffffff', '#ffffff'));
+    core.renderOrder = 4;
+    const shadow = new THREE.Mesh(kit.shadow, this.shadowMat);
+    shadow.position.y = -0.56;
+    g.add(shadow, trail, halo, shell, core);
+    if (kit.ring) {
+      const ring = new THREE.Mesh(kit.ring, glow.halo);
+      ring.rotation.z = 0.38;
+      ring.position.x = -0.05;
+      ring.renderOrder = 4;
+      g.add(ring);
+      g.userData.rollObj = ring;
+    }
+    return g;
   }
 
   applyEvents(events: readonly SimEvent[]) {
@@ -1418,6 +1498,7 @@ export class BattleView {
       s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), s.lift ?? 0.6, lerp(s.prev.y, s.curr.y, alpha));
       if (s.shop) this.shop.animateShot(s.obj, { x: s.curr.x - s.prev.x, y: s.curr.y - s.prev.y }, Math.hypot(s.curr.x - s.prev.x, s.curr.y - s.prev.y) * 30 * dt, t, dt);
       if (s.obj.userData.spin) s.obj.rotation.y += dt * (s.obj.userData.spin as number);
+      if (s.obj.userData.rollObj) (s.obj.userData.rollObj as THREE.Object3D).rotation.x += dt * 11;
       if (s.fan) {
         // 치유파: 원점은 시전 지점에 두고 반지름만 (보간된) 파면 거리로 키운다
         const r = Math.hypot(s.obj.position.x - s.fan.origin.x, s.obj.position.z - s.fan.origin.y);
@@ -1666,15 +1747,17 @@ export class BattleView {
     switch (kind) {
       case 'spread':
       case 'melee': {
-        // FLINT·PARCEL·COG: 한 발이 곧게 나가므로 일자 표시 / BELLOWS: 나란히 나가는 폭만큼의 띠
+        // BELLOWS: 나란히 나가는 폭만큼의 띠
         const band = 'parallelWidth' in d && d.parallelWidth ? d.parallelWidth : 0;
         if (band) {
           flat(new THREE.PlaneGeometry(range, band).translate(range / 2, 0, 0));
           break;
         }
-        if (('charge' in d && d.charge) || ('gears' in d && d.gears) || ('hop' in d && d.hop)) {
-          const geo = new THREE.PlaneGeometry(range, 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0.35);
-          geo.translate(range / 2, 0, 0);
+        // 한 발이 곧게 나가는 spread(FLINT·PARCEL·COG 평타, SLUGGER 궁극기): 일자 표시(멀리 튕기는 공은 12칸까지만)
+        if (kind === 'spread' && ((d.count === 1 && d.spreadDeg === 0) || ('charge' in d && d.charge) || ('gears' in d && d.gears) || ('hop' in d && d.hop))) {
+          const len = Math.min(range, 12);
+          const geo = new THREE.PlaneGeometry(len, 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0.35);
+          geo.translate(len / 2, 0, 0);
           flat(geo);
           break;
         }
@@ -1994,6 +2077,7 @@ export class BattleView {
   private updateAim(me: UnitVisual | undefined) {
     for (const o of this.aimShapes.values()) o.visible = false;
     this.ballAimGroup.visible = false;
+    this.bounceAimGroup.visible = false;
     this.karia.updateAim(null);
     this.velika.updateAim(null, 0);
     const a = this.aim;
@@ -2030,6 +2114,7 @@ export class BattleView {
       this.updateQueenAim(v, a);
       return;
     }
+    if (this.updateBounceAim(v, a)) return;
     const shape = this.aimShape(a.which === 'super' && a.superSourceId ? a.superSourceId : v.unit.fighterId, a.which, a.range, a.kindOverride);
     shape.visible = true;
     // 진화 ORBIT: 강력 로켓이 장전돼 있으면 탄 폭이 1.5배(조준선도 같이 굵어진다)
@@ -2091,6 +2176,69 @@ export class BattleView {
       shape.position.set(p.x, 0.03, p.z);
       shape.rotation.y = -dir;
     }
+  }
+
+  /**
+   * 벽에 튕기는 투사체(PRISM 평타·궁극기, SLUGGER 궁극기 등)의 조준 표시.
+   * sim과 같은 traceBouncePath로 꺾이는 경로를 실시간 계산해 풀 메쉬만 옮겨 그린다(0 할당).
+   */
+  private updateBounceAim(v: UnitVisual, a: AimSpec): boolean {
+    if (a.kindOverride || (a.which !== 'attack' && a.which !== 'super')) return false;
+    const f = v.unit as Fighter;
+    const srcId = a.which === 'super' && a.superSourceId ? a.superSourceId : f.fighterId;
+    const def = getFighter(srcId);
+    const d = a.which === 'attack' ? def.attack : def.super;
+    const bounces = 'bounces' in d && d.bounces ? d.bounces : 0;
+    if (bounces <= 0) return false;
+    const p = v.model.root.position;
+    const dir = Math.atan2(a.aim.y, a.aim.x);
+    const range = a.range ?? d.range;
+    const isSuper = a.which === 'super';
+    const wallR = bounceWallRadius('projectileRadius' in d ? d.projectileRadius : undefined, isSuper);
+    const width = 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0.35;
+    const maxDisplayRange = range > 12 ? 12 : undefined;
+    const pts = traceBouncePath(this.grid, { x: p.x, y: p.z }, dir, {
+      range,
+      radius: wallR,
+      bounces,
+      ...('bounceRange' in d && d.bounceRange ? { bounceRange: d.bounceRange } : {}),
+      ...('bounceRangeMax' in d && d.bounceRangeMax !== undefined ? { bounceRangeMax: d.bounceRangeMax } : {}),
+      ...(maxDisplayRange !== undefined ? { maxDisplayRange } : {}),
+    });
+    const color = isSuper ? '#ffd23f' : '#ffffff';
+    this.bounceSegMat.color.set(color);
+    this.bounceDotMat.color.set(color);
+    for (const s of this.bounceSegs) s.visible = false;
+    for (const j of this.bounceJoints) j.visible = false;
+    for (const dt of this.bounceDots) dt.visible = false;
+    const segCount = Math.min(this.bounceSegs.length, Math.max(0, pts.length - 1));
+    for (let i = 0; i < segCount; i++) {
+      const a0 = pts[i]!;
+      const b0 = pts[i + 1]!;
+      const dx = b0.x - a0.x;
+      const dy = b0.y - a0.y;
+      const segLen = Math.hypot(dx, dy);
+      if (segLen < 1e-4) continue;
+      const seg = this.bounceSegs[i]!;
+      seg.position.set(a0.x, 0.03, a0.y);
+      seg.rotation.y = -Math.atan2(dy, dx);
+      seg.scale.set(segLen, 1, width);
+      seg.visible = true;
+    }
+    const jointCount = Math.min(this.bounceJoints.length, Math.max(0, pts.length - 2));
+    for (let i = 0; i < jointCount; i++) {
+      const pt = pts[i + 1]!;
+      const j = this.bounceJoints[i]!;
+      j.position.set(pt.x, 0.031, pt.y);
+      j.scale.setScalar(width);
+      j.visible = true;
+      const dt = this.bounceDots[i]!;
+      dt.position.set(pt.x, 0.036, pt.y);
+      dt.scale.setScalar(Math.max(0.45, width * 0.95));
+      dt.visible = true;
+    }
+    this.bounceAimGroup.visible = true;
+    return true;
   }
 
   /**
@@ -2802,12 +2950,18 @@ export class BattleView {
     this.map.dispose();
     this.shotGeo.dispose();
     for (const k of this.shotKits.values()) for (const g of [k.core, k.halo, k.trail, k.shadow]) g.dispose();
+    for (const k of this.flintKits.values()) for (const g of [k.core, k.shell, k.halo, k.trail, k.shadow, ...(k.ring ? [k.ring] : [])]) g.dispose();
     for (const g of this.glowMats.values()) (g.halo.dispose(), g.trail.dispose());
     this.trailTex.dispose();
     this.crystalGeo.dispose();
     this.crystalMat.dispose();
     this.crystalRingGeo.dispose();
     this.crystalRingMat.dispose();
+    this.bounceSegGeo.dispose();
+    this.bounceJointGeo.dispose();
+    this.bounceDotGeo.dispose();
+    this.bounceSegMat.dispose();
+    this.bounceDotMat.dispose();
     this.ballAimLineGeo.dispose();
     this.ballAimLineMat.dispose();
     this.ballAimEndGeo.dispose();
