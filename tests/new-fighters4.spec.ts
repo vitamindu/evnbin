@@ -1,5 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
-import { type QaWindow, idleDummyWithSpot, openBattle, setSuperCharge, teleport, waitCameraSettled } from './battle-helpers';
+import { type QaWindow, idleDummyWithSpot, openBattle, pump, setSuperCharge, takeOver, teleport, waitCameraSettled } from './battle-helpers';
 import { expect, gotoLobby, test } from './fixtures';
 
 /**
@@ -8,30 +8,6 @@ import { expect, gotoLobby, test } from './fixtures';
  */
 
 const shot = (page: Page, testInfo: TestInfo, name: string) => page.screenshot({ path: testInfo.outputPath(name) });
-
-type PumpWindow = QaWindow & { __pump(ms: number): void };
-
-async function takeOver(page: Page) {
-  await page.evaluate(() => {
-    const w = window as unknown as PumpWindow;
-    let queue: FrameRequestCallback[] = [];
-    let now = -1;
-    window.requestAnimationFrame = (cb) => queue.push(cb);
-    w.__pump = (ms) => {
-      if (now < 0) now = performance.now();
-      for (let left = ms; left > 0; left -= 33.4) {
-        now += 33.4;
-        const run = queue;
-        queue = [];
-        for (const cb of run) cb(now);
-      }
-    };
-  });
-  // 이미 예약된 진짜 프레임이 새 대기열로 옮겨 오게 한다
-  await page.waitForTimeout(400);
-  await pump(page, 100);
-}
-const pump = (page: Page, ms: number) => page.evaluate((m) => (window as unknown as PumpWindow).__pump(m), ms);
 
 /** 적(연습용 허수아비)을 나를 기준으로 놓는다 */
 async function placeDummies(page: Page, at: { x: number; y: number }[]) {

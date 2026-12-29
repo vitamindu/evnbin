@@ -481,3 +481,34 @@ export async function translateOf(page: Page, selector: string): Promise<[number
 }
 
 export const angleClose = (a: number, b: number, tol = 0.02) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) <= tol;
+
+type PumpWindow = QaWindow & { __pump(ms: number): void };
+
+/**
+ * 렌더 루프를 손으로 돌린다: 부른 뒤에는 pump(ms)만큼만 시간이 흐른다. 1초 안에 사라지는 이펙트·숫자를 느린 화면에서도 정확한 순간에 본다.
+ * 이후에는 rAF로 확인하는 waitForEvent·waitTicks를 쓰지 않는다(멈춘다) — pump 뒤에 events()로 읽는다.
+ */
+export async function takeOver(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as PumpWindow;
+    let queue: FrameRequestCallback[] = [];
+    let now = -1;
+    window.requestAnimationFrame = (cb) => queue.push(cb);
+    w.__pump = (ms) => {
+      if (now < 0) {
+        now = performance.now();
+        performance.now = () => now; // HUD는 이 시계를 직접 읽는다
+      }
+      for (let left = ms; left > 0; left -= 33.4) {
+        now += 33.4;
+        const run = queue;
+        queue = [];
+        for (const cb of run) cb(now);
+      }
+    };
+  });
+  // 이미 예약된 진짜 프레임이 새 대기열로 옮겨 오게 한다
+  await page.waitForTimeout(400);
+  await pump(page, 100);
+}
+export const pump = (page: Page, ms: number) => page.evaluate((m) => (window as unknown as PumpWindow).__pump(m), ms);

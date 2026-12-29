@@ -148,6 +148,6 @@ claude
 - **게이지는 ORBIT 방식**(평타 버튼 링 + 발밑 호, 다 차면 READY, 시간에 따라 참). 글자를 쓴 막대는 만들지 않는다.
 - 지속시간·사거리를 늘릴 때 먼저 끝나는 제한(튕김 횟수 등)도 같이 늘린다.
 - **방 초대·접속 표시(2.11.0)**: 방 코드는 내부에서만 쓴다(화면에 보이지 않게). 서버 `server/presence.ts`(메모리), 클라이언트 `src/ui/account/presence.ts`(앱 전체에서 5초마다 신호), 알림 `src/ui/roomInvites.ts`, 친구 고르는 창 `src/ui/overlays/friendInvite.ts`(파티·방 공용).
-- **짧은 이펙트 화면 확인**: `tests/new-fighters4.spec.ts`의 `takeOver`/`pump`로 렌더 시간을 손으로 돌리면 한 테스트에서 원하는 순간을 여러 장 찍을 수 있다.
+- **짧은 이펙트 화면 확인**: `tests/battle-helpers.ts`의 `takeOver`/`pump`로 렌더 시간을 손으로 돌리면 한 테스트에서 원하는 순간을 여러 장 찍을 수 있다.
 - **격자를 바꾸는 스킬(KILN 흙벽)**: 온라인은 격자가 사건보다 먼저 바뀐다. `BattleView.markClay`로 맵이 상자를 그리지 않게 하고, 재접속한 사람에게는 `server/match.ts`의 `wallHistory()`가 다시 보낸다.
 - 배포: 사용자가 "알아서 합치고 라이브 배포까지" 하라고 허락했다(작업 브랜치 → PR → 병합 → Pages·Fly 성공 확인).

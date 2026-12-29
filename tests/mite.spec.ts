@@ -93,6 +93,14 @@ test('전투: 접촉 폭탄이 허수아비에 터진다(피해·폭발 연출)'
   await waitCameraSettled(page);
   const mark = await eventMark(page);
   await page.keyboard.press('Space');
+  const placed = await waitForEvent(page, { type: 'mineSetPlaced', unitId: '$player' }, mark, 20_000);
+  // 삼각형 한가운데는 비어 있다(docs/17): 가운데에 가만히 선 허수아비를 폭탄 하나 쪽으로 한 걸음 옮겨 닿게 한다
+  await page.evaluate((id) => {
+    const sim = (window as QaWindow).__fgBattle!.sim;
+    const mine = sim.mines.find((x) => x.id === id)!;
+    const d = sim.units.filter((u) => u.type === 'dummy').sort((a, b) => Math.hypot(a.pos.x - mine.pos.x, a.pos.y - mine.pos.y) - Math.hypot(b.pos.x - mine.pos.x, b.pos.y - mine.pos.y))[0]!;
+    d.pos = { x: (d.pos.x + mine.pos.x) / 2, y: (d.pos.y + mine.pos.y) / 2 };
+  }, placed.mineIds[0]!);
   const blast = await waitForEvent(page, { type: 'mineBlast', unitId: '$player', auto: false }, mark, 20_000);
   expect(blast.targetId).not.toBeNull();
   expect(dummy).toBeTruthy();

@@ -21,6 +21,8 @@ import {
   events,
   expectNoEvent,
   openBattle,
+  pump,
+  takeOver,
   player,
   selectFighterViaUi,
   setSuperCharge,
@@ -467,12 +469,15 @@ test('T-29 hitting a dummy shows a merged damage number, lowers its bar and char
   await waitCameraSettled(page);
   await waitFullAmmo(page);
   const m = await eventMark(page);
+  // 숫자는 0.85초 만에 사라진다: 느린 화면에서도 떠 있는 순간을 보도록 시간을 손으로 돌린다
+  await takeOver(page);
   await page.touchscreen.tap(ATTACK_STICK.x, ATTACK_STICK.y);
 
-  const atk = await waitForEvent(page, { type: 'attack', unitId: '$player' }, m);
+  const landed = async () => (await events(page, m, 'hit')).some((e) => e.targetId === dummyId);
+  for (let i = 0; i < 60 && !(await landed()); i++) await pump(page, 33);
+  const atk = (await events(page, m, 'attack')).find((e) => !e.isSuper)!;
   expect(angleClose(atk.dir, dirTo(spot, dummy)), `auto-aim at the dummy, dir ${atk.dir}`).toBe(true);
-  await waitForEvent(page, { type: 'hit', sourceId: '$player', targetId: dummyId }, m);
-  await waitTicks(page, 4); // remaining rivets of the same volley
+  await pump(page, 133); // remaining rivets of the same volley
   const hits = (await events(page, m, 'hit')).filter((e) => e.targetId === dummyId);
   const total = hits.reduce((s, h) => s + h.damage, 0);
   expect(hits.length).toBeGreaterThan(0);
@@ -496,9 +501,11 @@ test('T-29 hitting a dummy shows a merged damage number, lowers its bar and char
   expect((await player(page)).superCharge).toBeCloseTo(0.04 * hits.length, 6);
   await shot(page, testInfo, '29-damage-number');
   // numbers fade out; once combat is over the dummy refills to full after 2 s
-  await expect(pop).toHaveCount(0, { timeout: 20_000 });
+  await pump(page, 1000);
+  await expect(pop).toHaveCount(0);
   await holdRegen(false);
-  await page.waitForFunction((id) => (window as QaWindow).__fgBattle!.sim.getUnit(id)!.hp === 6000, dummyId, { timeout: 30_000 });
+  await pump(page, 2500);
+  expect(await page.evaluate((id) => (window as QaWindow).__fgBattle!.sim.getUnit(id)!.hp, dummyId)).toBe(6000);
   await expect(dummyBar).toHaveCount(0);
 });
 

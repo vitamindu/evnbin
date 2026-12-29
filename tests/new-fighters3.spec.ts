@@ -6,6 +6,8 @@ import {
   Fingers,
   idleDummyWithSpot,
   openBattle,
+  pump,
+  takeOver,
   setSuperCharge,
   teleport,
   waitCameraSettled,
@@ -185,10 +187,14 @@ test('BASTION 기본 공격: 방패 3연타 충격 호(0.1초 간격)', async ({
   await openBattle(page, 'bastion');
   await shot(page, testInfo, 'bastion-idle.png');
   await standByDummy(page);
-  await armFreeze(page, "window.__qa.events.filter((e) => e.type === 'melee').length >= 3", 1);
+  await takeOver(page);
+  const jabs = () => page.evaluate(() => (window as QaWindow).__qa!.events.filter((e) => e.type === 'melee').length);
+  const before = await fx3(page);
   await page.keyboard.press('Space');
-  await waitFrozen(page);
-  expect(await fx3(page)).toBeGreaterThan(3);
+  for (let i = 0; i < 30 && (await jabs()) < 3; i++) await pump(page, 33);
+  expect(await jabs()).toBe(3);
+  // 세 번째 타의 이펙트(호·불꽃·충격 고리)에 앞선 타의 것이 겹쳐 있다
+  expect((await fx3(page)) - before).toBeGreaterThan(3);
   await shot(page, testInfo, 'bastion-q-jabs.png');
 });
 
