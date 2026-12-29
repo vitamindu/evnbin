@@ -1795,7 +1795,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.7,
-      superChargePerHit: 0.18,
+      superChargePerHit: 0.216, // 탱커 전원 궁극기 충전 +20%(0.18 → 0.216, 피격 충전도 파생)
       windupSec: 0.3,
     },
     super: {

@@ -31,3 +31,4 @@
 - COG는 어떤 이유로든 다시 시작하면(부활·골 뒤 재시작) 0단계, 진화하면 1단계에서 시작한다(경기 시작 포함, 사용자 확정).
 - 코드: 판정 `src/game/sim.ts`, 투사체·이펙트·조준 `src/render/battle/workshopFx.ts`, 시험 `tests/unit/game/tremor-to-cog.test.ts`·`tests/unit/net/newMoves.test.ts`·`tests/new-fighters4.spec.ts`.
 - BELLOWS(사용자 요청으로 변경): 할머니 → **흰 수염 대장장이 할아버지**. 궁극기는 **열풍**(불꽃·불티). 탄환 색 규칙에 따라 앞머리 선·바닥 띠·옆 테두리는 팀 색으로 두고, 불꽃만 주황·노랑이다. 수치는 그대로.
+- TREMOR 궁극기 충전: 2.10.7의 탱커 전원 +20%를 같이 적용(맞힌 적 1명당 0.18 → 0.216).
