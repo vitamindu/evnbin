@@ -2171,7 +2171,7 @@ export class Sim implements SimView {
 
   /**
    * 폭탄 한 틱(mines 배열 순서 = 결정적). 착지한 폭탄: 수명이 다 되면 피해 없이 소멸(mineBlast auto),
-   * 아니면 적 파이터·허수아비(소환물 제외, 몸 중심이 접촉 반지름 안)가 닿으면 즉시 폭발해 반경 blastRadius(+몸 반지름) 안의 모든 적(소환물 포함)이 피해.
+   * 아니면 적 파이터·허수아비(소환물 제외, 몸 중심이 touchRadius 안 — 그려지는 원보다 조금 넓어 삼각형 정중앙도 덮는다)가 닿으면 즉시 폭발해 반경 blastRadius(+몸 반지름) 안의 모든 적(소환물 포함)이 피해.
    * 한 폭탄이 터져도 나머지는 그대로다(겹친 폭탄은 다음 틱에 각자 닿은 적에게 터진다)
    */
   /** 지난 틱 끝 위치(접촉 폭탄의 쓸기 판정용). 폭탄이 없으면 기록하지 않는다 */
@@ -2200,8 +2200,8 @@ export class Sim implements SimView {
         // 쓸기 판정: 이번 틱에 지나온 선분(순간이동 같은 긴 이동은 제외)도 접촉으로 본다.
         // 한 변이 지름과 같은 폭탄 둘이 딱 접해도 그 접점으로 새지 못한다(접점은 ≤ 반지름이라 포함, 부동소수 여유 MINE_TOUCH_EPS)
         const prev = this.minePrev.get(u.id);
-        const swept = !!prev && dist(prev, u.pos) <= MINE_SWEEP_MAX && segmentCircle(prev, u.pos, m.pos, m.radius + MINE_TOUCH_EPS);
-        if ((d <= m.radius + MINE_TOUCH_EPS || swept) && d < bestD) {
+        const swept = !!prev && dist(prev, u.pos) <= MINE_SWEEP_MAX && segmentCircle(prev, u.pos, m.pos, mk.touchRadius + MINE_TOUCH_EPS);
+        if ((d <= mk.touchRadius + MINE_TOUCH_EPS || swept) && d < bestD) {
           best = u;
           bestD = d;
         }

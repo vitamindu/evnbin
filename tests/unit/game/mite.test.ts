@@ -64,19 +64,21 @@ describe('MITE 스탯·분류', () => {
     expect(MITE.tagline.length).toBeGreaterThan(5);
   });
 
-  it('평타 Tick Mine: 접촉 단일 대상 1000(11레벨 2000), 삼각형 3개 한 변 1.0·반지름 0.5, 3초, 비행 0.9초, 사거리 5, 탄창 3·재장전 2.0', () => {
+  it('평타 Tick Mine: 접촉 단일 대상 1000(11레벨 2000), 삼각형 3개 한 변 1.3·반지름 0.65, 3초, 비행 0.9초, 사거리 5, 탄창 3·재장전 2.0', () => {
     expect(A.kind).toBe('mine');
     expect(A.damage).toBe(1000);
     expect(A.damage * powerMult(11)).toBe(2000);
-    expect(MK).toMatchObject({ sides: 3, spacing: 1.0, radius: 0.5, lifeSec: 3, flightSec: 0.9 });
+    expect(MK).toMatchObject({ sides: 3, spacing: 1.3, radius: 0.65, touchRadius: 0.76, lifeSec: 3, flightSec: 0.9 });
     expect(A.range).toBe(5);
     expect(A.ammo).toBe(3);
     expect(A.reload).toBe(2.0);
   });
 
-  it('2.5.0: 한 변 = 지름(1.0)이라 접촉 원이 딱 접한다. 가운데(외접 반지름 0.577 > 0.5)는 비어 있다', () => {
+  it('한 변 = 지름(1.3)이라 원끼리 딱 맞닿고, 접촉 판정은 삼각형 가운데까지 덮는다', () => {
     expect(MK.spacing).toBe(2 * MK.radius);
-    expect(R3).toBeGreaterThan(MK.radius);
+    expect(R3).toBeGreaterThan(MK.radius); // 그려지는 원만으로는 가운데에 틈이 남는다
+    expect(MK.touchRadius).toBeGreaterThanOrEqual(R3);
+    expect(MK.touchRadius - MK.radius).toBeLessThan(0.15); // 보이는 원과 크게 다르지 않다
     const V = [0, 1, 2].map((k) => ({ x: Math.cos((k * 2 * Math.PI) / 3) * R3, y: Math.sin((k * 2 * Math.PI) / 3) * R3 }));
     // 변 위의 모든 점은 두 꼭짓점 중 하나의 접촉 원 안(접점은 ≤ 반지름으로 포함)
     for (let k = 0; k < 3; k++) {
@@ -105,21 +107,21 @@ describe('MITE 스탯·분류', () => {
 
   it('진화 능력·설명 존재, mine/head 설정은 MITE만 가진다', () => {
     expect(EVOLUTION_TEXT.mite.length).toBeGreaterThan(5);
-    expect(EVOLUTION_ABILITY.mite).toMatchObject({ sides: 6, spacing: 1.0 });
+    expect(EVOLUTION_ABILITY.mite).toMatchObject({ sides: 6, spacing: 1.3 });
     expect(FIGHTERS.filter((f) => f.attack.mine).map((f) => f.id)).toEqual(['mite']);
     expect(FIGHTERS.filter((f) => f.super.head).map((f) => f.id)).toEqual(['mite']);
   });
 });
 
 describe('MITE 평타: 폭탄 던지기', () => {
-  it('조준 지점을 중심으로 정삼각형(한 변 1.0) 3개, 꼭짓점 하나는 조준 방향. 던짐 사건이 모두에게 나간다', () => {
+  it('조준 지점을 중심으로 정삼각형(한 변 1.3) 3개, 꼭짓점 하나는 조준 방향. 던짐 사건이 모두에게 나간다', () => {
     const { sim, me } = scene();
     const evs = throwAt(sim, me, { x: 0.6, y: 0 }); // 3칸 앞 → 중심 (6.5, 7.5)
     expect(sim.mines).toHaveLength(3);
     const c = { x: me.pos.x + 3, y: me.pos.y };
     for (const m of sim.mines) expect(dist(m.pos, c)).toBeCloseTo(R3, 9);
     const sides = [dist(sim.mines[0]!.pos, sim.mines[1]!.pos), dist(sim.mines[1]!.pos, sim.mines[2]!.pos), dist(sim.mines[0]!.pos, sim.mines[2]!.pos)];
-    for (const s of sides) expect(s).toBeCloseTo(1.0, 9);
+    for (const s of sides) expect(s).toBeCloseTo(1.3, 9);
     expect(sim.mines[0]!.pos.x).toBeCloseTo(c.x + R3, 9); // 조준 방향 꼭짓점
     const th = ofType(evs, 'mineThrow');
     expect(th).toHaveLength(1);
@@ -129,7 +131,7 @@ describe('MITE 평타: 폭탄 던지기', () => {
     expect(pl).toHaveLength(1);
     expect(pl[0]!.shape).toBe('triangle');
     expect(me.ammo).toBeCloseTo(A.ammo - 1, 9);
-    for (const m of sim.mines) expect(m.radius).toBe(0.5);
+    for (const m of sim.mines) expect(m.radius).toBe(0.65);
   });
 
   it('사거리 5칸으로 잘리고(스틱을 끝까지), 벽 너머에도 던질 수 있다', () => {
@@ -186,6 +188,15 @@ describe('MITE 폭탄: 접촉 폭발(반경 1.2 범위)', () => {
     void me;
   });
 
+  it('자동 조준처럼 삼각형 정중앙에 가만히 선 적에게도 터진다', () => {
+    const { sim, foes } = armed({ foes: [[6.5, 7.5]] });
+    const c = sim.mines.reduce((a, m) => ({ x: a.x + m.pos.x / 3, y: a.y + m.pos.y / 3 }), { x: 0, y: 0 });
+    foes[0]!.pos = { ...c };
+    const evs = landed(sim);
+    expect(ofType(evs, 'mineBlast').filter((b) => !b.auto)).toHaveLength(3); // 셋 모두 닿아 있다
+    expect(dealt(foes[0]!)).toBe(3 * A.damage);
+  });
+
   it('닿은 적 중 한 명만 맞는다(여럿이 동시에 닿아도 가장 가까운 1명), 피해 1000', () => {
     const { sim, foes } = armed({ foes: [[6.5 + R3 + 0.3, 7.5], [6.5 + R3 + 0.7, 7.5]] });
     // 맨 앞 꼭짓점(6.5+R3, 7.5) 하나만 보고: 나머지 두 폭탄도 닿지만 같은 틱에 각자 가장 가까운 1명씩
@@ -209,7 +220,7 @@ describe('MITE 폭탄: 접촉 폭발(반경 1.2 범위)', () => {
     expect(blasts[0]!.radius).toBe(MK.blastRadius);
     expect(dealt(foes[0]!)).toBe(A.damage);
     expect(dealt(foes[1]!)).toBe(A.damage);
-    expect(dealt(foes[2]!)).toBe(A.damage); // 접촉 반지름 0.5 밖(0.8)이지만 폭발 반경 안
+    expect(dealt(foes[2]!)).toBe(A.damage); // 접촉 반지름 0.76 밖(0.8)이지만 폭발 반경 안
     expect(dealt(foes[3]!)).toBe(0);
     expect(sim.mines.find((m) => m.id === 9001)).toBeUndefined();
   });
@@ -438,7 +449,7 @@ describe('MITE 궁극기: 시한폭탄 머리', () => {
     expect(sim.match.score).toEqual([0, 0]);
   });
 
-  it('진화: 머리가 폭발하면 그 자리에 육각형(한 변 1.0) 폭탄 6개. 부서진 머리는 안 놓는다. 평타 폭탄과 같은 성질', () => {
+  it('진화: 머리가 폭발하면 그 자리에 육각형(한 변 1.3) 폭탄 6개. 부서진 머리는 안 놓는다. 평타 폭탄과 같은 성질', () => {
     const e = scene({ foes: [[12, 7.5]], evolved: true });
     cast(e.sim, e.me);
     const h = heads(e.sim)[0]!;
@@ -450,10 +461,10 @@ describe('MITE 궁극기: 시한폭탄 머리', () => {
     expect(hex).toHaveLength(6);
     const ctr = { x: hex.reduce((a, m) => a + m.pos.x, 0) / 6, y: hex.reduce((a, m) => a + m.pos.y, 0) / 6 };
     for (let i = 0; i < 6; i++) {
-      expect(dist(hex[i]!.pos, hex[(i + 1) % 6]!.pos)).toBeCloseTo(1.0, 9);
-      expect(dist(hex[i]!.pos, ctr)).toBeCloseTo(1.0, 9);
+      expect(dist(hex[i]!.pos, hex[(i + 1) % 6]!.pos)).toBeCloseTo(1.3, 9);
+      expect(dist(hex[i]!.pos, ctr)).toBeCloseTo(1.3, 9);
     }
-    expect(hex.every((m) => m.radius === 0.5 && m.expireTick - m.landTick === secToTicks(3))).toBe(true);
+    expect(hex.every((m) => m.radius === 0.65 && m.expireTick - m.landTick === secToTicks(3))).toBe(true);
     // 평타 폭탄과 같은 성질: 닿은 적 1명에게 1000×1.1
     const foe = e.foes[0]!;
     foe.pos = { ...hex[0]!.pos };
@@ -571,7 +582,7 @@ describe('MITE 서버 가시성', () => {
   });
 });
 
-describe('MITE 폭탄 사이로 못 지나간다(반지름 0.5, 한 변 1.0 = 딱 접함)', () => {
+describe('MITE 폭탄 사이로 못 지나간다(반지름 0.65, 한 변 1.3 = 딱 접함)', () => {
   /** 세트를 직접 놓고, 한쪽에서 반대편으로 곧장 걸어 지나가려는 파이터가 반드시 폭탄에 닿아 터지는지 본다 */
   const smallest = FIGHTERS.map((f) => f.id).sort((a, b) => getFighter(a).moveSpeed - getFighter(b).moveSpeed);
   const fastest = smallest[smallest.length - 1]!;
@@ -626,8 +637,8 @@ describe('MITE 폭탄 사이로 못 지나간다(반지름 0.5, 한 변 1.0 = �
     const s = scene({ foes: [[20, 7.5]], foe: fastest });
     s.sim.mines.length = 0;
     const foe = s.foes[0]!;
-    // 두 폭탄: (20, 7) 과 (20, 8) → 접점 (20, 7.5). 적이 x축 방향으로 가로지른다
-    for (const [i, y] of [7, 8].entries()) {
+    // 두 폭탄: (20, 7.5 ± 반지름) → 접점 (20, 7.5). 적이 x축 방향으로 가로지른다
+    for (const [i, y] of [7.5 - MK.radius, 7.5 + MK.radius].entries()) {
       s.sim.mines.push({ id: 9100 + i, type: 'mine', ownerId: s.me.id, team: 0, pos: { x: 20, y }, radius: MK.radius, setId: 1, throwTick: 0, landTick: 0, expireTick: 9999 });
     }
     foe.pos = { x: 19.93, y: 7.5 };
@@ -636,7 +647,7 @@ describe('MITE 폭탄 사이로 못 지나간다(반지름 0.5, 한 변 1.0 = �
     expect(ofType(evs, 'mineBlast').some((b) => !b.auto)).toBe(true);
   });
 
-  it('육각형(진화) 세트: 한 변 1.0, 이웃한 두 원이 딱 접하고 가운데는 비어 있다(링)', () => {
+  it('육각형(진화) 세트: 한 변 1.3, 이웃한 두 원이 딱 접하고 가운데는 비어 있다(링)', () => {
     const e = scene({ foes: [[12, 7.5]], evolved: true });
     cast(e.sim, e.me);
     const h = heads(e.sim)[0]!;
@@ -647,7 +658,7 @@ describe('MITE 폭탄 사이로 못 지나간다(반지름 0.5, 한 변 1.0 = �
     const ctr = { x: hex.reduce((a, m) => a + m.pos.x, 0) / 6, y: hex.reduce((a, m) => a + m.pos.y, 0) / 6 };
     for (let i = 0; i < 6; i++) {
       expect(dist(hex[i]!.pos, hex[(i + 1) % 6]!.pos) / 2).toBeLessThanOrEqual(MK.radius + MINE_TOUCH_EPS);
-      expect(dist(hex[i]!.pos, ctr)).toBeGreaterThan(MK.radius);
+      expect(dist(hex[i]!.pos, ctr)).toBeGreaterThan(MK.touchRadius);
     }
   });
 });

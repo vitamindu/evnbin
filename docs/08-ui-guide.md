@@ -65,7 +65,7 @@
 - 진화 ORBIT 강력 로켓 게이지: 평타 버튼 둘레 `.heavy-ring`(충전 비율로 차오름, 장전되면 가득 + 밝은 금색 맥동 + `READY` 태그 `.stick-ready`), 월드에서는 발밑 호(`evolveFx.ts`의 `orbit-gauge`, 본인·아군·적 모두 보임, 장전 시 주황 맥동). 진화하지 않은 ORBIT에는 없다. 조준선은 장전 시 폭 1.5배.
 
 ### 전투 버튼·표시 (MITE·ARCADE)
-- 조준 표시: MITE 평타 = 던지는 지점(스틱 비율 × 사거리, 최소 0.2칸)에 정삼각형(한 변 1.0, 패치 2.5.0) 꼭짓점 3곳의 접촉 원(반지름 0.5) + 폭탄 자리 점(`aimShape`의 `mine`). MITE 궁극기는 **즉발**(`INSTANT_SUPER = guard·head·drum`): 버튼을 누르는 순간 던지므로 조준 표시가 없다(`tests/aim-coverage.spec.ts`의 `INSTANT`에 `super:head`). ARCADE 평타 = 폭 0.26·길이 7.5 직선, 궁극기 = 지점(스틱 비율 × 5칸) 기계 자리 + 반경 3 보라 원(`cabinet`).
+- 조준 표시: MITE 평타 = 던지는 지점(스틱 비율 × 사거리, 최소 0.2칸)에 정삼각형(한 변 1.3, 2.12.0) 꼭짓점 3곳의 원(반지름 0.65) + 폭탄 자리 점(`aimShape`의 `mine`). MITE 궁극기는 **즉발**(`INSTANT_SUPER = guard·head·drum`): 버튼을 누르는 순간 던지므로 조준 표시가 없다(`tests/aim-coverage.spec.ts`의 `INSTANT`에 `super:head`). ARCADE 평타 = 폭 0.26·길이 7.5 직선, 궁극기 = 지점(스틱 비율 × 5칸) 기계 자리 + 반경 3 보라 원(`cabinet`).
 - MITE 머리 없음: `Fighter.headless`인 동안 궁극기 버튼은 `.is-headless`(흑백으로 흐림 + 태그 `머리 없음`)이고 눌러도 흔들리며 발동하지 않는다(게이지는 계속 찬다. CHAINER가 복사한 머리는 본체가 `headless`가 아니므로 해당 없음).
 - 소환물 체력 막대: 머리(`behavior 'head'`, 이름 `머리`, 높이 1.0)·기계(`cabinet`, 이름 `기계`, 높이 1.95)도 골렘·포탑처럼 소환자 팀 기준 아군 초록/적 빨강 이름표와 체력 막대(`hud.ts`의 `summonName`·`headOf`).
 - 기계 영역: 바닥 반경 2.5 보라 원은 팀과 상관없이 모두에게 보인다. 영역 안 아군은 살짝 보라색, 진화하면 아군 몸 둘레에 위로 오르는 작은 화살표.

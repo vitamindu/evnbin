@@ -175,10 +175,10 @@ export interface AttackDef {
   lifestealOuter?: number;
   /**
    * mine(MITE): 조준 지점(최대 range칸, 벽 너머 가능) 둘레에 정sides각형(한 변 spacing)으로 접촉 폭탄 sides개를 던진다.
-   * 폭탄은 flightSec 뒤 착지하고(그 전에는 닿아도 무반응), 착지 후 lifeSec초 유지. 반지름 radius(몸 중심 기준)에 적(파이터·허수아비, 소환물 제외)이 닿으면 즉시 폭발해
+   * 폭탄은 flightSec 뒤 착지하고(그 전에는 닿아도 무반응), 착지 후 lifeSec초 유지. 그려지는 원은 radius, 실제 접촉은 touchRadius(몸 중심 기준). 적(파이터·허수아비, 소환물 제외)이 닿으면 즉시 폭발해
    * 그중 한 명에게만 damage(1레벨 기본값). lifeSec가 지나면 피해 없이 소멸(연출 반경 blastRadius). 아군은 통과
    */
-  mine?: { sides: number; spacing: number; radius: number; lifeSec: number; flightSec: number; blastRadius: number };
+  mine?: { sides: number; spacing: number; radius: number; touchRadius: number; lifeSec: number; flightSec: number; blastRadius: number };
   /** 탄 보이는 길이(타일, 진행 방향 총길이). 렌더용이자 연사 간격 설계 근거(탄속×발사 간격 − 길이 = 탄 사이 틈) */
   projectileLength?: number;
   /** burst: 발사 순간마다 조준 방향에 ±이 각도(도)의 시드 난수 퍼짐을 더한다(ARCADE). 탄마다 roll(보이는 회전)도 시드 난수로 다르다 */
@@ -1345,8 +1345,9 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 2.0,
       superChargePerHit: 0.1,
+      // 2.12.0(사용자 요청): 한 변 1.0 → 1.3, 원 반지름 0.5 → 0.65(이웃 원이 딱 맞닿음). 실제 접촉은 touchRadius: 삼각형 정중앙(외접 반지름 1.3/√3 = 0.7506)까지 덮어 가운데에 선 적에게도 터진다
       // 2.5.0: 한 변 0.8 → 1.0(= 반지름×2, 접촉 원이 딱 접함. 접점 틈은 sim의 쓸기 판정·MINE_TOUCH_EPS가 막는다). 2.4.1: 반지름 1.0 → 0.5, 유지 5 → 3초, 비행 0.3 → 0.9초. 한 변 1.6 → 0.8: 접촉이 중심 거리 ≤ 반지름이므로 한 변 ≤ 2×0.5 = 1.0이어야 틈이 없고, 0.8이면 삼각형 중심(0.46)까지 모두 덮여 몸(크기 무관)이 못 지나간다
-      mine: { sides: 3, spacing: 1.0, radius: 0.5, lifeSec: 3, flightSec: 0.9, blastRadius: 1.2 },
+      mine: { sides: 3, spacing: 1.3, radius: 0.65, touchRadius: 0.76, lifeSec: 3, flightSec: 0.9, blastRadius: 1.2 },
     },
     super: {
       name: 'Time Bomb Head',

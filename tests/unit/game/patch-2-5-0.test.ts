@@ -93,7 +93,7 @@ describe('패치 2.5.0: 던지기 최소 거리 0.2칸(lob 전부), 사슬·지�
     tick(s, { [me.id]: attack(near) });
     expect(s.mines).toHaveLength(3);
     const c = { x: me.pos.x + LOB_MIN_DIST, y: me.pos.y };
-    for (const m of s.mines) expect(Math.hypot(m.pos.x - c.x, m.pos.y - c.y)).toBeCloseTo(1 / Math.sqrt(3), 9);
+    for (const m of s.mines) expect(Math.hypot(m.pos.x - c.x, m.pos.y - c.y)).toBeCloseTo(1.3 / Math.sqrt(3), 9);
   });
 
   it('ORBIT 포격 중심도 0.2칸', () => {
