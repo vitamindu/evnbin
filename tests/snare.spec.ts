@@ -76,7 +76,7 @@ test('목록 전체(6열): SNARE 카드가 4번째 줄 첫 칸, 스크롤해도 
   await shot(page, testInfo, 'list-bottom.png');
   // 카드 위치: 4번째 줄(index 18 = 3줄 × 6 + 0) 첫 칸, 다음 칸은 '곧 추가' 자리
   const rows = await page.locator('.fcard').evaluateAll((cs) => cs.map((c) => Math.round((c as HTMLElement).offsetTop)));
-  expect(new Set(rows).size).toBe(4);
+  expect(new Set(rows).size).toBe(Math.ceil(FIGHTERS.length / 6)); // 6열
   const card = page.locator('.fcard[data-fighter="snare"]');
   expect(await card.locator('img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   await expect(card.locator('.role-chip')).toHaveText('딜러');

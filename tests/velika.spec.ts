@@ -36,7 +36,7 @@ test('목록 전체: VELIKA 카드(인파이터)·초상화·상세, CHAINER도 
   await page.waitForTimeout(300);
   await shot(page, testInfo, 'velika-list-bottom.png');
   const rows = await page.locator('.fcard').evaluateAll((cs) => cs.map((c) => Math.round((c as HTMLElement).offsetTop)));
-  expect(new Set(rows).size).toBe(4); // 22명 + '곧 추가' = 23카드, 6열 4줄
+  expect(new Set(rows).size).toBe(Math.ceil(FIGHTERS.length / 6)); // 6열
   const card = page.locator('.fcard[data-fighter="velika"]');
   expect(await card.locator('img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   await expect(card.locator('.role-chip')).toHaveText('인파이터');
