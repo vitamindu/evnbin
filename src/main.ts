@@ -20,6 +20,8 @@ import { createBattleScreen } from './ui/screens/battle';
 import { createFighterDetailScreen } from './ui/screens/fighterDetail';
 import { createFightersScreen } from './ui/screens/fighters';
 import { initAccountSync } from './ui/account/session';
+import { startPresence } from './ui/account/presence';
+import { initRoomInviteBanner } from './ui/roomInvites';
 import { createFriendsScreen } from './ui/screens/friends';
 import { createGuildScreen } from './ui/screens/guild';
 import { createShopScreen } from './ui/screens/shop';
@@ -119,7 +121,8 @@ async function boot() {
       },
       online: (auto) => {
         online.setAuto(auto ?? null);
-        screens.show(online);
+        if (screens.active === online) online.runAuto();
+        else screens.show(online);
       },
       results: (result) => {
         results.setResult(result);
@@ -141,6 +144,8 @@ async function boot() {
   const results = createResultsScreen(ctx);
   const login = createLoginScreen(ctx);
   initAccountSync();
+  startPresence();
+  initRoomInviteBanner(ctx);
   loginScreen = login;
 
   title.setProgress(1);

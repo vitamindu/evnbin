@@ -392,67 +392,50 @@
 .hc-btn .t-outline {
   --o: 3px;
 }
-.hc-join-btn.is-ready {
-  background: var(--btn-green);
-}
 .hub.is-busy .hc-btn {
   pointer-events: none;
   filter: brightness(0.85);
 }
 
-/* 방 코드 네 칸(투명한 input 하나가 위를 덮는다) */
-.code-field {
-  position: relative;
+.hub-invites {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  margin-top: 10px;
+  overflow-y: auto;
   display: flex;
-  gap: 14px;
-  margin-top: 14px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 12px;
 }
-.code-box {
-  width: 86px;
-  height: 104px;
-  display: grid;
-  place-items: center;
+.hub-invite {
+  flex: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: left;
   border-radius: 16px;
-  background: #0a1036;
   border: 3px solid var(--ink);
-  box-shadow:
-    inset 0 5px 0 rgba(0, 0, 0, 0.4),
-    0 0 0 2px var(--panel-line);
-  font-size: 66px;
-  line-height: 1;
-  --o: 3px;
+  background: linear-gradient(90deg, rgba(62, 140, 255, 0.3), rgba(12, 19, 66, 0.9) 70%);
 }
-.code-box.is-filled {
-  background: linear-gradient(#2f42a8, #1b2874);
-  box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.2),
-    0 0 0 2px var(--panel-line);
+.hub-invite .pv-text {
+  flex: 1;
+  min-width: 0;
 }
-.code-field.is-focus .code-box.is-next {
-  border-color: var(--yellow);
-  box-shadow:
-    inset 0 5px 0 rgba(0, 0, 0, 0.4),
-    0 0 0 3px rgba(255, 211, 77, 0.5);
+.hub-inv-ico {
+  width: 96px;
+  height: 96px;
+  opacity: 0.55;
 }
-.code-field.is-focus .code-box.is-next:not(.is-filled)::after {
-  content: '';
-  align-self: end;
-  width: 40px;
-  height: 7px;
-  margin-bottom: 18px;
-  border-radius: 4px;
-  background: var(--yellow);
-  animation: nc-blink 1s steps(2) infinite;
+.hub-inv-empty {
+  margin: 0;
+  font-size: 20px;
+  color: var(--muted);
 }
-.code-field.is-error .code-box {
-  border-color: var(--red);
-}
-.code-field.shake-a {
-  animation: cf-shake-a 0.3s;
-}
-.code-field.shake-b {
-  animation: cf-shake-b 0.3s;
-}
+
 @keyframes cf-shake-a {
   20%,
   60% {
@@ -472,28 +455,6 @@
   80% {
     translate: 7px 0;
   }
-}
-.code-input {
-  position: absolute;
-  inset: -6px;
-  width: calc(100% + 12px);
-  height: calc(100% + 12px);
-  opacity: 0;
-  border: 0;
-  padding: 0;
-  font-size: 40px;
-  color: transparent;
-  caret-color: transparent;
-  background: transparent;
-  user-select: text;
-  -webkit-user-select: text;
-  touch-action: manipulation;
-  cursor: text;
-}
-.join-error {
-  min-height: 26px;
-  font-size: 20px;
-  color: #ff8a8a;
 }
 
 .hub-server {
@@ -527,46 +488,33 @@
   position: absolute;
   inset: 0;
 }
-.room-code {
+.room-invite-btn {
   position: absolute;
   left: 50%;
-  top: 10px;
+  top: 24px;
   z-index: 3;
-  width: 400px;
-  margin-left: -200px;
-  padding: 6px 16px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 211, 77, 0.22), transparent 70%),
-    var(--panel);
-}
-.rc-label,
-.rc-hint {
-  font-size: 15px;
-  color: var(--muted);
-}
-.rc-row {
+  width: 340px;
+  height: 88px;
+  margin-left: -170px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: center;
+  gap: 14px;
+  border-radius: 18px;
+  font-size: 38px;
+  background: var(--btn-green);
 }
-.rc-code {
-  font-size: 70px;
-  line-height: 1.02;
-  letter-spacing: 0.16em;
-  margin-right: -0.16em;
-  color: var(--yellow);
-  --o: 3px;
+.room-invite-btn .ico {
+  width: 54px;
+  height: 54px;
 }
-.rc-copy {
-  width: 64px;
-  height: 60px;
+.slot-plus-ico {
+  width: 44px;
+  height: 44px;
+  opacity: 0.8;
 }
-.rc-copy .ico {
-  width: 38px;
-  height: 38px;
+.pi-invite.is-off {
+  background: var(--btn-slate);
 }
 
 .team-col {

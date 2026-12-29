@@ -20,6 +20,8 @@ import { button, header, iconEl, txt } from '../widgets';
 export function createFriendsScreen(ctx: AppContext): Screen {
   let shown = false;
   let loading = false;
+  let shownKey = '';
+  let timer = 0;
   let busyAdd = false;
   let confirmEl: HTMLElement | null = null;
 
@@ -97,19 +99,23 @@ export function createFriendsScreen(ctx: AppContext): Screen {
     list.replaceChildren(el('div', 'fr-empty', [txt(text), retry ? button('cp-btn is-go fr-retry', [txt('다시 시도')], () => void load()) : null]));
   }
 
-  async function load() {
+  /** quiet: 자동 새로 고침(달라졌을 때만 다시 그린다) */
+  async function load(quiet = false) {
     if (!getAccount() || loading) return;
     loading = true;
-    refreshBtn.classList.add('is-spinning');
+    if (!quiet) refreshBtn.classList.add('is-spinning');
     if (!list.querySelector('.fr-row')) showMessage('불러오는 중…');
     try {
       const l = await listFriends();
       if (!shown) return;
+      const key = JSON.stringify(l);
+      if (quiet && key === shownKey) return;
+      shownKey = key;
       count.textContent = `${l.length}명 · 온라인 ${l.filter((f) => f.online).length}명`;
       if (!l.length) showMessage('아직 친구가 없어요. 닉네임으로 추가해 보세요!');
       else list.replaceChildren(...sortFriends(l).map(row));
     } catch (e) {
-      if (shown) showMessage(accountErrorText(accountErrorCode(e)), true);
+      if (shown && !quiet) showMessage(accountErrorText(accountErrorCode(e)), true);
     } finally {
       loading = false;
       refreshBtn.classList.remove('is-spinning');
@@ -187,10 +193,15 @@ export function createFriendsScreen(ctx: AppContext): Screen {
       myNick.textContent = acct?.profile.name ?? '';
       list.replaceChildren();
       count.textContent = '';
-      if (acct) void load();
+      if (acct) {
+        void load();
+        window.clearInterval(timer);
+        timer = window.setInterval(() => void load(true), 5000);
+      }
     },
     onHide() {
       shown = false;
+      window.clearInterval(timer);
       closeConfirm();
       input.blur();
     },

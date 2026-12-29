@@ -3,9 +3,10 @@
  * CORS: 게임 페이지(https://vitamindu.github.io)와 http://localhost:*, http://127.0.0.1:* 만 허용.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { GUILD_MAX_MEMBERS, type AccountApiError, type GuildResponse, type GuildRole, type PartyResponse } from '../src/net/accountApi';
+import { GUILD_MAX_MEMBERS, type AccountApiError, type GuildResponse, type GuildRole, type PartyResponse, type PresenceResponse, type RoomAcceptResponse } from '../src/net/accountApi';
 import { AccountError, type AccountStore, type RateLimiter } from './accounts';
 import { PartyError, type PartyStore } from './party';
+import { RoomInviteError, type PresenceStore, type RoomInviteStore } from './presence';
 
 export const DEFAULT_API_ORIGINS = ['https://vitamindu.github.io'];
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
@@ -70,6 +71,11 @@ const STATUS: Record<AccountApiError, number> = {
   not_in_party: 409,
   already_in_party: 409,
   self: 400,
+  not_in_room: 409,
+  friend_offline: 409,
+  already_in_room: 409,
+  room_full: 409,
+  room_closed: 409,
 };
 
 class HttpError extends Error {
@@ -113,6 +119,9 @@ export interface ApiDeps {
   presence?: (account: string) => { online: boolean; inRoom: boolean };
   /** 파티(메모리) */
   parties?: PartyStore;
+  /** 접속 신호·방 초대(메모리) */
+  presenceStore?: PresenceStore;
+  roomInvites?: RoomInviteStore;
 }
 
 /** /api/*이면 처리하고 true. 아니면 false(다른 경로는 app.ts가 처리) */
@@ -140,7 +149,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, deps: ApiDe
   void route(req, path, deps)
     .then((r) => send(200, r))
     .catch((err: unknown) => {
-      const code: AccountApiError | null = err instanceof HttpError || err instanceof AccountError || err instanceof PartyError ? err.code : null;
+      const code: AccountApiError | null = err instanceof HttpError || err instanceof AccountError || err instanceof PartyError || err instanceof RoomInviteError ? err.code : null;
       if (code) send(STATUS[code], { error: code });
       else {
         deps.log(`[api] ${req.method} ${path} failed: ${(err as Error)?.stack ?? String(err)}`);
@@ -150,7 +159,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, deps: ApiDe
   return true;
 }
 
-async function route(req: IncomingMessage, path: string, { store, limiter, log, presence, parties: partyStore }: ApiDeps): Promise<unknown> {
+async function route(req: IncomingMessage, path: string, { store, limiter, log, presence, parties: partyStore, presenceStore, roomInvites }: ApiDeps): Promise<unknown> {
   const ip = clientIp(req);
   const method = req.method ?? 'GET';
   if (method === 'POST' && path === '/api/signup') {
@@ -338,6 +347,28 @@ async function route(req: IncomingMessage, path: string, { store, limiter, log, 
     const r = store.openBox(key);
     return { ...me(key), items: r.items };
   }
+  if (method === 'POST' && (path === '/api/presence' || path.startsWith('/api/room/'))) {
+    if (!key) throw new HttpError('unauthorized');
+    if (!presenceStore || !roomInvites) throw new HttpError('bad_request');
+    const b = await readJson(req);
+    if (path === '/api/presence') {
+      if (b.off === true) presenceStore.leave(key);
+      else presenceStore.beat(key);
+    } else {
+      const who = store.findByNickname(path === '/api/room/invite' ? b.nickname : b.from);
+      if (!who) throw new HttpError('not_found');
+      if (path === '/api/room/invite') roomInvites.send(key, who, store.friends(key).includes(who), !!presence?.(who).online);
+      else if (path === '/api/room/accept') return { code: roomInvites.accept(key, who) } satisfies RoomAcceptResponse;
+      else if (path === '/api/room/decline') roomInvites.decline(key, who);
+      else throw new HttpError('bad_request');
+    }
+    return {
+      invites: roomInvites.for(key).map((i) => {
+        const pr = store.profile(i.from);
+        return { from: store.nickname(i.from) ?? '', ...(pr?.avatar ? { avatar: pr.avatar } : {}), at: i.at };
+      }),
+    } satisfies PresenceResponse;
+  }
   if (path === '/api/party' || path.startsWith('/api/party/')) {
     if (!key) throw new HttpError('unauthorized');
     const parties = partyStore;
@@ -475,6 +506,7 @@ async function route(req: IncomingMessage, path: string, { store, limiter, log, 
     const token = bearer(req);
     if (!key || !token) throw new HttpError('unauthorized');
     store.logout(token);
+    presenceStore?.leave(key);
     return { ok: true };
   }
   throw new HttpError('bad_request');

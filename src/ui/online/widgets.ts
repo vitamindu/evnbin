@@ -63,42 +63,9 @@ export function portrait(ctx: AppContext, id: FighterId, className = 'portrait',
   return box;
 }
 
-/** 클립보드에 글자 복사. https가 아닌 주소(LAN)에서는 예전 방식으로 */
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    /* 아래 방식으로 */
-  }
-  try {
-    const ta = el('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-    document.body.append(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 /** 이름 다듬기: 앞뒤 공백 제거, 연속 공백 하나로, 12자, 대문자 */
 export function cleanName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, 12).toUpperCase();
-}
-
-/** 방 코드: 영문·숫자만, 대문자, 4자 */
-export function cleanCode(raw: string): string {
-  return raw
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 4);
 }
 
 /** 방장: 방의 경기 방식 바꾸기 */

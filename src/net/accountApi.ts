@@ -26,6 +26,10 @@
  *   POST   /api/shop/buy (Bearer) {itemId}           → { profile, username, got }  (src/data/shop.ts, 다이아 차감)
  *   POST   /api/pass/claim (Bearer) {tier, track}     → { profile, username, got }  (시즌 패스 보상)
  *   POST   /api/pass/premium (Bearer)               → { profile, username }  (프리미엄, 다이아)
+ *   POST   /api/presence (Bearer) {off?}             → PresenceResponse  (접속 신호 + 받은 방 초대. off면 접속 끝)
+ *   POST   /api/room/invite (Bearer) {nickname}      → PresenceResponse  (지금 있는 방으로 친구 초대)
+ *   POST   /api/room/accept (Bearer) {from}          → RoomAcceptResponse
+ *   POST   /api/room/decline (Bearer) {from}         → PresenceResponse
  *   GET    /api/party (Bearer)                       → PartyResponse  (내 파티 + 받은 초대)
  *   POST   /api/party/invite (Bearer) {nickname}     → PartyResponse  (친구만, 최대 3명)
  *   POST   /api/party/accept (Bearer) {from}         → PartyResponse
@@ -89,6 +93,12 @@ export interface AccountProfile {
 }
 
 export type AccountApiError =
+  /** 방 초대: 내가 방에 없음 / 친구가 접속 중이 아님 / 이미 같은 방 / 방이 꽉 참 / 방이 없어졌거나 경기 중 */
+  | 'not_in_room'
+  | 'friend_offline'
+  | 'already_in_room'
+  | 'room_full'
+  | 'room_closed'
   | 'bad_credentials'
   | 'username_taken'
   | 'invalid_username'
@@ -294,6 +304,19 @@ export interface PartyInvite {
   from: string;
   avatar?: string;
   at: number;
+}
+
+/** 받은 방 초대(모양은 파티 초대와 같다) */
+export type RoomInvite = PartyInvite;
+
+/** POST /api/presence, /api/room/invite, /api/room/decline */
+export interface PresenceResponse {
+  invites: RoomInvite[];
+}
+
+/** POST /api/room/accept: 들어갈 방 */
+export interface RoomAcceptResponse {
+  code: string;
 }
 
 /** GET /api/party 등 */

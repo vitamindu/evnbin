@@ -2,10 +2,10 @@ import { el } from '../core/dom';
 import { getFighter } from '../data/fighters';
 import { getProfile } from '../state/profile';
 import { accountErrorCode, accountErrorText, getAccount } from './account/accountApi';
-import { listFriends } from './account/friendsApi';
 import { acceptParty, declineParty, getParty, inviteToParty, kickFromParty, leaveParty, type PartyMember, type PartyResponse } from './account/partyApi';
 import { avatarEl } from './avatar';
 import type { AppContext } from './context';
+import { openFriendInvite } from './overlays/friendInvite';
 import { toast } from './overlays/toast';
 import { button, iconEl, txt } from './widgets';
 
@@ -20,6 +20,7 @@ export function createLobbyParty(ctx: AppContext, slots: [HTMLElement, HTMLEleme
   let shown = false;
   let followed: string | null = null;
   let dialog: HTMLElement | null = null;
+  let closeInvite: (() => void) | null = null;
   let busy = false;
 
   const myName = () => getProfile().name;
@@ -34,6 +35,7 @@ export function createLobbyParty(ctx: AppContext, slots: [HTMLElement, HTMLEleme
   const partyBar = el('div', 'party-bar', [iconEl('party'), partyInfo, leaveBtn]);
 
   const closeDialog = () => {
+    closeInvite?.();
     dialog?.remove();
     dialog = null;
   };
@@ -61,7 +63,7 @@ export function createLobbyParty(ctx: AppContext, slots: [HTMLElement, HTMLEleme
   }
 
   /** + 칸: 친구 목록에서 초대 */
-  async function openInvite() {
+  function openInvite() {
     if (!getAccount()) {
       toast('로그인하면 친구를 파티에 초대할 수 있어요');
       return;
@@ -70,31 +72,14 @@ export function createLobbyParty(ctx: AppContext, slots: [HTMLElement, HTMLEleme
       toast('파티장만 초대할 수 있어요');
       return;
     }
-    const list = el('div', 'pi-list', [el('p', 'fr-empty', ['불러오는 중…'])]);
-    showDialog(el('div', 'pi-panel panel', [el('div', 'set-head', [txt('파티 초대', 'set-title'), button('btn-close', [iconEl('close')], closeDialog, 'back')]), list]));
-    try {
-      const friends = await listFriends();
-      const inParty = new Set((state.party?.members ?? []).map((m) => m.nickname));
-      const rows = friends
-        .filter((f) => !inParty.has(f.nickname))
-        .sort((a, b) => Number(b.online) - Number(a.online))
-        .map((f) => {
-          const row = el('div', `fr-row is-${f.online ? 'on' : 'off'}`, [
-            el('i', 'fr-dot'),
-            avatarEl(f.nickname, f.avatar, 'fr-avatar'),
-            el('span', 'fr-names', [txt(f.nickname, 'fr-name'), txt(f.online ? '온라인' : '오프라인', 'fr-rank')]),
-            button('fr-add pi-invite', [txt('초대')], () => {
-              closeDialog();
-              void run(() => inviteToParty(f.nickname), `${f.nickname}님에게 파티 초대를 보냈어요`);
-            }, 'select'),
-          ]);
-          row.dataset.nickname = f.nickname;
-          return row;
-        });
-      list.replaceChildren(...(rows.length ? rows : [el('p', 'fr-empty', ['초대할 친구가 없어요. 친구 화면에서 먼저 친구를 추가해 주세요'])]));
-    } catch (e) {
-      list.replaceChildren(el('p', 'fr-empty', [accountErrorText(accountErrorCode(e))]));
-    }
+    closeDialog();
+    closeInvite = openFriendInvite(ctx, {
+      title: '파티 초대',
+      exclude: () => new Set((state.party?.members ?? []).map((m) => m.nickname)),
+      allowOffline: true,
+      invite: (n) => run(() => inviteToParty(n), `${n}님에게 파티 초대를 보냈어요`),
+      onClose: () => (closeInvite = null),
+    });
   }
 
   /** 파티원 칸: 파티장은 내보내기 */
@@ -178,12 +163,12 @@ export function createLobbyParty(ctx: AppContext, slots: [HTMLElement, HTMLEleme
     el: [inviteBox, partyBar] as const,
     /** 파티 버튼: 친구 초대 창 */
     invite() {
-      void openInvite();
+      openInvite();
     },
     openSlot(i: number) {
       const m = mates()[i];
       if (m) openMember(m);
-      else void openInvite();
+      else openInvite();
     },
     /** PLAY(온라인 모드)를 눌렀을 때: 파티장은 방을 만들고 파티원이 따라오게, 파티원은 기다리게 */
     playOnline(): boolean {

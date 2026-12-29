@@ -12,9 +12,10 @@ import { PROTOCOL_VERSION, type ClientMsg, type MatchResult, type ServerMsg } fr
 import type { FighterId } from '../src/data/fighters';
 import { AccountStore, RateLimiter, defaultDataDir, type AccountResult } from './accounts';
 import { PartyStore } from './party';
+import { PresenceStore, RoomInviteStore } from './presence';
 import { DEFAULT_API_ORIGINS, handleApi } from './api';
 import { Match, type MatchConfig } from './match';
-import { Room, RoomManager, sanitizeName, type RoomError } from './rooms';
+import { MAX_PLAYERS, Room, RoomManager, sanitizeName, type RoomError } from './rooms';
 import { parseClientMsg } from './validate';
 
 export interface ServerOptions {
@@ -132,9 +133,18 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
   const allowed = (opts.allowedOrigins ?? []).filter(Boolean);
   const accounts = opts.accounts ?? new AccountStore(opts.dataDir ?? defaultDataDir(), Date.now, log);
   const limiter = opts.rateLimiter ?? new RateLimiter();
-  /** 친구 목록용: 계정이 지금 연결돼 있는가, 방에 있는가 */
+  const presenceStore = new PresenceStore();
+  /** 그 계정이 지금 연결돼 있는 방(방 초대용) */
+  const roomOf = (account: string) => {
+    for (const c of conns) {
+      if (c.account === account && c.open && c.room) return { code: c.room.code, open: c.room.phase === 'lobby', full: c.room.members.length >= MAX_PLAYERS };
+    }
+    return null;
+  };
+  const roomInvites = new RoomInviteStore(roomOf);
+  /** 친구·길드 목록용: 게임에 접속해 있는가(어느 화면이든), 방에 있는가 */
   const presence = (account: string) => {
-    let online = false;
+    let online = presenceStore.isOnline(account);
     let inRoom = false;
     for (const c of conns) {
       if (c.account !== account || !c.open) continue;
@@ -150,7 +160,7 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
     const p = parties.get(c.account);
     if (p && p.leader === c.account) parties.setRoom(c.account, code);
   };
-  const apiDeps = { store: accounts, limiter, allowedOrigins: opts.apiOrigins ?? DEFAULT_API_ORIGINS, log, presence, parties };
+  const apiDeps = { store: accounts, limiter, allowedOrigins: opts.apiOrigins ?? DEFAULT_API_ORIGINS, log, presence, parties, presenceStore, roomInvites };
   log(`accounts: ${accounts.size} in ${accounts.dir}`);
 
   const health = () => {
@@ -545,6 +555,8 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
   const sweeper = setInterval(() => {
     const now = Date.now();
     limiter.sweep();
+    presenceStore.sweep();
+    roomInvites.sweep();
     for (const room of [...rooms.rooms.values()]) {
       const gone = room.sweepDisconnected(now, lobbyGraceMs);
       if (room.members.length === 0) {

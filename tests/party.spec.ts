@@ -103,9 +103,49 @@ test('fighter picker scrolls vertically so bottom-row fighters can be selected',
   await page.mouse.move(box.x + box.width / 2, box.y + 30, { steps: 6 });
   await page.mouse.up();
   await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await page.waitForTimeout(400); // 드래그 직후 0.35초는 누르기를 무시한다(fighterPicker.ts)
   await page.locator('.fp-card[data-fighter="chainer"]').tap();
   await expect(page.locator('.fp-panel')).toHaveCount(0);
   await expect(page.locator('.slot.is-me .slot-sub')).toHaveText('CHAINER');
+});
+
+test('room: invite a friend from the list (no room code on screen), friend joins', async ({ page }, info) => {
+  await signup(page, 'roominv', '방장님');
+  await page.evaluate(() => localStorage.setItem('fg.fakeroominvites.v1', JSON.stringify(['주노'])));
+  // 받은 방 초대는 로비 위에도 뜬다
+  await expect(page.locator('.room-invites .room-invite[data-from="주노"]')).toBeVisible({ timeout: 10_000 });
+  await page.screenshot({ path: info.outputPath('banner.png') });
+  await page.locator('.mode-card').tap();
+  await page.locator('.mp-card[data-mode="teamfight"]').tap();
+  await page.locator('.btn-play').tap();
+  await expect(page.locator('.hub .hub-invite[data-from="주노"]')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.room-invites .room-invite')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('hub.png') });
+  await page.locator('.hub-invite .pv-decline').tap();
+  await expect(page.locator('.hub-invite')).toHaveCount(0);
+  await page.locator('.hc-create-btn').tap();
+  await expect(page.locator('.room')).toBeVisible({ timeout: 15_000 });
+  const code = await page.evaluate(() => (window as unknown as { __fgFakeOnline: { room: { code: string } } }).__fgFakeOnline.room.code);
+  await expect(page.locator('.room')).not.toContainText(code);
+  await page.locator('.room-invite-btn').tap();
+  const row = (n: string) => page.locator(`.pi-panel .fr-row[data-nickname="${n}"]`);
+  await expect(row('픽셀')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('invite.png') });
+  await row('주노').locator('.pi-invite').tap();
+  await expect(page.locator('.toast').last()).toContainText('접속해 있지 않아요');
+  await row('픽셀').locator('.pi-invite').tap();
+  await expect(row('픽셀')).toHaveCount(0, { timeout: 8000 }); // 방에 들어오면 목록에서 빠진다
+  await page.locator('.pi-panel .btn-close').tap();
+  await expect(page.locator('.slot-name', { hasText: '픽셀' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('room.png') });
+});
+
+test('accepting a room invite goes straight into the room', async ({ page }) => {
+  await signup(page, 'roomacc', '손님');
+  await page.evaluate(() => localStorage.setItem('fg.fakeroominvites.v1', JSON.stringify(['픽셀'])));
+  await page.locator('.room-invites .pv-accept').tap({ timeout: 10_000 });
+  await expect(page.locator('.room')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.room-invites .room-invite')).toHaveCount(0);
 });
 
 test('guests are asked to log in', async ({ page }) => {

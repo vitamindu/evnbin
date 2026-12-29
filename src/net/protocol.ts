@@ -29,7 +29,7 @@ export interface RoomPlayer {
 }
 
 export interface RoomState {
-  /** 친구에게 알려주는 방 코드(대문자 4글자) */
+  /** 방을 가리키는 내부 코드(대문자 4글자). 화면에는 보이지 않고, 초대 수락·파티·재접속 때 쓴다 */
   code: string;
   players: RoomPlayer[];
   phase: 'lobby' | 'playing' | 'results';

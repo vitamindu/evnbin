@@ -7,15 +7,16 @@ import { getAccount } from '../account/accountApi';
 import { openFighterPicker } from '../overlays/fighterPicker';
 import { openSettings } from '../overlays/settings';
 import { button, iconEl, roleChip, txt } from '../widgets';
-import { cleanCode, cleanName, portrait } from './widgets';
+import { onRoomInvites, roomInvites } from '../account/presence';
+import { roomInviteRow } from '../roomInvites';
+import { cleanName, portrait } from './widgets';
 
 /**
- * 온라인 첫 화면(연결된 뒤, 방 밖): 내 이름·캐릭터, 방 만들기, 코드로 들어가기.
+ * 온라인 첫 화면(연결된 뒤, 방 밖): 내 이름·캐릭터, 방 만들기, 받은 방 초대.
  * 입력란은 진짜 <input>이라 태블릿 키보드가 뜬다. 키보드가 화면 아래쪽 절반을 덮어도 보이도록 입력란은 위쪽에 둔다.
  */
 export interface HubActions {
   create(): Promise<void>;
-  join(code: string): Promise<void>;
 }
 
 export function createHubPanel(ctx: AppContext, actions: HubActions) {
@@ -68,74 +69,24 @@ export function createHubPanel(ctx: AppContext, actions: HubActions) {
   const createCard = el('div', 'hub-card hub-create panel', [
     el('span', 'hc-art', [el('span', 'hc-glow'), iconEl('crown', 'ico hc-ico')]),
     txt('방 만들기', 'hc-title'),
-    el('p', 'hc-desc', ['방 코드를 받아서 친구들에게 알려 주세요']),
+    el('p', 'hc-desc', ['방을 만들고 친구를 바로 초대해 보세요']),
     createBtn,
   ]);
 
-  // ── 코드로 들어가기: 투명한 input 하나가 네 칸 위를 덮는다
-  const codeInput = el('input', 'code-input');
-  codeInput.type = 'text';
-  codeInput.maxLength = 4;
-  codeInput.spellcheck = false;
-  codeInput.autocomplete = 'off';
-  codeInput.setAttribute('autocapitalize', 'characters');
-  codeInput.setAttribute('autocorrect', 'off');
-  codeInput.enterKeyHint = 'go';
-  codeInput.setAttribute('aria-label', 'Room code');
-  const boxes = [0, 1, 2, 3].map(() => el('span', 'code-box t-outline'));
-  const codeField = el('label', 'code-field', [...boxes, codeInput]);
-  const joinError = txt('', 'join-error');
-  const joinLabel = txt('들어가기');
-  const joinBtn = button('hc-btn hc-join-btn', [joinLabel], () => void submitJoin(), 'select');
-  const joinCard = el('div', 'hub-card hub-join panel', [
-    txt('방 들어가기', 'hc-title'),
-    el('p', 'hc-desc', ['친구가 알려 준 코드 4자리를 넣어 주세요']),
-    codeField,
-    joinError,
-    joinBtn,
-  ]);
-
-  const renderCode = () => {
-    const v = cleanCode(codeInput.value);
-    if (codeInput.value !== v) codeInput.value = v;
-    boxes.forEach((b, i) => {
-      b.textContent = v[i] ?? '';
-      b.classList.toggle('is-filled', i < v.length);
-      b.classList.toggle('is-next', i === Math.min(v.length, 3));
-    });
-    joinBtn.classList.toggle('is-ready', v.length === 4);
+  // ── 받은 초대: 친구가 방에서 초대하면 여기서 수락한다(코드 입력 없음)
+  const inviteList = el('div', 'hub-invites');
+  const joinCard = el('div', 'hub-card hub-join panel', [txt('받은 초대', 'hc-title'), el('p', 'hc-desc', ['친구가 초대하면 여기에 떠요']), inviteList]);
+  const renderInvites = () => {
+    const l = roomInvites();
+    if (!getAccount()) {
+      inviteList.replaceChildren(
+        el('p', 'hub-inv-empty', ['로그인하면 친구를 초대하고 초대받을 수 있어요']),
+        button('cp-btn is-go hub-login', [txt('로그인')], () => ctx.go.login(), 'select'),
+      );
+    } else if (l.length) inviteList.replaceChildren(...l.map((i) => roomInviteRow(ctx, i, 'hub-invite')));
+    else inviteList.replaceChildren(iconEl('friends', 'ico hub-inv-ico'), el('p', 'hub-inv-empty', ['아직 받은 초대가 없어요']));
   };
-  codeInput.addEventListener('input', () => {
-    renderCode();
-    setJoinError('');
-  });
-  codeInput.addEventListener('focus', () => codeField.classList.add('is-focus'));
-  codeInput.addEventListener('blur', () => codeField.classList.remove('is-focus'));
-  codeInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') void submitJoin();
-  });
-
-  let errFlip = false;
-  function setJoinError(text: string) {
-    joinError.textContent = text;
-    codeField.classList.toggle('is-error', !!text);
-    if (text) {
-      errFlip = !errFlip;
-      codeField.classList.toggle('shake-a', errFlip);
-      codeField.classList.toggle('shake-b', !errFlip);
-    }
-  }
-
-  async function submitJoin() {
-    const code = cleanCode(codeInput.value);
-    if (code.length !== 4) {
-      setJoinError('코드 4자리를 모두 넣어 주세요');
-      codeInput.focus();
-      return;
-    }
-    codeInput.blur();
-    await actions.join(code);
-  }
+  onRoomInvites(renderInvites);
 
   // ── 서버 주소(바꾸려면 설정)
   const serverText = el('span', 'hub-server-url');
@@ -155,23 +106,20 @@ export function createHubPanel(ctx: AppContext, actions: HubActions) {
     fighterName.textContent = f.name;
     fighterRole.replaceChildren(roleChip(f.id));
     serverText.textContent = getServerUrl();
-    renderCode();
+    renderInvites();
   }
 
   return {
     el: root,
     refresh,
     commitName,
-    setJoinError,
     /** 진행 중인 요청 표시(버튼 글자·눌림 막기) */
     setBusy(kind: 'create' | 'join' | null) {
       root.classList.toggle('is-busy', kind !== null);
       createLabel.textContent = kind === 'create' ? '만드는 중…' : '만들기';
-      joinLabel.textContent = kind === 'join' ? '들어가는 중…' : '들어가기';
     },
     blurInputs() {
       nameInput.blur();
-      codeInput.blur();
     },
   };
 }

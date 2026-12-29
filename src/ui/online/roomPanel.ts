@@ -8,13 +8,16 @@ import type { OnlineClient } from '../../net/api';
 import type { RoomPlayer, RoomState } from '../../net/protocol';
 import { equippedSkin, getProfile, updateProfile } from '../../state/profile';
 import type { AppContext } from '../context';
+import { getAccount } from '../account/accountApi';
+import { inviteToRoom } from '../account/presence';
+import { openFriendInvite } from '../overlays/friendInvite';
 import { openFighterPicker } from '../overlays/fighterPicker';
 import { toast } from '../overlays/toast';
 import { button, iconEl, txt } from '../widgets';
-import { copyText, portrait, setRoomMode, sideClass } from './widgets';
+import { portrait, setRoomMode, sideClass } from './widgets';
 
 /**
- * 방 화면: 가운데 위 방 코드(복사), 왼쪽 TEAM A / 오른쪽 TEAM B 슬롯 3칸씩, 가운데 맵 미리보기,
+ * 방 화면: 가운데 위 친구 초대 버튼, 왼쪽 TEAM A / 오른쪽 TEAM B 슬롯 3칸씩, 가운데 맵 미리보기,
  * 아래 팀 바꾸기·봇 채우기·준비(방장은 START).
  * 색은 "내 팀 = 파랑, 상대 = 빨강"(전투 화면과 같은 규칙). 팀 이름 A/B는 모두에게 같다.
  */
@@ -70,14 +73,23 @@ function drawMinimap(canvas: HTMLCanvasElement, mapId: string, myTeam: Team) {
 }
 
 export function createRoomPanel(ctx: AppContext, getClient: () => OnlineClient) {
-  // ── 방 코드
-  const codeText = txt('----', 'rc-code');
-  const copyBtn = button('rc-copy', [iconEl('copy')], async () => {
-    const code = getClient().room?.code;
-    if (!code) return;
-    toast((await copyText(code)) ? '코드를 복사했어요' : `코드: ${code}`);
-  });
-  const codeCard = el('div', 'room-code panel', [txt('방 코드', 'rc-label'), el('div', 'rc-row', [codeText, copyBtn]), txt('친구에게 알려 주세요', 'rc-hint')]);
+  // ── 친구 초대(방 코드는 보여 주지 않는다)
+  let closeInvite: (() => void) | null = null;
+  const openInvite = () => {
+    if (!getAccount()) {
+      toast('로그인하면 친구를 초대할 수 있어요');
+      return;
+    }
+    closeInvite?.();
+    closeInvite = openFriendInvite(ctx, {
+      title: '방에 친구 초대',
+      exclude: () => new Set((getClient().room?.players ?? []).filter((p) => !p.bot).map((p) => p.name)),
+      keepOpen: true,
+      invite: (n) => inviteToRoom(n),
+      onClose: () => (closeInvite = null),
+    });
+  };
+  const inviteBtn = button('room-invite-btn', [iconEl('friends'), txt('친구 초대')], openInvite, 'select');
 
   // ── 팀 열
   const teamHead = (team: Team) => {
@@ -184,7 +196,7 @@ export function createRoomPanel(ctx: AppContext, getClient: () => OnlineClient) 
   );
   const actions = el('div', 'room-actions', [hint, el('div', 'room-go', [readyBtn, startBtn])]);
   const rankedTag = txt('', 'room-ranked');
-  const root = el('div', 'room', [codeCard, colA, center, colB, el('div', 'room-tools', [switchBtn, botsBtn]), actions, rankedTag]);
+  const root = el('div', 'room', [inviteBtn, colA, center, colB, el('div', 'room-tools', [switchBtn, botsBtn]), actions, rankedTag]);
 
   function myPlayer(c: OnlineClient): RoomPlayer | null {
     return c.room?.players.find((p) => p.id === c.playerId) ?? null;
@@ -192,10 +204,10 @@ export function createRoomPanel(ctx: AppContext, getClient: () => OnlineClient) 
 
   const slot = (p: RoomPlayer | null, mine: boolean, side: string, fillBots: boolean) => {
     if (!p) {
-      return el('div', `slot is-empty ${side}`, [
-        el('span', 'slot-pf slot-pf-empty', [fillBots ? iconEl('bot', 'ico slot-bot-ico') : txt('?', 'slot-q')]),
-        el('span', 'slot-text', [txt(fillBots ? '봇' : '빈자리', 'slot-name'), txt(fillBots ? '시작할 때 들어와요' : '친구를 기다리는 중', 'slot-sub')]),
-      ]);
+      return button(`slot is-empty ${side}`, [
+        el('span', 'slot-pf slot-pf-empty', [fillBots ? iconEl('bot', 'ico slot-bot-ico') : iconEl('plus', 'ico slot-plus-ico')]),
+        el('span', 'slot-text', [txt(fillBots ? '봇' : '빈자리', 'slot-name'), txt(fillBots ? '시작할 때 들어와요' : '눌러서 친구 초대', 'slot-sub')]),
+      ], openInvite, 'select');
     }
     const f = getFighter(p.fighterId);
     const tags: HTMLElement[] = [];
@@ -236,7 +248,6 @@ export function createRoomPanel(ctx: AppContext, getClient: () => OnlineClient) 
     const c = getClient();
     const me = myPlayer(c);
     const myTeam: Team = me?.team ?? 0;
-    codeText.textContent = room.code;
     for (const [team, box, head] of [
       [0, slotsA, headA],
       [1, slotsB, headB],
@@ -323,5 +334,5 @@ export function createRoomPanel(ctx: AppContext, getClient: () => OnlineClient) 
     hint.classList.toggle('is-go', host && canStart);
   }
 
-  return { el: root, render };
+  return { el: root, render, closeInvite: () => closeInvite?.() };
 }

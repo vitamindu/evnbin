@@ -37,8 +37,10 @@ export interface AppContext {
     fighterDetail(id: FighterId): void;
     /** 인자 없으면 오프라인 연습장, 있으면 그 온라인 경기. 이미 전투 화면이면 새 세션으로 다시 붙는다 */
     battle(match?: OnlineMatch): void;
-    /** 온라인 TEAM FIGHT: 연결 → 방 만들기 / 코드로 들어가기 → 방(이미 방에 있으면 바로 방) */
-    /** auto: 파티용 자동 동작(방 만들기 / 코드로 들어가기) */
+    /**
+     * 온라인 TEAM FIGHT: 연결 → 방 만들기 / 받은 초대 → 방(이미 방에 있으면 바로 방).
+     * auto: 들어가자마자 할 일(파티장은 방 만들기, 방 초대 수락·파티원은 그 방으로. join = 서버가 알려 준 방 코드)
+     */
     online(auto?: { create: true } | { join: string }): void;
     /** 온라인 경기 결과 */
     results(result: MatchResult): void;

@@ -60,6 +60,11 @@ export type AccountErrorCode =
   | 'already_premium'
   | 'not_friends'
   | 'party_full'
+  | 'not_in_room'
+  | 'friend_offline'
+  | 'already_in_room'
+  | 'room_full'
+  | 'room_closed'
   | 'not_in_party'
   | 'already_in_party'
   | 'server_error'
@@ -582,6 +587,16 @@ export function accountErrorText(code: AccountErrorCode): string {
       return '이미 프리미엄이에요';
     case 'not_friends':
       return '친구만 초대할 수 있어요';
+    case 'not_in_room':
+      return '방에 있을 때만 초대할 수 있어요';
+    case 'friend_offline':
+      return '친구가 지금 접속해 있지 않아요';
+    case 'already_in_room':
+      return '이미 같은 방에 있어요';
+    case 'room_full':
+      return '방이 꽉 찼어요';
+    case 'room_closed':
+      return '방이 없어졌거나 경기 중이에요';
     case 'party_full':
       return '파티가 꽉 찼어요(3명)';
     case 'not_in_party':

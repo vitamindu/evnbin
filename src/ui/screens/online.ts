@@ -17,16 +17,16 @@ import { button, header, txt } from '../widgets';
 
 /**
  * 온라인 TEAM FIGHT 화면. UI 담당. 한 화면 안에서 상태에 따라 패널을 바꾼다.
- *  connecting(연결 중) → hub(이름·방 만들기·코드로 들어가기) → room(방)
+ *  connecting(연결 중) → hub(이름·방 만들기·받은 초대) → room(방)
  *  failed(서버에 닿지 않음) / lost(방에 있다가 끊김): 다시 시도·설정·로비
  * 경기 시작(OnlineEvents.matchStart)은 어느 화면에 있든 전투 화면으로 넘어간다(wire()).
  */
 type View = 'connecting' | 'failed' | 'hub' | 'room' | 'lost';
 
-/** 화면에 들어오자마자 할 일(파티: 파티장은 방 만들기, 파티원은 그 방으로) */
+/** 화면에 들어오자마자 할 일(파티장은 방 만들기, 방 초대 수락·파티원은 그 방으로) */
 export type OnlineAuto = { create: true } | { join: string };
 
-export function createOnlineScreen(ctx: AppContext): Screen & { setAuto(a: OnlineAuto | null): void } {
+export function createOnlineScreen(ctx: AppContext): Screen & { setAuto(a: OnlineAuto | null): void; runAuto(): void } {
   let auto: OnlineAuto | null = null;
   let client: OnlineClient | null = null;
   let view: View = 'connecting';
@@ -60,7 +60,7 @@ export function createOnlineScreen(ctx: AppContext): Screen & { setAuto(a: Onlin
   const cpButtons = el('div', 'cp-buttons');
   const connectPanel = el('div', 'cp-panel panel', [cpTitle, cpDots, cpNote, cpUrl, cpButtons]);
 
-  const hub = createHubPanel(ctx, { create, join });
+  const hub = createHubPanel(ctx, { create });
   const room = createRoomPanel(ctx, getClient);
   const root = el('div', 'online', [hdr, connectPanel, hub.el, room.el]);
 
@@ -71,6 +71,7 @@ export function createOnlineScreen(ctx: AppContext): Screen & { setAuto(a: Onlin
     hub.el.hidden = v !== 'hub';
     room.el.hidden = v !== 'room';
     if (v !== 'hub') hub.blurInputs();
+    if (v !== 'room') room.closeInvite();
     if (v === 'hub') hub.refresh();
     if (v === 'room' && getClient().room) room.render(getClient().room!);
     if (!connectPanel.hidden) renderConnect(v);
@@ -167,7 +168,7 @@ export function createOnlineScreen(ctx: AppContext): Screen & { setAuto(a: Onlin
       await getClient().joinRoom(code);
       if (shown) setView('room');
     } catch (e) {
-      hub.setJoinError(errorFrom(e, '방을 찾을 수 없어요'));
+      toast(errorFrom(e, '방을 찾을 수 없어요'));
     } finally {
       busy = null;
       hub.setBusy(null);
@@ -214,6 +215,12 @@ export function createOnlineScreen(ctx: AppContext): Screen & { setAuto(a: Onlin
     setAuto(a) {
       auto = a;
     },
+    /** 이미 이 화면일 때 초대를 수락: 연결돼 있으면 바로, 아니면 연결한 뒤에 */
+    runAuto() {
+      const c = getClient();
+      if (c.status === 'connected') runAuto();
+      else if (c.status === 'disconnected') void connect();
+    },
     onShow() {
       shown = true;
       const c = getClient();
@@ -238,8 +245,7 @@ export function createOnlineScreen(ctx: AppContext): Screen & { setAuto(a: Onlin
         }),
         c.on('error', (e) => {
           const text = errorText(e.code, e.message);
-          if (busy === 'join') hub.setJoinError(text);
-          else if (!busy) toast(text);
+          if (!busy) toast(text);
         }),
       );
       if (c.status === 'connected') {
@@ -252,6 +258,7 @@ export function createOnlineScreen(ctx: AppContext): Screen & { setAuto(a: Onlin
       shown = false;
       for (const u of unsubs.splice(0)) u();
       hub.blurInputs();
+      room.closeInvite();
     },
   };
 }

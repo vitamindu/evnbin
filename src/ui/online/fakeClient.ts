@@ -31,6 +31,8 @@ export interface FakeOnlineClient extends OnlineClient {
   finishMatch(demo?: boolean): void;
   dropConnection(): void;
   emitError(code: string): void;
+  /** 초대한 친구가 들어온다 */
+  friendJoin(name: string): void;
 }
 
 export function createFakeOnlineClient(): FakeOnlineClient {
@@ -352,6 +354,15 @@ export function createFakeOnlineClient(): FakeOnlineClient {
       const p = me();
       if (p) p.connected = false;
       setStatus('disconnected');
+    },
+
+    friendJoin(nickname) {
+      later(800, () => {
+        if (!room || humans(room).length >= 6) return;
+        const team: Team = humans(room, 0).length <= humans(room, 1).length ? 0 : 1;
+        room.players.push({ id: `invited-${nickname}`, name: nickname, fighterId: 'volley', team, ready: true, host: false, connected: true, bot: false });
+        publish();
+      });
     },
 
     emitError(code) {

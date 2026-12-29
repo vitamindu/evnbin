@@ -2272,6 +2272,18 @@ img {
   gap: 8px;
   z-index: 5;
 }
+/* 방 초대는 화면 전환과 상관없이 맨 위(overlay-layer) */
+.room-invite.panel {
+  background: #141d5c;
+}
+.pv-sub {
+  white-space: nowrap;
+}
+.room-invites {
+  top: 14px;
+  z-index: 40;
+  pointer-events: auto;
+}
 .party-invite {
   display: flex;
   align-items: center;
@@ -2291,7 +2303,9 @@ img {
   font-size: 15px;
   color: #cfd8ff;
 }
-.pv-decline {
+.cp-btn.pv-decline {
+  flex: none;
+  font-size: 22px;
   height: 52px;
   min-width: 0;
   padding: 0 16px;
