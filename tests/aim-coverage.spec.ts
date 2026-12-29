@@ -63,6 +63,12 @@ async function shapeInfo(page: Page, id: FighterId, which: 'attack' | 'super'): 
         walk(root.velika.aimGroup);
         if (meshes) out.push({ key: `${i}|${w}`, meshes, reach, half, kind: 'velika' });
       }
+      // 벽에 튕기는 탄(PRISM·SLUGGER)은 꺾이는 경로를 따로 그린다(BattleView.bounceAimGroup): 보이는 선분의 길이·폭
+      const bounce = ((window as QaWindow).__fgBattle!.view as unknown as { bounceAimGroup: { visible: boolean }; bounceSegs: { visible: boolean; scale: { x: number; z: number } }[] });
+      if (!out.length && bounce.bounceAimGroup.visible) {
+        const segs = bounce.bounceSegs.filter((m) => m.visible);
+        out.push({ key: `${i}|${w}`, meshes: segs.length, reach: segs.reduce((n, m) => n + m.scale.x, 0), half: Math.max(0, ...segs.map((m) => m.scale.z / 2)), kind: 'bounce' });
+      }
       return out;
     },
     [id, which] as const,
