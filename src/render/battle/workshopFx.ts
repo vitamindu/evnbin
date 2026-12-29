@@ -44,6 +44,7 @@ const light = (color: string, k = 0.5) => new THREE.Color(color).lerp(new THREE.
 function disposeTree(o: THREE.Object3D) {
   o.traverse((c) => {
     const m = c as THREE.Mesh;
+    if ((c as THREE.Sprite).isSprite) return void (c as THREE.Sprite).material.dispose();
     if (!m.isMesh) return;
     m.geometry.dispose();
     // toon() 재질은 모두가 함께 쓰므로 지우지 않는다
@@ -67,6 +68,26 @@ function gearShape(r: number, teeth: number): THREE.Shape {
   hole.absarc(0, 0, r * 0.28, 0, Math.PI * 2, true);
   s.holes.push(hole);
   return s;
+}
+
+const FLAME_HOT = new THREE.Color('#ffe27a');
+const FLAME_MID = new THREE.Color('#ff9430');
+const FLAME_END = new THREE.Color('#e8481c');
+let flameTex: THREE.Texture | null = null;
+/** 가장자리가 흐린 둥근 불길 한 덩이(흰색, 재질 색을 곱한다). 모두가 함께 쓴다 */
+function flameTexture(): THREE.Texture {
+  if (flameTex) return flameTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d')!;
+  const grad = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.8)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = grad;
+  x.fillRect(0, 0, 64, 64);
+  flameTex = new THREE.CanvasTexture(c);
+  return flameTex;
 }
 
 export class WorkshopFx {
@@ -190,20 +211,42 @@ export class WorkshopFx {
     return g;
   }
 
-  /** BELLOWS 강풍: 로컬 +x로 나아가는 폭 width의 바람 띠(앞머리 = 판정선) */
+  /** BELLOWS 열풍: 로컬 +x로 나아가는 폭 width의 불바람. 앞머리 선(= 판정선)과 바닥 띠·양옆 테두리는 팀 색, 그 위로 불꽃·불티가 인다 */
   private buildGale(width: number, color: string): THREE.Group {
     const g = new THREE.Group();
-    const front = new THREE.Mesh(new THREE.PlaneGeometry(0.16, width).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: light(color, 0.6), transparent: true, opacity: 0.85, depthWrite: false }));
-    const wash = new THREE.Mesh(new THREE.PlaneGeometry(1.5, width).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.26, depthWrite: false }));
-    wash.position.set(-0.75, -0.02, 0);
-    g.add(front, wash);
-    const n = 9;
+    const flat = (len: number, w: number, c: THREE.ColorRepresentation, opacity: number, x: number, y: number, z = 0) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false }));
+      m.position.set(x, y, z);
+      g.add(m);
+    };
+    flat(2.2, width, color, 0.34, -1.1, -0.03);
+    flat(1.5, width * 0.94, '#ff7a1f', 0.3, -0.85, -0.02);
+    flat(0.7, width * 0.94, '#ffc14a', 0.36, -0.42, -0.01);
+    for (const s of [-1, 1]) flat(2.2, 0.1, color, 0.9, -1.1, 0, (s * width) / 2);
+    flat(0.2, width, color, 1, 0, 0.01);
+    // 앞머리에서 일어나 뒤로 말려 사라지는 부드러운 불길(밝은 노랑 → 주황 → 붉은 끝)
+    const n = 40;
     for (let i = 0; i < n; i++) {
-      const len = 0.8 + ((i * 7) % 5) * 0.22;
-      const streak = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, len, 3, 6).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? '#ffd08a' : light(color, 0.65), transparent: true, opacity: 0.8, depthWrite: false }));
+      const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTexture(), transparent: true, depthWrite: false }));
+      f.name = 'flame';
+      f.userData.phase = (i * 0.618) % 1;
+      f.userData.size = 0.5 + ((i * 7) % 5) * 0.11;
+      f.position.z = -width / 2 + 0.2 + ((((i * 13) % n) + 0.5) * (width - 0.4)) / n;
+      g.add(f);
+    }
+    // 뒤로 흩날리는 불티와 열기 줄기
+    for (let i = 0; i < 12; i++) {
+      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.05 + (i % 3) * 0.015, 6, 5), new THREE.MeshBasicMaterial({ color: i % 2 ? '#ffe08a' : '#ff8a2a', transparent: true, depthWrite: false }));
+      ember.name = 'ember';
+      ember.userData.phase = (i * 0.37) % 1;
+      ember.position.z = -width / 2 + ((((i * 5) % 12) + 0.5) * width) / 12;
+      g.add(ember);
+    }
+    for (let i = 0; i < 6; i++) {
+      const streak = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.9 + (i % 3) * 0.25, 3, 6).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0.6, depthWrite: false }));
       streak.name = 'streak';
       streak.userData.phase = i * 1.7;
-      streak.position.set(-0.3 - ((i * 3) % 4) * 0.25, 0.25 + ((i * 5) % 4) * 0.26, -width / 2 + ((i + 0.5) * width) / n);
+      streak.position.set(-1.1 - (i % 2) * 0.3, 0.3 + (i % 3) * 0.28, -width / 2 + ((i + 0.5) * width) / 6);
       g.add(streak);
     }
     g.userData.dispose = () => disposeTree(g);
@@ -226,7 +269,25 @@ export class WorkshopFx {
       obj.getObjectByName('wingL')!.rotation.x = flap;
       obj.getObjectByName('wingR')!.rotation.x = -flap;
     }
-    for (const c of obj.children) if (c.name === 'streak') c.position.x -= Math.sin(t * 9 + (c.userData.phase as number)) * dt * 1.4;
+    for (const c of obj.children) {
+      const phase = c.userData.phase as number;
+      if (c.name === 'streak') c.position.x -= Math.sin(t * 9 + phase) * dt * 1.4;
+      else if (c.name === 'flame') {
+        const k = (t * 2.2 + phase) % 1;
+        const m = (c as THREE.Sprite).material;
+        c.position.x = -0.05 - k * 1.7;
+        c.position.y = 0.2 + Math.sin(k * Math.PI * 0.6) * 0.6;
+        c.scale.setScalar((c.userData.size as number) * (0.75 + 0.5 * Math.sin(Math.PI * Math.min(1, k * 1.3))));
+        if (k < 0.4) m.color.copy(FLAME_HOT).lerp(FLAME_MID, k / 0.4);
+        else m.color.copy(FLAME_MID).lerp(FLAME_END, (k - 0.4) / 0.6);
+        m.opacity = 0.9 * Math.min(1, k * 8) * (1 - k * k);
+      } else if (c.name === 'ember') {
+        const k = (t * 1.9 + phase) % 1;
+        c.position.x = -0.2 - k * 2.1;
+        c.position.y = 0.25 + k * 0.9;
+        ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 1 - k;
+      }
+    }
   }
 
   // ───────────── TREMOR ─────────────

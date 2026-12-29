@@ -1859,7 +1859,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     model: { type: 'primitive' },
     name: 'BELLOWS',
     group: 'support',
-    tagline: '얘야, 바람이 차다. 멀리 물러나렴.',
+    tagline: '어허, 덴다! 화덕 앞에선 물러서거라.',
     palette: { primary: '#6b4f8f', secondary: '#8a5a34', accent: '#ff9f43', skin: '#e3b590', dark: '#221a2c' },
     hp: 3600, // 11레벨 7200
     moveSpeed: 2.4,
@@ -1883,7 +1883,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Furnace Gale',
-      description: '벽을 지나는 뜨거운 바람을 일으켜 적을 멀리 밀어내요.',
+      description: '벽을 지나는 뜨거운 열풍을 일으켜 적을 멀리 밀어내요.',
       kind: 'gale',
       damage: 600, // 11레벨 1200
       count: 1,
