@@ -83,10 +83,10 @@ test('T-03 FIGHTERS button opens list: 36 fighters, RIVET SELECTED', async ({ pa
   await expect(page.locator('#app')).toHaveAttribute('data-bg', 'fighters');
 
   const cards = page.locator('.fighter-grid .fcard');
-  await expect(cards).toHaveCount(37); // 36명 + '곧 추가' 카드 하나
+  await expect(cards).toHaveCount(36); // 6열에 딱 맞아 '곧 추가' 카드 없음
   await expect(page.locator('.fcard[data-fighter]')).toHaveCount(36);
   await expect(page.locator('.fcard[data-fighter] .fcard-name')).toHaveText(['RIVET', 'VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'TOTEM', 'ORBIT', 'ALEMBIC', 'TUNER', 'BASTION', 'SPARK', 'SNARE', 'VELIKA', 'MITE', 'ARCADE', 'CASK', 'MORTAR', 'BOOMER', 'SLUGGER', 'DUNE', 'MIST', 'FLINT', 'VOLTA', 'PARCEL', 'TREMOR', 'KILN', 'BELLOWS', 'BEACON', 'COG']);
-  await expect(page.locator('.fcard-soon')).toHaveCount(1);
+  await expect(page.locator('.fcard-soon')).toHaveCount(0);
   await expect(page.locator('.fighters-count')).toHaveText('36 / 36 보유');
 
   const rivet = page.locator('.fcard[data-fighter="rivet"]');
