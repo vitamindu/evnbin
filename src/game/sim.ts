@@ -423,6 +423,9 @@ const GOLEM_NEVER = 1e9;
 /** ARCADE 탄 visual roll 범위(±라디안, 약 ±29도) */
 const ARCADE_ROLL_MAX = 0.5;
 
+/** 등불 새가 벽에 닿아 터질 때 벽 칸을 찾는 여유(쓸기 판정은 벽 바로 앞에서 멈춘다) */
+const BIRD_WALL_REACH = 0.1;
+
 export class Sim implements SimView {
   /** 경기 진행 상태(점수·시간). teamfight 규칙은 Gameplay 담당 */
   /** 크리스탈 러시: 바닥의 크리스탈(규칙은 Gameplay 담당) */
@@ -511,7 +514,6 @@ export class Sim implements SimView {
         maxHp: hp,
         ...(spec.power && spec.power > 1 ? { power: spec.power } : {}),
         ...(spec.evolved ? { evolved: true } : {}),
-        ...(spec.fighterId === 'cog' ? { cogStage: cogStartStage(spec) } : {}),
         alive: true,
         respawnTick: 0,
         facing: defaultFacing(spec.team),
@@ -4856,14 +4858,14 @@ export class Sim implements SimView {
     this.events.push({ type: 'drumStart', unitId: f.id, untilTick: f.drumUntilTick, radius: spec.drum.radius });
   }
 
-  /** 끌어당기는 동안: 범위 안 적은 시전자 앞까지 끌려온다(벽에는 막힌다). 끝나는 틱에 한 번 친다 */
+  /** 끌어당기는 동안: 범위 안 적은 시전자 앞까지 끌려온다(벽에는 막힌다). 궁극기 피해가 있으면 끝나는 틱에 한 번 친다(지금은 0) */
   private stepDrum(f: Fighter) {
     const src = this.drumSource.get(f.id);
     const s = getFighter(src ?? 'tremor').super;
     const d = s.drum ?? getFighter('tremor').super.drum!;
     if (this.tick >= f.drumUntilTick!) {
       f.drumUntilTick = undefined;
-      this.quake(f, d.radius, s.damage, true, src);
+      if (s.damage > 0) this.quake(f, d.radius, s.damage, true, src);
       return;
     }
     for (const u of this.units) {
@@ -5181,12 +5183,12 @@ export class Sim implements SimView {
     return f.birdId === undefined ? undefined : this.projectiles.find((p) => p.id === f.birdId);
   }
 
-  /** 새가 터진다: 반경 안 적 피해 + 벽 파괴, 본체는 다시 움직인다 */
+  /** 새가 터진다: 새 크기만큼만 피해 + 닿은 벽 파괴(BIRD_WALL_REACH만큼 더 본다), 본체는 다시 움직인다 */
   private burstBird(p: Projectile) {
     this.projectiles = this.projectiles.filter((x) => x !== p);
     this.endBird(p);
     if (this.over) return;
-    this.broken.push(...breakWallsInCircle(this.grid, p.pos, p.bird!.aoeRadius));
+    this.broken.push(...breakWallsInCircle(this.grid, p.pos, p.bird!.aoeRadius + BIRD_WALL_REACH));
     this.blast(p.pos, p.bird!.aoeRadius, p.damage, p.team, p.ownerId, true, p.superSourceId);
   }
 
@@ -5199,7 +5201,7 @@ export class Sim implements SimView {
     }
   }
 
-  /** 조종: 이동 입력 쪽으로 방향을 돌리고, 궁극기를 다시 누르면 터뜨린다. 본체가 기절·넉백을 맞아도 터진다 */
+  /** 조종: 이동 입력 쪽으로 방향을 돌린다. 마음대로 터뜨릴 수는 없다. 본체가 기절·넉백을 맞아도 터진다 */
   private controlBird(f: Fighter, input: FighterInput | undefined) {
     const p = this.birdOf(f);
     if (!p) {
@@ -5207,7 +5209,7 @@ export class Sim implements SimView {
       f.birdUntilTick = undefined;
       return;
     }
-    if (this.hardCc(f) || input?.super) {
+    if (this.hardCc(f)) {
       this.burstBird(p);
       return;
     }
@@ -5230,7 +5232,14 @@ export class Sim implements SimView {
     const from = p.pos;
     p.pos = { ...sweep.point };
     p.remaining = Math.max(0, p.remaining - step);
-    const touched = this.units.some((u) => isHittable(u) && u.team !== p.team && segmentCircle(from, p.pos, u.pos, p.radius + u.radius));
+    const touched = this.units.find((u) => isHittable(u) && u.team !== p.team && segmentCircle(from, p.pos, u.pos, p.radius + u.radius));
+    if (touched) {
+      // 폭발이 새 크기뿐이라, 스쳐 지나간 틱에도 맞도록 가장 가까웠던 자리에서 터뜨린다
+      const dx = p.pos.x - from.x;
+      const dy = p.pos.y - from.y;
+      const k = Math.max(0, Math.min(1, ((touched.pos.x - from.x) * dx + (touched.pos.y - from.y) * dy) / Math.max(1e-9, dx * dx + dy * dy)));
+      p.pos = { x: from.x + dx * k, y: from.y + dy * k };
+    }
     if (!touched && !sweep.hit && this.tick < p.bird!.untilTick) return true;
     this.birdBursts.push(p);
     return false;
@@ -5431,7 +5440,7 @@ export class Sim implements SimView {
       }
       u.stunnedUntilTick = undefined;
       this.clearQueenState(u);
-      if (u.fighterId === 'cog') u.cogStage = cogStartStage(u);
+      if (u.fighterId === 'cog') u.cogStage = cogRestartStage(u);
     } else {
       (u as SimDummy).knock = null;
     }
@@ -5543,7 +5552,7 @@ export class Sim implements SimView {
       u.charged = false;
       u.chargeRetried = false;
       // 부활·골 뒤 재시작 모두 처음 단계부터
-      if (u.fighterId === 'cog') u.cogStage = cogStartStage(u);
+      if (u.fighterId === 'cog') u.cogStage = cogRestartStage(u);
       u.hasteUntilTick = undefined;
       u.hasteMult = undefined;
       u.hasteReload = undefined;
@@ -5563,9 +5572,9 @@ export class Sim implements SimView {
   }
 }
 
-/** COG가 경기 시작·부활·재시작 때 갖는 단계: 0, 진화하면 1 */
-function cogStartStage(f: { evolved?: boolean }): number {
-  return f.evolved ? EVOLUTION_ABILITY.cog.startStage : 0;
+/** COG가 쓰러지거나 재시작할 때 남는 단계: 0. 진화했고 이미 1단계 이상이었으면 1 */
+function cogRestartStage(f: { evolved?: boolean; cogStage?: number }): number {
+  return f.evolved ? Math.min(f.cogStage ?? 0, EVOLUTION_ABILITY.cog.keepStage) : 0;
 }
 
 /** 타일이 주는 원소(수풀 = grass, 물, 벽 = 대지). 바닥은 null(W 취소) */

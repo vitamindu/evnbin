@@ -44,7 +44,7 @@ const noAim = (page: Page) => page.evaluate(() => (window as QaWindow).__fgBattl
 
 test('TREMOR: 북 치기(예고 원 → 충격)와 큰북(끌어당기고 마지막 타격)', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
-  await start(page, 'tremor', [{ x: 2, y: 0.3 }, { x: -1.6, y: 1.4 }, { x: 0.5, y: -4 }]);
+  await start(page, 'tremor', [{ x: 1.6, y: 0.3 }, { x: -1.1, y: 1 }, { x: 0.5, y: -4 }]);
   await shapes(page, 'attack', 1, 0);
   await pump(page, 40);
   await shot(page, testInfo, 'tremor-aim.png');
@@ -63,7 +63,7 @@ test('TREMOR: 북 치기(예고 원 → 충격)와 큰북(끌어당기고 마지
   await shot(page, testInfo, 'tremor-super.png');
   await pump(page, 500);
   await shot(page, testInfo, 'tremor-super-end.png');
-  expect(await count(page, 'quake')).toBe(2);
+  expect(await count(page, 'quake')).toBe(1); // 궁극기는 끌어당기기만 한다
 });
 
 test('KILN: 흙구슬이 굴러가 터지고, 흙벽이 섰다가 사라진다', async ({ page }, testInfo) => {
@@ -115,7 +115,7 @@ test('BELLOWS: 나란한 불티 여섯과 바람 띠', async ({ page }, testInfo
   expect(await page.evaluate(() => (window as QaWindow).__fgBattle!.sim.projectiles.some((p) => p.gale))).toBe(true);
 });
 
-test('BEACON: 모이는 세 줄기, 새는 조종하는 동안 화면이 따라가고 버튼을 다시 누르면 터진다', async ({ page }, testInfo) => {
+test('BEACON: 모이는 세 줄기, 새는 조종하는 동안 화면이 따라가고 다시 눌러도 안 터지고 적에게 닿으면 터진다', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
   await start(page, 'beacon', [{ x: 5, y: 0 }]);
   await shapes(page, 'attack', 0.6, 0);
@@ -139,10 +139,19 @@ test('BEACON: 모이는 세 줄기, 새는 조종하는 동안 화면이 따라�
   });
   expect(st.bird).toBeDefined();
   expect(Math.hypot(st.pos.x - from.x, st.pos.y - from.y)).toBeLessThan(0.01); // 본체는 제자리
-  await expect(page.locator('.stick-super')).toHaveClass(/is-detonate/);
-  // 게이지가 비어 있어도 버튼을 누르면 터진다
-  expect(st.charge).toBeLessThan(1);
+  // 다시 눌러도 터지지 않는다
+  await setSuperCharge(page, 1);
   await page.keyboard.press('e');
+  await pump(page, 70);
+  expect(await count(page, 'explode')).toBe(0);
+  // 새 앞에 적을 놓으면 닿아서 터진다
+  await page.evaluate(() => {
+    const b = (window as QaWindow).__fgBattle!;
+    const p = b.sim.projectiles.find((x) => x.bird)!;
+    const d = b.sim.units.find((u) => u.type === 'dummy')!;
+    const l = Math.hypot(p.vel.x, p.vel.y);
+    d.pos = { x: p.pos.x + (p.vel.x / l) * 1, y: p.pos.y + (p.vel.y / l) * 1 };
+  });
   await pump(page, 100);
   await shot(page, testInfo, 'beacon-burst.png');
   expect(await count(page, 'explode')).toBe(1);

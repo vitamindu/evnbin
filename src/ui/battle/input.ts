@@ -144,9 +144,7 @@ export class BattleInput {
     if (!s) return;
     const p = s.player;
     // BEACON: 새를 조종하는 동안 궁극기 버튼은 '터뜨리기'(누르는 순간 폭발), 링은 남은 조종 시간
-    const bird = p.alive && p.birdId !== undefined;
-    this.superStick.setCharge(bird ? 1 : p.superCharge);
-    this.superStick.el.classList.toggle('is-detonate', bird);
+    this.superStick.setCharge(p.superCharge);
     const skillBtn = hasSkillButton(getFighter(p.fighterId)) && s.state.ball?.carrierId !== s.playerId;
     this.skillStick.el.hidden = !skillBtn;
     const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
@@ -284,13 +282,8 @@ export class BattleInput {
 
     const ctl = mouse && e.button === 2 ? null : this.hitControl(x, y);
     if (ctl) {
-      if (ctl === 'super' && s.player.alive && s.player.birdId !== undefined) {
-        this.fire('super', null, !mouse);
-        e.preventDefault();
-        return;
-      }
       if (this.aimTrack) return; // 조준은 한 번에 하나
-      if (ctl === 'super' && s.player.superCharge < 1) {
+      if (ctl === 'super' && (s.player.superCharge < 1 || s.player.birdId !== undefined)) {
         this.superStick.shake();
         this.feedback.denied();
         return;
@@ -468,7 +461,7 @@ export class BattleInput {
     } else if (which === 'skill') {
       s.queueSkill(aim);
     } else {
-      if (p.superCharge < 1 && p.birdId === undefined) {
+      if (p.superCharge < 1 || p.birdId !== undefined) {
         this.superStick.shake();
         this.feedback.denied();
         return;

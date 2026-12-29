@@ -595,14 +595,13 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     return IDLE;
   }
 
-  // BEACON: 새를 가장 가까운 보이는 적 쪽으로 몬다. 폭발 반경 안에 들면 터뜨린다
+  // BEACON: 새를 가장 가까운 보이는 적 쪽으로 몬다(닿으면 터진다)
   if (f.birdId !== undefined) {
     m.lastMoveLen = 0;
     const bird = sim.projectiles.find((p) => p.id === f.birdId);
     const foe = nearestVisibleEnemy(sim, f);
     if (!bird || !foe) return IDLE;
-    const gap = dist(bird.pos, foe.pos);
-    return { move: dirTo(bird.pos, foe.pos), ...(gap <= (bird.bird?.aoeRadius ?? 2) * 0.5 ? { super: { aim: null } } : {}) };
+    return { move: dirTo(bird.pos, foe.pos) };
   }
 
   // 돌진·점프·넉백 중에는 입력이 무시된다

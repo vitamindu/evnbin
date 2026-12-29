@@ -24,7 +24,7 @@ const right = { x: 1, y: 0 };
 describe('확정 수치(11레벨, 데이터는 절반)', () => {
   it('체력·피해', () => {
     const v = (id: FighterId) => [getFighter(id).hp * 2, getFighter(id).attack.damage * 2, getFighter(id).super.damage * 2];
-    expect(v('tremor')).toEqual([10800, 2200, 1200]);
+    expect(v('tremor')).toEqual([10800, 2200, 0]);
     expect(v('kiln')).toEqual([6800, 2100, 0]);
     expect(v('bellows')).toEqual([7200, 560, 1200]);
     expect(v('beacon')).toEqual([5000, 1400, 5000]);
@@ -34,8 +34,8 @@ describe('확정 수치(11레벨, 데이터는 절반)', () => {
 });
 
 describe('TREMOR', () => {
-  it('평타: 선딜 0.3초 뒤 반경 3을 벽 너머까지 친다. 동작 사건도 그때 나온다', () => {
-    const { sim, me, foes } = scene('tremor', [[6, 7.5], [9, 7.5]], { walls: [[4, 7], [4, 8]] });
+  it('평타: 선딜 0.3초 뒤 반경 1.5를 벽 너머까지 친다. 동작 사건도 그때 나온다', () => {
+    const { sim, me, foes } = scene('tremor', [[5.2, 7.5], [6.5, 7.5]], { walls: [[4, 7], [4, 8]] });
     const early = [...tick(sim, { [me.id]: attack(null) }), ...run(sim, 7)];
     expect(ofType(early, 'attack')).toHaveLength(0);
     const ev = run(sim, 4);
@@ -43,21 +43,20 @@ describe('TREMOR', () => {
     expect(dmg(sim, foes[0]!)).toBe(1100);
     expect(dmg(sim, foes[1]!)).toBe(0);
   });
-  it('궁극기: 끌어당긴 뒤 한 번 치고 궁극기가 찬다. 기본은 피해 감소 없음', () => {
+  it('궁극기: 반경 2.5 적을 끌어당기기만 하고 피해는 없다. 기본은 피해 감소 없음', () => {
     for (const evolved of [false, true]) {
-      const { sim, me, foes } = scene('tremor', [[8, 7.5]], { evolved });
+      const { sim, me, foes } = scene('tremor', [[6.2, 7.5]], { evolved });
       me.superCharge = 1;
       tick(sim, { [me.id]: superIn(null) });
-      run(sim, 10);
+      run(sim, 4);
       expect(foes[0]!.action?.kind).toBe('knockback');
       expect(dmg(sim, foes[0]!)).toBe(0);
       const before = me.hp;
       (sim as unknown as { damage: (u: Fighter, n: number, s: number, x: boolean) => number }).damage(me, 1000, foes[0]!.id, false);
       expect(before - me.hp).toBe(evolved ? 500 : 1000);
-      run(sim, 15);
+      run(sim, 21);
       expect(foes[0]!.pos.x - me.pos.x).toBeLessThan(1.4);
-      expect(dmg(sim, foes[0]!)).toBe(evolved ? 660 : 600);
-      expect(me.superCharge).toBeGreaterThan(0);
+      expect(dmg(sim, foes[0]!)).toBe(0);
       expect(me.drumUntilTick).toBeUndefined();
       expect(foes[0]!.action).toBeNull();
     }
@@ -196,7 +195,7 @@ describe('BEACON', () => {
     run(sim, 40);
     expect(dmg(sim, foes[0]!)).toBe(700);
   });
-  it('새: 이동 입력으로 조종하고 본체는 못 움직인다. 다시 누르면 터지고 벽도 부순다', () => {
+  it('새: 이동 입력으로 조종하고 본체는 못 움직인다. 다시 눌러도 안 터지고, 벽에 닿으면 그 벽만 부순다', () => {
     const { sim, me, foes } = scene('beacon', [[9, 11]], { walls: [[7, 11], [7, 12]] });
     me.superCharge = 1;
     const at = { ...me.pos };
@@ -206,10 +205,13 @@ describe('BEACON', () => {
     expect(me.pos).toEqual(at);
     const bird = sim.projectiles.find((p) => p.bird)!;
     expect(bird.pos.y).toBeGreaterThan(8.5);
-    const ev = tick(sim, { [me.id]: superIn(null) });
-    expect(ofType(ev, 'explode')[0]).toMatchObject({ radius: 2, isSuper: true });
+    me.superCharge = 1;
+    expect(ofType(tick(sim, { [me.id]: superIn(null) }), 'explode')).toHaveLength(0);
+    expect(me.birdId).toBeDefined();
+    const ev = run(sim, 40, { [me.id]: { move: { x: 0, y: 1 } } });
+    expect(ofType(ev, 'explode')[0]).toMatchObject({ radius: 0.35, isSuper: true });
     expect(ofType(ev, 'wallsBroken')).toHaveLength(1);
-    expect(dmg(sim, foes[0]!)).toBe(2500);
+    expect(dmg(sim, foes[0]!)).toBe(0); // 벽 너머 2칸 옆의 적은 안 맞는다
     expect(me.birdId).toBeUndefined();
     run(sim, 5, { [me.id]: { move: right } });
     expect(me.pos.x).toBeGreaterThan(at.x);
@@ -267,11 +269,11 @@ describe('COG', () => {
       expect(dmg(s.sim, s.foes[0]!)).toBe(1100);
     }
   });
-  it('궁극기마다 한 단계: 이속 +20% → 사거리 8.5 → 최대 3단계', () => {
+  it('궁극기마다 한 단계: 이속 2.64 → 사거리 8.5 → 최대 3단계', () => {
     const s = scene('cog', [[25, 2]]);
     up(s, 1);
     expect(s.me.cogStage).toBe(1);
-    expect(effectiveMoveSpeed(s.me, 2.2)).toBeCloseTo(2.64);
+    expect(effectiveMoveSpeed(s.me, getFighter('cog').moveSpeed)).toBeCloseTo(2.64);
     up(s, 3);
     expect(s.me.cogStage).toBe(3);
     tick(s.sim, { [s.me.id]: attack(right) });
@@ -290,6 +292,11 @@ describe('COG', () => {
       s.me.cogStage = 3;
       (s.sim as unknown as { damage: (u: Fighter, n: number, i: number, x: boolean) => void }).damage(s.me, 99999, s.foes[0]!.id, false);
       expect(s.me.cogStage).toBe(evolved ? 1 : 0);
+      // 한 번도 안 올렸으면 진화해도 0단계
+      const z = scene('cog', [[25, 2]], { evolved });
+      expect(z.me.cogStage ?? 0).toBe(0);
+      (z.sim as unknown as { damage: (u: Fighter, n: number, i: number, x: boolean) => void }).damage(z.me, 99999, z.foes[0]!.id, false);
+      expect(z.me.cogStage).toBe(0);
     }
   });
 });

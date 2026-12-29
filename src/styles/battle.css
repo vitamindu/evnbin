@@ -1543,10 +1543,6 @@
 .stick-attack.is-cog .ring-gap {
   display: block;
 }
-/* BEACON 새 조종 중: 다시 누르면 터진다 */
-.stick-super.is-detonate .stick-knob {
-  animation: heavy-pulse 0.35s ease-in-out infinite alternate;
-}
 .stick-ready {
   display: none;
   position: absolute;

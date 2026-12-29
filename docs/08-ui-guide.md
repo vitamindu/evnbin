@@ -48,7 +48,7 @@
 - **즉발 궁극기**(`guard`, BASTION 방패): 조준이 필요 없으므로 입력 계층(`src/ui/battle/input.ts` `onDown`)이 궁극기 버튼을 **누르는 순간** 바로 발동한다(스틱·조준 표시 없음). 새 즉발 종류를 만들면 `onDown`의 조건과 `tests/aim-coverage.spec.ts`의 `INSTANT` 집합에 추가한다.
 - 지점 조준(`lob`·`zone`·`barrage`·`leap`)은 sim과 같은 최소 거리를 쓴다: 던지기(lob·MITE 폭탄·ORBIT 포격) `LOB_MIN_DIST` = 0.2타일(패치 2.5.0), 지대 `ZONE_MIN_DIST` = 1타일, CHAINER 사슬 `CHAIN_SLAM_MIN_DIST` = 1타일(`aimShape`가 `userData.srcKind`·`slam`으로 구분).
 - 3.0.0 종류(도형은 `workshopFx.ts`): `quake` = 내 주위 원 · `roll` = 포물선 점 + 착지 폭발 원 + 구르는 길(진화하면 바깥 원) · `parallelWidth` = 나란한 폭의 띠 · `converge` = 조준 거리에서 모이는 세 줄 · `wall` = 실제로 설 칸 3개(격자에 맞춤) · `gale` = 폭 4칸 띠 · `bird` = 처음 날아갈 방향 직선 · `upgrade`가 있는 `leap`(COG) = 내려찍는 반경 원 · `drum` = 즉발이라 없음.
-- BEACON: 새를 조종하는 동안 화면은 새를 따라가고 궁극기 버튼이 `.is-detonate`(게이지와 상관없이 누르는 순간 폭발). COG 단계: 평타 버튼 링 3칸(`.is-cog`) + 발밑 호 3칸.
+- BEACON: 새를 조종하는 동안 화면은 새를 따라가고 궁극기 버튼은 눌러도 거절 표시만 난다(3.0.1: 마음대로 터뜨리기 삭제). COG 단계: 평타 버튼 링 3칸(`.is-cog`) + 발밑 호 3칸.
 - 방어선: switch에서 아무것도 못 그렸으면(미등록 kind) 사거리 직선이라도 그린다. 그래도 새 kind는 모양을 직접 정의한다.
 - 테스트 `tests/aim-coverage.spec.ts`가 **모든 파이터의 기본 공격·궁극기**에 대해 `setAim`으로 조준을 켜고 `aimRoot`에 보이는 메시(크기 > 0)가 생기는지 검사한다(즉발 궁극기 `INSTANT`는 반대로 모양이 없어야 한다). 새 파이터를 넣으면 목록은 `FIGHTERS`에서 자동으로 따라온다.
 

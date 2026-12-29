@@ -436,12 +436,12 @@ describe('공 줍기 패치: 작은 줍기 거리, 돌진·하드 CC 중 못 줍
     expect(ofType(shoot(), 'goal')).toHaveLength(1);
   });
 
-  it('COG는 경기 시작·골 뒤 재시작에 0단계, 진화하면 1단계에서 시작한다', () => {
+  it('COG는 0단계로 시작하고 골 뒤 재시작에 0단계, 진화하면 올랐던 1단계가 유지된다', () => {
     for (const evolved of [false, true]) {
       const sim = ballSim(PITCH, [{ fighterId: 'cog', team: 0, evolved }, { team: 1 }]);
       const [me] = fighters(sim);
       const base = evolved ? 1 : 0;
-      expect(me!.cogStage).toBe(base);
+      expect(me!.cogStage ?? 0).toBe(0);
       me!.cogStage = 3;
       sim.ball!.pos = { x: 5.5, y: 3 };
       sim.ball!.vel = { x: 0, y: -8 };

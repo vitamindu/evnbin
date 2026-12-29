@@ -1782,7 +1782,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '이 북소리, 발바닥으로 들어 봐!',
     palette: { primary: '#d64545', secondary: '#26304f', accent: '#ffd166', skin: '#c68a5e', dark: '#1b1526' },
     hp: 5400, // 11레벨 10800
-    moveSpeed: 2.6,
+    moveSpeed: 2.21, // 3.0.1: -15%(2.6 → 2.21)
     attack: {
       name: 'Ground Beat',
       description: '북을 내리쳐 주위 땅을 울려요. 벽 너머의 적도 맞아요.',
@@ -1791,7 +1791,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 1,
       spreadDeg: 360,
       burstInterval: 0,
-      range: 3,
+      range: 1.5, // 3.0.1: 반경 절반(3 → 1.5)
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.7,
@@ -1800,17 +1800,17 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Grand Drum',
-      description: '큰북을 울려 주위 적을 끌어당기고, 마지막에 크게 내리쳐요.',
+      description: '큰북을 울려 주위 적을 눈앞으로 끌어당겨요.',
       kind: 'drum',
-      damage: 600, // 11레벨 1200
+      damage: 0, // 3.0.1: 피해 없음(끌어당기기만)
       count: 1,
       spreadDeg: 360,
       burstInterval: 0,
       projectileSpeed: 0,
-      range: 5,
+      range: 2.5,
       breaksWalls: false,
       knockback: 0,
-      drum: { radius: 5, pullSec: 0.7, speed: 7 },
+      drum: { radius: 2.5, pullSec: 0.7, speed: 7 },
     },
   },
   {
@@ -1916,7 +1916,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       burstInterval: 0,
       range: 8.5,
       projectileSpeed: 11,
-      projectileRadius: 0.2,
+      projectileRadius: 0.13, // 3.0.1: 빛줄기 크기 축소(0.2 → 0.13)
       ammo: 3,
       reload: 1.9,
       superChargePerHit: 0.1,
@@ -1925,7 +1925,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Lantern Bird',
-      description: '등불 새를 직접 날려요. 적이나 벽에 닿거나 다시 누르면 크게 터져요. 조종하는 동안은 움직일 수 없어요.',
+      description: '등불 새를 직접 날려요. 적이나 벽에 닿으면 터져요. 조종하는 동안은 움직일 수 없어요.',
       kind: 'bird',
       damage: 2500, // 11레벨 5000
       count: 1,
@@ -1935,7 +1935,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 9,
       breaksWalls: true,
       knockback: 0,
-      aoeRadius: 2,
+      aoeRadius: 0.35, // 3.0.1: 새 크기(bird.radius)만큼만 맞는다
       bird: { controlSec: 6, turnDeg: 420, radius: 0.35 },
     },
   },
@@ -1947,7 +1947,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     tagline: '태엽을 감을수록, 나는 더 빨라진다!',
     palette: { primary: '#3f7fd1', secondary: '#c9a24b', accent: '#ff5d5d', skin: '#e9c7a0', dark: '#17213a' },
     hp: 3700, // 11레벨 7400
-    moveSpeed: 2.2,
+    moveSpeed: 1.6, // 3.0.1: 0단계는 많이 느리다(2.2 → 1.6)
     attack: {
       name: 'Cog Shot',
       description: '톱니 하나를 쏴요. 적을 맞히면 양옆으로 작은 톱니가 갈라져 나가요.',
@@ -1980,7 +1980,8 @@ export const FIGHTERS: readonly FighterDef[] = [
       aoeRadius: 2,
       slam: true,
       leapTime: 0.5,
-      upgrade: { max: 3, speedMult: 1.2, range: 8.5 },
+      // 1단계부터 이동 속도 1.6 × 1.65 = 2.64(전과 같음)
+      upgrade: { max: 3, speedMult: 1.65, range: 8.5 },
     },
   },
 ];
