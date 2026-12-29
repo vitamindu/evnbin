@@ -43,8 +43,15 @@ describe('패치 2.5.0: 파이터 수치', () => {
     expect(s.moveSpeed).toBeCloseTo(2.35 * 0.9, 9);
     expect(s.attack.reload).toBeCloseTo(1.6 * 1.1, 9);
   });
-  it('GRIZZLE 궁극기 충전 -20%(적중당)', () => {
-    expect(getFighter('grizzle').attack.superChargePerHit).toBeCloseTo(0.0675 * 0.8, 9);
+  it('탱커 전원 궁극기 충전 +20%(BOULDER 0.06, GRIZZLE 0.0648, BASTION 0.048, CASK 0.03)', () => {
+    expect(getFighter('boulder').attack.superChargePerHit).toBeCloseTo(0.05 * 1.2, 9);
+    expect(getFighter('grizzle').attack.superChargePerHit).toBeCloseTo(0.054 * 1.2, 9);
+    expect(getFighter('bastion').attack.superChargePerHit).toBeCloseTo(0.04 * 1.2, 9);
+    expect(getFighter('cask').attack.superChargePerHit).toBeCloseTo(0.025 * 1.2, 9);
+  });
+  it('REAPER 평타 11레벨 2000(data 1000)', () => {
+    expect(getFighter('reaper').attack.damage).toBe(1000);
+    expect(getFighter('reaper').attack.damage * powerMult(11)).toBe(2000);
   });
   it('FISTER 궁극기 자동 충전 -10%', () => {
     expect(getFighter('fister').superChargePerSec).toBeCloseTo(0.05 * 0.9, 9);

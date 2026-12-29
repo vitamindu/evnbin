@@ -85,8 +85,8 @@ describe('VOLTA', () => {
 });
 
 describe('PARCEL', () => {
-  it('직격한 뒤 3칸 더 튀어 터진다', () => {
-    const { sim, me } = scene('parcel', [[6, 7.5], [9, 7.5]]);
+  it('직격한 뒤 2칸 더 튀어 반경 0.9로 터진다', () => {
+    const { sim, me } = scene('parcel', [[6, 7.5], [8, 7.5]]);
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
     expect(amounts(run(sim, 45))).toEqual([700, 700]);
   });
@@ -115,16 +115,26 @@ describe('PARCEL', () => {
   });
 });
 
-describe('2.10.2', () => {
-  it('VOLTA 평타 4발은 30° 안의 서로 다른 네 방향으로 한 번씩 나간다', () => {
+describe('2.10.2+', () => {
+  it('VOLTA 평타 6발은 30° 안의 서로 다른 여섯 방향으로 한 번씩 나간다', () => {
     const { sim, me } = scene('volta', []);
     const dirs = new Map<number, number>();
     tick(sim, { [me.id]: attack({ x: 1, y: 0 }) });
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 20; i++) {
       for (const p of sim.projectiles) dirs.set(p.id, Math.round((Math.atan2(p.vel.y, p.vel.x) * 180) / Math.PI));
       run(sim, 1);
     }
-    expect([...dirs.values()].sort((a, b) => a - b)).toEqual([-15, -5, 5, 15]);
+    expect([...dirs.values()].sort((a, b) => a - b)).toEqual([-15, -9, -3, 3, 9, 15]);
+  });
+  it('FLINT 평타 사거리 7, 탄속 10.4(-20%)', () => {
+    const f = getFighter('flint').attack;
+    expect(f.range).toBe(7);
+    expect(f.projectileSpeed).toBeCloseTo(13 * 0.8, 9);
+  });
+  it('PARCEL 원모양 평타 사거리 2(-1칸), 반지름 0.9(75%)', () => {
+    const h = getFighter('parcel').attack.hop!;
+    expect(h.dist).toBe(2);
+    expect(h.radius).toBeCloseTo(1.2 * 0.75, 9);
   });
 });
 

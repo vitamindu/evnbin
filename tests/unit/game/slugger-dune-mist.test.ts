@@ -79,11 +79,16 @@ describe('DUNE', () => {
 });
 
 describe('MIST', () => {
-  it('향은 퍼져 끝에 남고, 사거리 끝의 적을 최대 3번 때린다', () => {
-    const { sim, me, foes } = scene('mist', [[8.2, 7.5]]);
-    const hits = [...ofType(tick(sim, { [me.id]: attack({ x: 1, y: 0 }) }), 'hit'), ...ofType(run(sim, 60), 'hit')].filter((h) => h.targetId === foes[0]!.id);
-    expect(hits).toHaveLength(3);
-    expect(hits[0]!.damage).toBe(250);
+  it('향은 사거리 6까지 퍼지며, 2.8칸 안은 1타, 2.8칸~끝은 3타 × 300(11레벨 600)', () => {
+    const hitCountAt = (distX: number) => {
+      const { sim, me, foes } = scene('mist', [[3.5 + distX, 7.5]]);
+      return [...ofType(tick(sim, { [me.id]: attack({ x: 1, y: 0 }) }), 'hit'), ...ofType(run(sim, 70), 'hit')].filter((h) => h.targetId === foes[0]!.id);
+    };
+    expect(hitCountAt(1.8)).toHaveLength(1);
+    const farHits = hitCountAt(5.8);
+    expect(farHits).toHaveLength(3);
+    expect(farHits[0]!.damage).toBe(300);
+    expect(hitCountAt(3.5)).toHaveLength(3);
   });
   it('장막은 따라다니며 피해·감속을 준다', () => {
     const { sim, me, foes } = scene('mist', [[12, 7.5]]);

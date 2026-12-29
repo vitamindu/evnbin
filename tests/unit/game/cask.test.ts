@@ -56,7 +56,8 @@ describe('CASK 스탯·분류', () => {
     expect(A.projectileSpeed).toBe(8.5);
     expect(A.ammo).toBe(3);
     expect(A.reload).toBe(1.8);
-    expect(A.superChargePerHit).toBe(0.025);
+    expect(A.superChargePerHit).toBe(0.03);
+    expect(CASK.superChargePerSec).toBe(0.04);
   });
 
   it('궁극기: dash 6칸 / 속도 6.5 / 피해 630(11레벨 1260, 2.7.1 −10%) / 넉백 2 / 벽 부수지 않음 / 피해 감소 30% / 끊기지 않음', () => {
@@ -199,13 +200,19 @@ describe('CASK 진화: 궁극기 2번', () => {
     expect(me.pos.x).toBeCloseTo(3.5, 1);
   });
 
-  it('5초 안에 안 쓰면 남은 충전이 사라진다', () => {
+  it('5초 안에 안 쓰면 남은 충전이 사라지고, 이후 자동 충전이 다시 시작된다', () => {
     const { sim, me } = scene({ evolved: true });
     me.superCharge = 1;
     tick(sim, { [me.id]: superIn({ x: 1, y: 0 }) });
     run(sim, 60 + EVOLUTION_ABILITY.cask.secondWindowSec * 30 + 5);
-    expect(me.superCharge).toBe(0);
     expect(me.caskSecondUntilTick).toBeUndefined();
+    expect(me.superCharge).toBeLessThan(0.1);
+  });
+
+  it('궁극기는 시간이 지나면 저절로 찬다(25초)', () => {
+    const { sim, me } = scene();
+    run(sim, 30 * 25 + 1);
+    expect(me.superCharge).toBe(1);
   });
 
   it('진화 설명이 있다', () => {
