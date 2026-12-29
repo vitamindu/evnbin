@@ -73,6 +73,13 @@ export interface Fighter extends UnitBase {
   /** SLUGGER 풀 스매시 장전됨 / 장전되는 틱(충전 표시용) */
   smashReady?: boolean;
   smashAtTick?: number;
+  /** TREMOR 큰북: 이 틱에 마지막 타격. 그 전까지 주위 적을 끌어당기고 평타·궁극기를 못 쓴다 */
+  drumUntilTick?: number;
+  /** BEACON 새를 조종하는 중(본체는 못 움직인다): 새 투사체 id와 끝나는 틱 */
+  birdId?: EntityId;
+  birdUntilTick?: number;
+  /** COG 태엽 단계(0~3) */
+  cogStage?: number;
   /** 0..maxAmmo. 소수 부분 = 다음 칸 재장전 진행도 */
   ammo: number;
   maxAmmo: number;
@@ -93,7 +100,7 @@ export interface Fighter extends UnitBase {
   heldBurst?: Extract<FighterAction, { kind: 'burst' }>;
   /** VELIKA E(닻 갈고리): 이 틱 전까지 벽에 붙어 있다(ATTACHED). 이동 불가·평타 가능, 이 안에 E를 누르면 E2 돌진. 없으면 붙어 있지 않다 */
   /** VELIKA 평타 선딜: fireTick에 판정. from은 매 틱 시전자 위치로 갱신(따라감), dir은 누른 순간 고정. 기절하면 취소 */
-  sweep?: { fireTick: number; from: Vec2; dir: number; knockback?: number; charged?: boolean; retried?: boolean };
+  sweep?: { fireTick: number; from: Vec2; dir: number; /** 선딜이 끝나면 근접 판정 대신 평타를 쏜다(조준 길이 비율) */ ratio?: number; knockback?: number; charged?: boolean; retried?: boolean };
   hookAttachedUntilTick?: number;
   /** VELIKA E: 갈고리가 박힌 벽 위의 점(벽에 붙은 동안, 끌려가는 동안 사슬 표시용) */
   hookAnchor?: Vec2;
@@ -154,13 +161,22 @@ export interface Fighter extends UnitBase {
   action: FighterAction | null;
 }
 
+/** 끌려가는 목표점·멈추는 거리·속도(타일/초) */
+export interface PullTo {
+  x: number;
+  y: number;
+  gap: number;
+  speed: number;
+}
+
 export type FighterAction =
   | { kind: 'burst'; remaining: number; nextTick: number; dir: number; /** VOLTA: 탄 자리 순서 */ order?: number[]; isSuper: boolean; superSourceId?: FighterId }
   | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean }
   | { kind: 'chainDash'; dir: number; remaining: number; speed: number }
   /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
   | { kind: 'queenDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; mode: 'W' | 'E'; from: Vec2; passWall?: boolean }
-  | { kind: 'knockback'; vx: number; vy: number; untilTick: number }
+  /** pull: 밀려나는 대신 이 점 쪽으로 끌려간다(gap칸 앞에서 멈춤). wallStun: 벽에 닿으면 이만큼(초) 기절 */
+  | { kind: 'knockback'; vx: number; vy: number; untilTick: number; pull?: PullTo; wallStun?: number }
   /** VELIKA E1 갈고리 비행: endTick에 도착한다. hit면 point(벽 위의 점)에 박혀 끌려가고(pull), 아니면 헛스윙. dest = 끌려가서 설 자리 */
   | { kind: 'hookFlight'; dir: number; from: Vec2; point: Vec2; hit: boolean; dest: Vec2; endTick: number }
   /** VELIKA E1 끌려가기: 외부 이동이라 기절이 걸려도, 넉백이 와도 끊기지 않는다(넉백은 무시). 도착하면 벽에 붙는다 */
@@ -214,6 +230,16 @@ export interface Projectile {
   slow?: { amount: number; sec: number };
   /** PARCEL 짐가방: 끝나는 자리에서 한 번 더 튀어 터진다 */
   hop?: { dist: number; radius: number; damage: number; flightSec: number };
+  /** KILN 굴러가는 흙구슬: 멈춰도 남아 있다가 untilTick에 터진다 */
+  clay?: { untilTick: number; aoeRadius: number; bounceBonus: number; bonusLeft: number };
+  /** BEACON 줄기: base 방향으로 나아가며(s = 나아간 거리) 옆으로 벌어졌다가 dist에서 모인다. side −1·0·1 */
+  curve?: { base: number; side: number; amp: number; dist: number; s: number };
+  /** BEACON 새 */
+  bird?: { untilTick: number; aoeRadius: number };
+  /** BELLOWS 바람: 진행 방향에 수직인 폭 width의 띠. 벽을 지나간다. wallStun = 밀린 적이 벽에 닿으면 기절(초) */
+  gale?: { dir: number; width: number; wallStun?: number };
+  /** COG 톱니(작은 것은 fragment) */
+  gear?: true;
   id: EntityId;
   type: 'projectile';
   ownerId: EntityId;
@@ -299,6 +325,8 @@ export interface Lob {
   startTick: number;
   /** 터지는 틱 */
   endTick: number;
+  /** KILN 흙구슬: 떨어지면 터지지 않고 굴러간다. budget = 굴러갈 수 있는 거리, max = 튕김까지 합친 상한 */
+  clay?: { speed: number; budget: number; max: number; bounceBonus: number; fuseTicks: number; radius: number };
   /** PARCEL: 튀어 넘어가는 짐가방(렌더용) */
   parcel?: true;
   /** 땅에 떨어지는 틱(있으면 그때부터 endTick까지 바닥에서 깜빡인다). 없으면 endTick에 떨어지자마자 터진다 */
@@ -370,6 +398,14 @@ export type SimEvent =
   | { type: 'death'; unitId: EntityId; pos: Vec2 }
   | { type: 'respawn'; unitId: EntityId }
   | { type: 'wallsBroken'; tiles: Vec2[] }
+  /** KILN 흙벽이 섰다 / 없어졌다(tile = 되돌아온 원래 타일, broken = 스킬에 부서짐) */
+  | { type: 'wallsBuilt'; unitId: EntityId; tiles: Vec2[]; untilTick: number }
+  | { type: 'wallsCleared'; tiles: { x: number; y: number; tile: number }[]; broken: boolean }
+  /** TREMOR 평타 / 궁극기 시작 / 궁극기 마지막 타격 */
+  | { type: 'quake'; unitId: EntityId; pos: Vec2; radius: number; isSuper: boolean }
+  | { type: 'drumStart'; unitId: EntityId; untilTick: number; radius: number }
+  /** COG가 한 단계 올랐다 */
+  | { type: 'cogStage'; unitId: EntityId; stage: number }
   | { type: 'explode'; pos: Vec2; radius: number; isSuper: boolean }
   | { type: 'projectileEnd'; id: EntityId; pos: Vec2; reason: 'wall' | 'range' | 'hit'; /** 쏘자마자 맞아 화면에 한 번도 못 나온 탄(렌더러가 잠깐 그려 준다) */ shot?: Projectile }
   | { type: 'superReady'; unitId: EntityId }

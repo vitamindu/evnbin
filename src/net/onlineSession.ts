@@ -1,7 +1,7 @@
 import type { BattleLike } from '../battle/types';
 import { getMap } from '../data/maps';
 import { Sim } from '../game/sim';
-import { TICK_DT, type Aim, type EntityId, type Fighter, type MatchState, type SimEvent, type SimView, type Vec2 } from '../game/types';
+import { TICK_DT, type Aim, type EntityId, type Fighter, type FighterAction, type MatchState, type SimEvent, type SimView, type Vec2 } from '../game/types';
 import { Grid, Tile, isInBush } from '../game/world';
 import { BattleView } from '../render/battle/battleView';
 import { ServerClock } from './clock';
@@ -69,6 +69,11 @@ export interface NetStats {
   extrapolatedTicks: number;
   /** ack 안 된 입력 수 */
   pendingInputs: number;
+}
+
+/** 빠르게 밀리거나 끌려가는 중(BELLOWS 궁극기·TREMOR 궁극기): 보정이 크므로 돌진처럼 부드럽게 따라간다 */
+function isStrongPush(a: FighterAction | null): boolean {
+  return a?.kind === 'knockback' && (!!a.pull || Math.hypot(a.vx, a.vy) >= 6);
 }
 
 export class OnlineSession implements BattleLike {
@@ -249,6 +254,9 @@ export class OnlineSession implements BattleLike {
         if (fresh.length) later.push({ type: 'wallsBroken', tiles: fresh });
         continue;
       }
+      // KILN 흙벽: 서고 없어지는 것도 받자마자 격자에
+      if (e.type === 'wallsBuilt') for (const t of e.tiles) this.grid.set(t.x, t.y, Tile.Wall);
+      if (e.type === 'wallsCleared') for (const t of e.tiles) this.grid.set(t.x, t.y, t.tile);
       (this.isOwnAction(e) ? mine : later).push(e);
     }
     if (later.length) this.eventQueue.push({ tick: snap.tick, events: later });
@@ -267,7 +275,7 @@ export class OnlineSession implements BattleLike {
           this.netStats.corrections++;
           this.netStats.maxCorrection = Math.max(this.netStats.maxCorrection, d);
         }
-        const dashing = this.predictor.dashing || (server?.type === 'fighter' && (isDashAction(server.action) || isHookAction(server.action)));
+        const dashing = this.predictor.dashing || (server?.type === 'fighter' && (isDashAction(server.action) || isHookAction(server.action) || isStrongPush(server.action)));
         if (d < (dashing ? DASH_SMOOTH_MAX_DIST : SMOOTH_MAX_DIST)) {
           this.meOffset = { x: this.meOffset.x - corr.x, y: this.meOffset.y - corr.y };
           if (dashing && d > SMOOTH_MAX_DIST * 0.2) this.offsetDash = true;

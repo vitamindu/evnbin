@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -37,11 +37,18 @@ export type AttackKind =
   | 'lob' // 지점 조준, 벽을 넘는 포물선
   | 'radial' // 자기 주변 360도로 발사
   | 'chain' // 직선 사슬과 지연 폭발
+  | 'quake' // 내 주위 원형 범위를 한 번에 친다. 벽 너머도 맞는다(TREMOR)
+  | 'roll' // 지점에 던져 벽을 넘고, 떨어진 뒤 굴러가다 닿거나 시간이 되면 터진다(KILN)
+  | 'converge' // 여러 줄기가 벌어졌다가 조준한 거리에서 한 점으로 모인다(BEACON)
   | 'mine'; // 삼각형 꼭짓점 3곳에 접촉 지뢰를 던진다(MITE)
 
 export type SuperKind =
   | AttackKind
   | 'rush' // 자신과 주변 아군의 이동 속도 증가(VOLTA)
+  | 'drum' // 주위 적을 끌어당기다가 마지막에 한 번 친다(TREMOR)
+  | 'wall' // 조준 지점에 잠시 남는 흙벽을 세운다(KILN)
+  | 'gale' // 폭이 넓은 바람: 벽을 지나며 적을 밀어낸다(BELLOWS)
+  | 'bird' // 직접 조종하는 새: 닿거나 다시 누르면 터진다(BEACON)
   | 'depot' // 배송 거점 설치: 드론이 나와 적을 쫓는다(PARCEL)
   | 'storm' // 조준 지점에 모래폭풍: 안의 아군은 은신(DUNE)
   | 'aura' // 시전자를 따라다니는 향 장막: 안의 적에게 피해·감속(MIST)
@@ -125,6 +132,16 @@ export interface AttackDef {
   smash?: { loadSec: number; knockback: number; speedMult: number };
   /** VOLTA: burst의 탄을 부채꼴(spreadDeg) 안 자리들에 무작위 순서로 뿌린다 */
   scatter?: boolean;
+  /** BELLOWS: count발이 이 폭(타일)에 나란히 퍼져 평행하게 나간다 */
+  parallelWidth?: number;
+  /** 맞은 적 둔화(BELLOWS) */
+  slow?: { amount: number; sec: number };
+  /** KILN: 떨어진 뒤 굴러가는 규칙. distance = 굴러가는 거리, bounceBonus = 벽에 튕길 때마다 더 가는 거리, maxTotal = 던진 거리까지 합친 상한 */
+  roll?: { speed: number; distance: number; bounceBonus: number; maxTotal: number; fuseSec: number };
+  /** BEACON: 양옆 줄기가 가장 벌어지는 폭(타일) */
+  converge?: { amp: number };
+  /** COG: 적을 맞히면 갈라지는 톱니. count = 기본(좌우 직각), countMax = 3단계 */
+  gears?: { count: number; countMax: number; damage: number; range: number; speed: number; radius: number };
   /** FLINT: 평타가 맞으면 다음 탄이 달궈진다(damage 1레벨 기본값, windupSec 선딜) */
   charge?: { damage: number; windupSec: number; radius: number };
   /** PARCEL: 탄이 적·벽·사거리 끝에 닿으면 dist칸 더 튀어 넘어가 폭발한다 */
@@ -174,6 +191,16 @@ export interface AttackDef {
 }
 
 export interface SuperDef {
+  /** TREMOR: pullSec초 동안 radius 안 적을 speed(타일/초)로 끌어당긴 뒤 damage */
+  drum?: { radius: number; pullSec: number; speed: number };
+  /** KILN: 가로 tiles칸 흙벽이 durationSec초 남는다 */
+  wall?: { tiles: number; durationSec: number };
+  /** BELLOWS: 바람 폭(타일) */
+  gale?: { width: number };
+  /** BEACON: 새 조종. turnDeg = 초당 방향 전환(도), radius = 몸 반지름(폭발 반경은 aoeRadius) */
+  bird?: { controlSec: number; turnDeg: number; radius: number };
+  /** COG: 쓸 때마다 한 단계 오른다 */
+  upgrade?: { max: number; speedMult: number; range: number };
   name: string;
   /** FLINT: 흔들리며 날아가는 탄(amp 도, freq 라디안/초)과 맞은 적 감속 */
   wobble?: { amp: number; freq: number };
@@ -1743,6 +1770,215 @@ export const FIGHTERS: readonly FighterDef[] = [
         respawn: 4,
         drone: { hp: 750, radius: 0.3, speed: 2.6, damage: 300, interval: 1, reach: 0.5 }, // 11레벨 체력 2800·피해 600
       },
+    },
+  },
+  {
+    id: 'tremor',
+    model: { type: 'primitive' },
+    name: 'TREMOR',
+    group: 'tank',
+    tagline: '이 북소리, 발바닥으로 들어 봐!',
+    palette: { primary: '#d64545', secondary: '#26304f', accent: '#ffd166', skin: '#c68a5e', dark: '#1b1526' },
+    hp: 5400, // 11레벨 10800
+    moveSpeed: 2.6,
+    attack: {
+      name: 'Ground Beat',
+      description: '북을 내리쳐 주위 땅을 울려요. 벽 너머의 적도 맞아요.',
+      kind: 'quake',
+      damage: 1100, // 11레벨 2200
+      count: 1,
+      spreadDeg: 360,
+      burstInterval: 0,
+      range: 3,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1.7,
+      superChargePerHit: 0.18,
+      windupSec: 0.3,
+    },
+    super: {
+      name: 'Grand Drum',
+      description: '큰북을 울려 주위 적을 끌어당기고, 마지막에 크게 내리쳐요.',
+      kind: 'drum',
+      damage: 600, // 11레벨 1200
+      count: 1,
+      spreadDeg: 360,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5,
+      breaksWalls: false,
+      knockback: 0,
+      drum: { radius: 5, pullSec: 0.7, speed: 7 },
+    },
+  },
+  {
+    id: 'kiln',
+    model: { type: 'primitive' },
+    name: 'KILN',
+    group: 'dealer',
+    tagline: '천천히 구워 줄게. 노릇노릇하게.',
+    palette: { primary: '#d98e5f', secondary: '#7a4a38', accent: '#ff7a3d', skin: '#f2dcc2', dark: '#2a1a16' },
+    hp: 3400, // 11레벨 6800
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Clay Ball',
+      description: '벽을 넘는 흙구슬을 던져요. 떨어진 뒤에도 굴러가다 적에게 닿으면 터져요.',
+      kind: 'roll',
+      damage: 1050, // 11레벨 2100
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 5,
+      projectileSpeed: 9,
+      projectileRadius: 0.25,
+      ammo: 3,
+      reload: 1.8,
+      superChargePerHit: 0.19,
+      windupSec: 0.15,
+      aoeRadius: 1.2,
+      roll: { speed: 3, distance: 2, bounceBonus: 1, maxTotal: 8, fuseSec: 1.5 },
+    },
+    super: {
+      name: 'Clay Wall',
+      description: '던진 곳에 흙벽을 세워 길을 막아요. 벽을 부수는 스킬에는 부서져요.',
+      kind: 'wall',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 7,
+      breaksWalls: false,
+      knockback: 0,
+      wall: { tiles: 3, durationSec: 10 },
+    },
+  },
+  {
+    id: 'bellows',
+    model: { type: 'primitive' },
+    name: 'BELLOWS',
+    group: 'support',
+    tagline: '얘야, 바람이 차다. 멀리 물러나렴.',
+    palette: { primary: '#6b4f8f', secondary: '#8a5a34', accent: '#ff9f43', skin: '#e3b590', dark: '#221a2c' },
+    hp: 3600, // 11레벨 7200
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Spark Breeze',
+      description: '불티 여섯 개를 나란히 날려 보내요. 맞은 적은 느려져요.',
+      kind: 'spread',
+      damage: 280, // 11레벨 560
+      count: 6,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 8,
+      projectileSpeed: 10,
+      projectileRadius: 0.2,
+      ammo: 3,
+      reload: 1.3,
+      superChargePerHit: 0.05,
+      windupSec: 0.15,
+      parallelWidth: 3,
+      slow: { amount: 0.15, sec: 1 },
+    },
+    super: {
+      name: 'Furnace Gale',
+      description: '벽을 지나는 뜨거운 바람을 일으켜 적을 멀리 밀어내요.',
+      kind: 'gale',
+      damage: 600, // 11레벨 1200
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 12,
+      range: 8,
+      breaksWalls: false,
+      knockback: 4,
+      gale: { width: 4 },
+    },
+  },
+  {
+    id: 'beacon',
+    model: { type: 'primitive' },
+    name: 'BEACON',
+    group: 'dealer',
+    tagline: '길을 잃었나요? 이 빛이 끝을 보여 줄 거예요.',
+    palette: { primary: '#f2efe6', secondary: '#23406b', accent: '#ffe066', skin: '#d8a986', dark: '#141c2b' },
+    hp: 2500, // 11레벨 5000
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Triple Beam',
+      description: '빛 세 줄기가 벌어졌다가 조준한 곳에서 모여요. 모인 곳에서 맞히면 가장 아파요.',
+      kind: 'converge',
+      damage: 700, // 11레벨 1400
+      count: 3,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 8.5,
+      projectileSpeed: 11,
+      projectileRadius: 0.2,
+      ammo: 3,
+      reload: 1.9,
+      superChargePerHit: 0.1,
+      windupSec: 0.1,
+      converge: { amp: 1.2 },
+    },
+    super: {
+      name: 'Lantern Bird',
+      description: '등불 새를 직접 날려요. 적이나 벽에 닿거나 다시 누르면 크게 터져요. 조종하는 동안은 움직일 수 없어요.',
+      kind: 'bird',
+      damage: 2500, // 11레벨 5000
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 5,
+      range: 9,
+      breaksWalls: true,
+      knockback: 0,
+      aoeRadius: 2,
+      bird: { controlSec: 6, turnDeg: 420, radius: 0.35 },
+    },
+  },
+  {
+    id: 'cog',
+    model: { type: 'primitive' },
+    name: 'COG',
+    group: 'dealer',
+    tagline: '태엽을 감을수록, 나는 더 빨라진다!',
+    palette: { primary: '#3f7fd1', secondary: '#c9a24b', accent: '#ff5d5d', skin: '#e9c7a0', dark: '#17213a' },
+    hp: 3700, // 11레벨 7400
+    moveSpeed: 2.2,
+    attack: {
+      name: 'Cog Shot',
+      description: '톱니 하나를 쏴요. 적을 맞히면 양옆으로 작은 톱니가 갈라져 나가요.',
+      kind: 'spread',
+      damage: 1100, // 11레벨 2200
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 6.5,
+      projectileSpeed: 11,
+      projectileRadius: 0.25,
+      ammo: 3,
+      reload: 1.9,
+      superChargePerHit: 0.18,
+      windupSec: 0.1,
+      gears: { count: 2, countMax: 6, damage: 550, range: 3, speed: 10, radius: 0.18 }, // 11레벨 1100
+    },
+    super: {
+      name: 'Wind Up',
+      description: '뛰어올라 내려찍으며 한 단계 강해져요. 빨라지고, 멀리 쏘고, 더 많이 갈라져요. 쓰러지면 처음으로 돌아가요.',
+      kind: 'leap',
+      damage: 1000, // 11레벨 2000
+      count: 1,
+      spreadDeg: 360,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 2.5,
+      breaksWalls: false,
+      knockback: 1.5,
+      aoeRadius: 2,
+      slam: true,
+      leapTime: 0.5,
+      upgrade: { max: 3, speedMult: 1.2, range: 8.5 },
     },
   },
 ];

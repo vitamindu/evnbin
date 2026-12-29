@@ -42,6 +42,11 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   flint: '달궈진 탄이 처음 빗나가면 한 번은 유지된다.',
   volta: '궁극기로 빨라진 동안 재장전 속도 +30%.',
   parcel: '배송 거점의 드론이 동시에 2기가 된다.',
+  tremor: '이동 속도 +10%, 궁극기를 쓰는 동안 받는 피해 -50%.',
+  kiln: '평타가 처음 떨어진 자리에서 터지면 더 넓고 세게 터진다(피해 2300).',
+  bellows: '궁극기에 밀려난 적이 벽에 닿으면 2초 기절한다.',
+  beacon: '등불 새를 조종하는 동안 본체가 받는 피해 -90%.',
+  cog: '쓰러져도 1단계는 유지된다.',
   boomer: '회전 베기를 쓰는 동안 이동 속도 +20%, 받는 피해 -20%.',
   mortar: '폭탄 포탑이 가장 가까운 적 한 명 대신 반경 10칸 안의 모든 적에게 포탄을 쏜다.',
   cask: '궁극기를 두 번 연속으로 쓸 수 있다(첫 번째 뒤 5초 안에).',
@@ -122,6 +127,16 @@ export const EVOLUTION_ABILITY = {
   flint: { retries: 1 },
   volta: { reloadMult: 1.3 },
   parcel: { drones: 2 },
+  /** TREMOR: 이동 속도 ×moveSpeedMult(항상), 궁극기 동안 받는 피해 감소 */
+  tremor: { moveSpeedMult: 1.1, damageReduce: 0.5 },
+  /** KILN: 흙구슬이 처음 떨어진 자리에서 터질 때의 피해(11레벨 2300)와 반경 */
+  kiln: { landDamage: 1150, landRadius: 1.5 },
+  /** BELLOWS: 궁극기에 밀린 적이 벽에 닿으면 기절 */
+  bellows: { wallStunSec: 2 },
+  /** BEACON: 새를 조종하는 동안 본체가 받는 피해 감소 */
+  beacon: { damageReduce: 0.9 },
+  /** COG: 쓰러져도 남는 단계 */
+  cog: { keepStage: 1 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

@@ -95,4 +95,17 @@ describe('Match', () => {
     m.step();
     expect(snaps('b')[1]!.events.some((e) => e.type === 'wallsBroken')).toBe(false);
   });
+
+  it('재접속하면 지금 서 있는 흙벽과 이미 없어진 흙벽 자리도 받는다(KILN)', () => {
+    const { m, snaps } = setup();
+    const track = (m as unknown as { track(e: SimEvent[]): void }).track.bind(m);
+    track([{ type: 'wallsBuilt', unitId: 1, tiles: [{ x: 5, y: 5 }, { x: 6, y: 5 }], untilTick: 300 }]);
+    track([{ type: 'wallsCleared', tiles: [{ x: 6, y: 5, tile: 3 }], broken: true }]);
+    m.resetInput('b');
+    m.step();
+    m.step();
+    const ev = snaps('b')[0]!.events;
+    expect(ev).toContainEqual({ type: 'wallsCleared', tiles: [{ x: 6, y: 5, tile: 3 }], broken: false });
+    expect(ev).toContainEqual({ type: 'wallsBuilt', unitId: 1, tiles: [{ x: 5, y: 5 }], untilTick: 300 });
+  });
 });

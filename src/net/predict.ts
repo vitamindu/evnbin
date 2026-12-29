@@ -13,7 +13,7 @@
  */
 import { getFighter, type FighterId } from '../data/fighters';
 import { effectiveMoveSpeed } from '../game/evolution';
-import { shotSpec } from '../game/sim';
+import { knockMove, shotSpec } from '../game/sim';
 import { TICK_DT, type Fighter, type FighterAction, type Vec2 } from '../game/types';
 import { angleOf, clampLen, len } from '../game/vec';
 import { Tile, circleBlocked, moveCircle, resolveCircle, type Grid } from '../game/world';
@@ -38,7 +38,7 @@ export function isHookAction(a: FighterAction | null | undefined): boolean {
 /** 서버 상태에서 이어서 예측할 수 있는가(일반 이동·돌진·VELIKA 갈고리 이동) */
 export function isPredictable(f: Fighter | undefined, predictDash = true, tick?: number): f is Fighter {
   if (!f || !f.alive) return false;
-  const attached = tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick;
+  const attached = tick !== undefined && ((f.hookAttachedUntilTick ?? 0) > tick || (f.birdUntilTick ?? 0) > tick);
   if (isHookAction(f.action) || attached) return predictDash;
   return f.action === null || f.action.kind === 'burst' || f.action.kind === 'knockback' || (predictDash && isDashAction(f.action));
 }
@@ -64,6 +64,8 @@ export function hookMoveOf(f: Fighter, tick: number | undefined, fighterId: Figh
   if (a?.kind === 'hookDash') return { kind: 'hookDash', dir: a.dir, remaining: a.remaining, speed: a.speed };
   if (a?.kind === 'cageLeap') return { kind: 'leap', from: { ...a.from }, to: { ...a.to }, startTick: a.startTick, endTick: a.endTick };
   if (!a && tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick) return { kind: 'lock', until: f.hookAttachedUntilTick! };
+  // BEACON: 새를 조종하는 동안 본체는 가만히 선다(이동 입력은 새에게 간다)
+  if (tick !== undefined && (f.birdUntilTick ?? 0) > tick && a?.kind !== 'knockback') return { kind: 'lock', until: f.birdUntilTick! };
   return null;
 }
 
@@ -206,6 +208,8 @@ export class Predictor {
   private arcadeSpeed = false;
   /** 마지막 서버 상태에서 SLUGGER 풀 스매시가 장전됐는가(이동 속도 +12%) */
   private smashReady = false;
+  /** 마지막 서버 상태의 COG 단계(1단계부터 이동 속도 증가) */
+  private cogStage = 0;
   /** 마지막 서버 상태의 VOLTA 질주 */
   private haste: { hasteUntilTick: number; hasteMult: number } | undefined;
   private serverTick: number | undefined;
@@ -234,8 +238,8 @@ export class Predictor {
 
   /** 서버가 그 틱에 쓰는 이동속도(진화 반영, 둔화 제외). tick = 그 입력이 서버에서 처리될 틱 */
   private speedAt(tick: number | undefined): number {
-    if (!this.evolved && !this.arcadeSpeed && !this.smashReady && this.haste === undefined) return this.moveSpeed;
-    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: this.evolved, ...(this.smashReady ? { smashReady: true } : {}), ...(this.haste ?? {}), ...(this.arcadeSpeed ? { arcadeSpeed: true } : {}), ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
+    if (!this.evolved && !this.arcadeSpeed && !this.smashReady && !this.cogStage && this.haste === undefined) return this.moveSpeed;
+    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: this.evolved, ...(this.smashReady ? { smashReady: true } : {}), ...(this.cogStage ? { cogStage: this.cogStage } : {}), ...(this.haste ?? {}), ...(this.arcadeSpeed ? { arcadeSpeed: true } : {}), ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
   }
 
   /** 아직 서버가 처리하지 않은 i번째 입력(0부터)이 처리될 틱 추정 */
@@ -253,6 +257,7 @@ export class Predictor {
     this.boostUntil = undefined;
     this.arcadeSpeed = false;
     this.smashReady = false;
+    this.cogStage = 0;
     this.haste = undefined;
     this.serverTick = undefined;
   }
@@ -266,7 +271,7 @@ export class Predictor {
   private knockStep(pos: Vec2, T: number | undefined): Vec2 {
     const k = this.knock;
     if (!k || T === undefined || T > k.untilTick) return pos;
-    return moveCircle(this.grid, pos, this.radius, k.vx * TICK_DT, k.vy * TICK_DT);
+    return knockMove(this.grid, pos, this.radius, k);
   }
 
   /** 이번 틱 입력을 보냈다: 기록하고 바로 움직인다 */
@@ -305,6 +310,7 @@ export class Predictor {
     this.boostUntil = server?.speedBoostUntilTick;
     this.arcadeSpeed = !!server?.arcadeSpeed;
     this.smashReady = !!server?.smashReady;
+    this.cogStage = server?.cogStage ?? 0;
     this.haste = server?.hasteUntilTick !== undefined ? { hasteUntilTick: server.hasteUntilTick, hasteMult: server.hasteMult ?? 1 } : undefined;
     while (this.pending.length && this.pending[0]!.seq <= ack) this.pending.shift();
     const wasActive = this.active;

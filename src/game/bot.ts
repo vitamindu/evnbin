@@ -1,4 +1,5 @@
 import { getFighter } from '../data/fighters';
+import { effectiveAttackRange } from './evolution';
 import { nearestVisibleEnemy } from './aim';
 import { isHittable } from './status';
 import { isVisibleTo } from './visibility';
@@ -408,6 +409,15 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       const at = { x: f.pos.x + ((target.pos.x - f.pos.x) / Math.max(1e-6, d)) * CABINET_FORWARD, y: f.pos.y + ((target.pos.y - f.pos.y) / Math.max(1e-6, d)) * CABINET_FORWARD };
       return jitteredAim(sim, f.pos, at, CABINET_FORWARD / c.maxAimRange);
     }
+    case 'drum':
+      return !retreating && s.drum && d <= s.drum.radius - 0.5 ? null : undefined;
+    case 'wall':
+      // 흙벽(KILN): 다쳤거나 물러날 때 쫓아오는 적과 나 사이를 막는다
+      return (retreating || f.hp / f.maxHp < 0.7) && los && d >= 2.2 && d <= s.range ? jitteredAim(sim, f.pos, target.pos, Math.min(1, (d * 0.5) / s.range)) : undefined;
+    case 'gale':
+      return d <= s.range * 0.85 ? jitteredAim(sim, f.pos, target.pos) : undefined;
+    case 'bird':
+      return d <= s.range ? jitteredAim(sim, f.pos, target.pos) : undefined;
     case 'rush':
       // 질주(VOLTA): 교전 거리거나 물러날 때
       return retreating || d <= def.attack.range ? null : undefined;
@@ -556,7 +566,7 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   const f = u;
   const m = memoryOf(sim, f);
   const def = getFighter(f.fighterId);
-  const range = def.attack.range;
+  const range = effectiveAttackRange(f, def.attack.range);
   const tick = sim.tick;
 
   // 끼임 판정: 지난 틱에 움직이려 했는데 거의 못 움직였는가
@@ -583,6 +593,16 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
       return { move: { x: 0, y: 0 }, attack: { aim: aimAt(f.pos, foe.pos) } };
     }
     return IDLE;
+  }
+
+  // BEACON: 새를 가장 가까운 보이는 적 쪽으로 몬다. 폭발 반경 안에 들면 터뜨린다
+  if (f.birdId !== undefined) {
+    m.lastMoveLen = 0;
+    const bird = sim.projectiles.find((p) => p.id === f.birdId);
+    const foe = nearestVisibleEnemy(sim, f);
+    if (!bird || !foe) return IDLE;
+    const gap = dist(bird.pos, foe.pos);
+    return { move: dirTo(bird.pos, foe.pos), ...(gap <= (bird.bird?.aoeRadius ?? 2) * 0.5 ? { super: { aim: null } } : {}) };
   }
 
   // 돌진·점프·넉백 중에는 입력이 무시된다
@@ -697,14 +717,14 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   // ── 기본 공격 ──
   const reach = m.retreating ? range * SELF_DEFENSE : range * 0.95;
   // lob은 벽을 넘으므로 시야가 없어도 되고, 조준 길이 = 거리 비율
-  const lob = def.attack.kind === 'lob';
+  const lob = def.attack.kind === 'lob' || def.attack.kind === 'roll' || def.attack.kind === 'quake';
   // 폭탄(MITE)은 벽 너머로 던지고, 적이 가는 쪽 앞에 놓는다
   const mine = def.attack.kind === 'mine';
   if (f.ammo >= 1 && tick >= m.nextAttackTick && (los || lob || mine) && d - target.radius <= reach) {
     if (mine) {
       const at = { x: target.pos.x + Math.cos(target.facing) * MINE_LEAD, y: target.pos.y + Math.sin(target.facing) * MINE_LEAD };
       input.attack = { aim: jitteredAim(sim, f.pos, at, Math.min(1, dist(f.pos, at) / range)) };
-    } else input.attack = { aim: jitteredAim(sim, f.pos, target.pos, lob ? d / range : 1) };
+    } else input.attack = { aim: jitteredAim(sim, f.pos, target.pos, lob || def.attack.kind === 'converge' ? Math.min(1, d / range) : 1) };
     m.nextAttackTick = tick + randInt(sim, ATTACK_GAP_MIN_TICKS, ATTACK_GAP_MAX_TICKS);
   }
   return input;

@@ -62,6 +62,9 @@ export class Match {
   private events: SimEvent[] = [];
   /** 지금까지 부서진 벽(재접속한 사람에게 한 번에 알려준다) */
   private readonly brokenTiles = new Map<string, Vec2>();
+  /** 지금 서 있는 KILN 흙벽과, 이미 없어진 흙벽 자리의 원래 타일(재접속한 사람의 격자를 맞춘다) */
+  private readonly clayNow = new Map<string, { x: number; y: number; unitId: number; untilTick: number }>();
+  private readonly clayGone = new Map<string, { x: number; y: number; tile: number }>();
   /** 다음 snap에 지금까지의 벽 파괴를 실어 보낼 사람(재접속) */
   private readonly needsWalls = new Set<string>();
   private readonly loop: FixedLoop;
@@ -136,7 +139,7 @@ export class Match {
   /** 재접속: 이 플레이어의 입력을 처음부터(seq 0부터) 다시 받고, 다음 snap에 지금까지의 벽 파괴를 싣는다 */
   resetInput(playerId: string) {
     this.queues.get(playerId)?.reset();
-    if (this.brokenTiles.size) this.needsWalls.add(playerId);
+    if (this.brokenTiles.size || this.clayNow.size || this.clayGone.size) this.needsWalls.add(playerId);
   }
 
   inputQueue(playerId: string): InputQueue | undefined {
@@ -213,7 +216,7 @@ export class Match {
       const team = teamOfPlayer(h.playerId);
       let own: string;
       if (this.needsWalls.delete(h.playerId)) {
-        own = bodyOf(team, [{ type: 'wallsBroken', tiles: [...this.brokenTiles.values()] }]);
+        own = bodyOf(team, this.wallHistory());
       } else own = shared(team);
       this.hooks.send(h.playerId, `{"t":"snap","snap":{"tick":${sim.tick},"ack":${ack},${own}}`);
     }
@@ -233,9 +236,28 @@ export class Match {
   }
 
   /** 개인 기록: 피해량, 쓰러뜨린 수, 쓰러진 수 */
+  private wallHistory(): SimEvent[] {
+    const out: SimEvent[] = [{ type: 'wallsBroken', tiles: [...this.brokenTiles.values()] }];
+    if (this.clayGone.size) out.push({ type: 'wallsCleared', tiles: [...this.clayGone.values()], broken: false });
+    for (const { x, y, unitId, untilTick } of this.clayNow.values()) out.push({ type: 'wallsBuilt', unitId, tiles: [{ x, y }], untilTick });
+    return out;
+  }
+
   private track(events: readonly SimEvent[]) {
     for (const e of events) {
       if (e.type === 'wallsBroken') for (const t of e.tiles) this.brokenTiles.set(`${t.x},${t.y}`, { x: t.x, y: t.y });
+      if (e.type === 'wallsBuilt') {
+        for (const t of e.tiles) {
+          this.clayGone.delete(`${t.x},${t.y}`);
+          this.clayNow.set(`${t.x},${t.y}`, { x: t.x, y: t.y, unitId: e.unitId, untilTick: e.untilTick });
+        }
+      }
+      if (e.type === 'wallsCleared') {
+        for (const t of e.tiles) {
+          this.clayNow.delete(`${t.x},${t.y}`);
+          this.clayGone.set(`${t.x},${t.y}`, { ...t });
+        }
+      }
       if (e.type !== 'hit') continue;
       const src = this.stats.get(e.sourceId);
       const dst = this.stats.get(e.targetId);

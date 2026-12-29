@@ -220,6 +220,11 @@ function fakeModule(): AccountModule {
         flint: { trophies: 0, power: 1 },
         volta: { trophies: 0, power: 1 },
         parcel: { trophies: 0, power: 1 },
+        tremor: { trophies: 0, power: 1 },
+        kiln: { trophies: 0, power: 1 },
+        bellows: { trophies: 0, power: 1 },
+        beacon: { trophies: 0, power: 1 },
+        cog: { trophies: 0, power: 1 },
       },
     };
   };

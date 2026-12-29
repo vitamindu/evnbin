@@ -23,6 +23,8 @@ export interface EvolvedLike {
   hasteReload?: boolean;
   /** SLUGGER: 풀 스매시 장전됨(이동 속도 증가) */
   smashReady?: boolean;
+  /** COG: 태엽 단계(0~3). 1단계부터 이동 속도, 2단계부터 평타 사거리 증가 */
+  cogStage?: number;
 }
 
 const isEv = (f: EvolvedLike, id: FighterId): boolean => f.evolved === true && f.fighterId === id;
@@ -34,6 +36,12 @@ const isEv = (f: EvolvedLike, id: FighterId): boolean => f.evolved === true && f
 export function effectiveRange(f: EvolvedLike, base: number | { range: number }): number {
   const r = typeof base === 'number' ? base : base.range;
   return isEv(f, 'volley') ? r + EVOLUTION_ABILITY.volley.rangeBonus : r;
+}
+
+/** 평타 사거리: effectiveRange + COG 단계(2단계부터) */
+export function effectiveAttackRange(f: EvolvedLike, base: number): number {
+  const r = effectiveRange(f, base);
+  return f.fighterId === 'cog' && (f.cogStage ?? 0) >= 2 ? Math.max(r, getFighter('cog').super.upgrade!.range) : r;
 }
 
 /**
@@ -49,6 +57,8 @@ export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number, tick?: num
     v *= getFighter('boomer').super.spin!.speedMult;
     if (isEv(f, 'boomer')) v *= EVOLUTION_ABILITY.boomer.moveSpeedMult;
   }
+  if (isEv(f, 'tremor')) v *= EVOLUTION_ABILITY.tremor.moveSpeedMult;
+  if (f.fighterId === 'cog' && (f.cogStage ?? 0) >= 1) v *= getFighter('cog').super.upgrade!.speedMult;
   // SLUGGER: 풀 스매시가 장전돼 있으면 빨라진다
   if (f.fighterId === 'slugger' && f.smashReady) v *= getFighter('slugger').attack.smash!.speedMult;
   // VOLTA 질주
