@@ -93,7 +93,7 @@ async function aimInfo(page: Page, id: FighterId, which: 'attack' | 'super', vec
 }
 
 /** 조준 없이 즉시 발동하는 종류(`which:kind`) */
-const INSTANT = new Set(['super:guard', 'super:head']);
+const INSTANT = new Set(['super:guard', 'super:head', 'super:drum']);
 
 const ids = FIGHTERS.map((f) => f.id);
 

@@ -1534,6 +1534,19 @@
   filter: drop-shadow(0 0 8px #ff9a2e);
   animation: heavy-pulse 0.7s ease-in-out infinite alternate;
 }
+/* COG 단계: 링을 세 칸으로 끊는다 */
+.heavy-ring .ring-gap {
+  display: none;
+  stroke: var(--ink);
+  stroke-width: 7;
+}
+.stick-attack.is-cog .ring-gap {
+  display: block;
+}
+/* BEACON 새 조종 중: 다시 누르면 터진다 */
+.stick-super.is-detonate .stick-knob {
+  animation: heavy-pulse 0.35s ease-in-out infinite alternate;
+}
 .stick-ready {
   display: none;
   position: absolute;

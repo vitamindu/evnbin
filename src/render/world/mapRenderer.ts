@@ -308,6 +308,15 @@ export class MapRenderer {
 
   // ───────────── 바뀐 타일만 갱신 ─────────────
 
+  /** KILN 흙벽 칸: battleView가 따로 그리므로 맵은 원래 바닥 그대로 둔다 */
+  private readonly clay = new Set<number>();
+  markClay(tiles: readonly Vec2[]) {
+    for (const t of tiles) this.clay.add(t.y * this.grid.width + t.x);
+  }
+  clearClay(tiles: readonly Vec2[]) {
+    for (const t of tiles) this.clay.delete(t.y * this.grid.width + t.x);
+  }
+
   private applyTileChanges() {
     const g = this.grid;
     let rebuild = false;
@@ -316,7 +325,7 @@ export class MapRenderer {
         const key = ty * g.width + tx;
         const prev = this.tiles[key] as Tile;
         const now = g.get(tx, ty);
-        if (prev === now) continue;
+        if (prev === now || (now === Tile.Wall && this.clay.has(key))) continue;
         this.tiles[key] = now;
         if (prev === Tile.Wall && now === Tile.Floor) {
           const kind = this.wallKind.get(key) ?? 'crate';

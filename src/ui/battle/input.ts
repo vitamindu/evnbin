@@ -1,7 +1,7 @@
 import type { BattleLike } from '../../battle/types';
 import { getFighter, hasSkillButton } from '../../data/fighters';
 import { EVOLUTION_ABILITY } from '../../data/evolution';
-import { effectiveRange, effectiveSkillCooldown } from '../../game/evolution';
+import { effectiveAttackRange, effectiveRange, effectiveSkillCooldown } from '../../game/evolution';
 import type { Vec2 } from '../../game/types';
 import type { UiMetrics } from './metrics';
 import { AimStickView, MoveStickView, STICK_R } from './sticks';
@@ -32,7 +32,7 @@ const MOVE_IDLE_FROM_EDGE = { left: 190, bottom: 170 };
 type Which = 'attack' | 'super' | 'skill';
 
 /** 조준 없이 버튼을 누르는 순간 발동하는 궁극기 종류(BASTION 방패, MITE 시한폭탄 머리) */
-const INSTANT_SUPER = new Set(['guard', 'head']);
+const INSTANT_SUPER = new Set(['guard', 'head', 'drum']);
 
 interface MoveTrack {
   kind: 'move';
@@ -143,7 +143,10 @@ export class BattleInput {
     const s = this.session;
     if (!s) return;
     const p = s.player;
-    this.superStick.setCharge(p.superCharge);
+    // BEACON: 새를 조종하는 동안 궁극기 버튼은 '터뜨리기'(누르는 순간 폭발), 링은 남은 조종 시간
+    const bird = p.alive && p.birdId !== undefined;
+    this.superStick.setCharge(bird ? 1 : p.superCharge);
+    this.superStick.el.classList.toggle('is-detonate', bird);
     const skillBtn = hasSkillButton(getFighter(p.fighterId)) && s.state.ball?.carrierId !== s.playerId;
     this.skillStick.el.hidden = !skillBtn;
     const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
@@ -185,7 +188,10 @@ export class BattleInput {
       const sk = p.smashReady ? 1 : 1 - ((p.smashAtTick ?? 0) - s.state.tick) / smashTotal;
       // FLINT 달궈짐: 가득 찬 링 + READY
       const hot = p.fighterId === 'flint' && !!p.charged && p.alive;
-      this.attackStick.setHeavy(heavy || smash || hot, hot ? 1 : smash ? sk : k, hot || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
+      // COG 단계: 세 칸 링
+      const stage = p.fighterId === 'cog' && p.alive ? p.cogStage ?? 0 : 0;
+      this.attackStick.el.classList.toggle('is-cog', stage > 0);
+      this.attackStick.setHeavy(heavy || smash || hot || stage > 0, stage > 0 ? stage / getFighter('cog').super.upgrade!.max : hot ? 1 : smash ? sk : k, hot || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
     }
     if (hooker) {
       // VELIKA E: 쿨다운 링 + 단계 태그(E1 준비 / 벽에 붙음 E2 남은 초 / 쿨다운 남은 초)
@@ -278,6 +284,11 @@ export class BattleInput {
 
     const ctl = mouse && e.button === 2 ? null : this.hitControl(x, y);
     if (ctl) {
+      if (ctl === 'super' && s.player.alive && s.player.birdId !== undefined) {
+        this.fire('super', null, !mouse);
+        e.preventDefault();
+        return;
+      }
       if (this.aimTrack) return; // 조준은 한 번에 하나
       if (ctl === 'super' && s.player.superCharge < 1) {
         this.superStick.shake();
@@ -432,7 +443,8 @@ export class BattleInput {
       const passiveAim = t.which === 'attack' && s.player.fighterId === 'chainer' && (s.player.passiveStacks ?? 0) > 0;
       // 진화 VOLLEY는 평타·궁극기 사거리 +1칸(effectiveRange). 바뀌지 않으면 undefined로 두어 기존 조준 모양을 그대로 쓴다
       const baseRange = t.which === 'attack' ? getFighter(s.player.fighterId).attack.range : !sourceId && t.which === 'super' ? getFighter(s.player.fighterId).super.range : undefined;
-      const evoRange = baseRange !== undefined && effectiveRange(s.player, baseRange) !== baseRange && !passiveAim ? effectiveRange(s.player, baseRange) : undefined;
+      const evo = baseRange === undefined ? undefined : t.which === 'attack' ? effectiveAttackRange(s.player, baseRange) : effectiveRange(s.player, baseRange);
+      const evoRange = evo !== baseRange && !passiveAim ? evo : undefined;
       const range = passiveAim ? skillKit?.passiveRadius : t.which === 'skill' ? (skillPhase === 'w' ? skillKit?.wRange : skillPhase === 'chain' ? skillKit?.chainRange : skillKit?.dashRange) : evoRange;
       const kindOverride = passiveAim ? 'melee' : t.which === 'skill' ? (skillPhase === 'w' ? 'melee' : skillPhase === 'chain' ? 'chain' : 'dash') : undefined;
       // KARIA 스킬(W·E 한 버튼)은 전용 조준 표시(7타일 원 + ±10° 선 / E 대상 강조)를 쓴다
@@ -456,7 +468,7 @@ export class BattleInput {
     } else if (which === 'skill') {
       s.queueSkill(aim);
     } else {
-      if (p.superCharge < 1) {
+      if (p.superCharge < 1 && p.birdId === undefined) {
         this.superStick.shake();
         this.feedback.denied();
         return;
@@ -479,7 +491,7 @@ export class BattleInput {
     if (!g) return;
     const p = s.player;
     const def = getFighter(p.fighterId);
-    const range = which === 'attack' ? effectiveRange(p, def.attack.range) : which === 'skill' ? (p.chainSkillPhase === 'w' ? def.chainKit?.wRange ?? 1 : p.chainSkillPhase === 'chain' ? def.chainKit?.chainRange ?? 1 : def.chainKit?.dashRange ?? 1) : (p.copiedSuperId ? getFighter(p.copiedSuperId).super.range : effectiveRange(p, def.super.range));
+    const range = which === 'attack' ? effectiveAttackRange(p, def.attack.range) : which === 'skill' ? (p.chainSkillPhase === 'w' ? def.chainKit?.wRange ?? 1 : p.chainSkillPhase === 'chain' ? def.chainKit?.chainRange ?? 1 : def.chainKit?.dashRange ?? 1) : (p.copiedSuperId ? getFighter(p.copiedSuperId).super.range : effectiveRange(p, def.super.range));
     const dx = (g.x - p.pos.x) / range;
     const dy = (g.y - p.pos.y) / range;
     const l = Math.hypot(dx, dy);

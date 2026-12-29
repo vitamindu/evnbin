@@ -7,7 +7,7 @@ import { getSkin, type SkinEffects } from '../../data/skins';
 import { ThunderFx } from './thunderFx';
 import { EmberFx } from './emberFx';
 import type { Zone, Projectile, EntityId, Fighter, SimEvent, SimView, Team, Unit, Vec2 } from '../../game/types';
-import type { Grid } from '../../game/world';
+import { Tile, type Grid } from '../../game/world';
 import { isVisibleTo } from '../../game/visibility';
 import { buildFighterModel, type FighterModel } from '../fighterModel';
 import { addStandardLights, toon } from '../toon';
@@ -22,6 +22,7 @@ import { MiteFx } from './miteFx';
 import { ArcadeFx } from './arcadeFx';
 import { VelikaFx, type VelikaAimState } from './velikaFx';
 import { EvolveFx } from './evolveFx';
+import { WorkshopFx } from './workshopFx';
 import { nextPrev } from './tickInterp';
 import { Sim, absorbElement, probeHook } from '../../game/sim';
 import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, CHAIN_SLAM_MIN_DIST, LOB_MIN_DIST, ZONE_MIN_DIST } from '../../game/rules';
@@ -54,6 +55,8 @@ interface UnitVisual {
 const GLIDE_SEC = 0.25;
 
 interface ShotVisual {
+  /** WorkshopFx가 만든 투사체(매 프레임 animateShot) */
+  shop?: true;
   obj: THREE.Group;
   prev: Vec2;
   curr: Vec2;
@@ -193,6 +196,10 @@ export class BattleView {
   private readonly velika: VelikaFx;
   /** MITE 접촉 폭탄·머리 폭발 이펙트 */
   private readonly mite: MiteFx;
+  /** TREMOR·KILN·BELLOWS·BEACON·COG 투사체·이펙트·조준 도형 */
+  private readonly shop: WorkshopFx;
+  /** 흙구슬·등불 새 투사체 id → 터질 때 이펙트 */
+  private readonly burstShots = new Map<EntityId, { kind: 'clay' | 'bird'; color: string }>();
   /** ARCADE 빛줄기·기계 영역 이펙트 */
   private readonly arcade: ArcadeFx;
   /** ARCADE 빛줄기 탄 id → 팀 색(끝나는 자리 이펙트에 쓴다) */
@@ -220,7 +227,7 @@ export class BattleView {
   /** 이끼 충격파 탄 id → 팀 색·진행 방향(끝나는 자리 이펙트에 쓴다) */
   private readonly mossShots = new Map<EntityId, { color: string; dir: number }>();
   /** ALEMBIC·ORBIT 특수 폭발(터질 때 일반 링 대신 전용 폭발을 그린다): 위치 → 종류 */
-  private readonly blastQueue: { x: number; y: number; kind: 'flask' | 'strike'; color: string; big: boolean; age: number; thunder?: boolean }[] = [];
+  private readonly blastQueue: { x: number; y: number; kind: 'flask' | 'strike' | 'clay' | 'bird'; color: string; big: boolean; age: number; thunder?: boolean }[] = [];
   private readonly firePools = new Map<EntityId, FirePool>();
   private readonly chainMats = new Map<string, THREE.MeshBasicMaterial>();
   private effects: Effect[] = [];
@@ -320,6 +327,7 @@ export class BattleView {
     this.velika = new VelikaFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.mite = new MiteFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.arcade = new ArcadeFx(this.scene);
+    this.shop = new WorkshopFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.aimRoot.add(this.velika.aimGroup);
     this.evo = new EvolveFx(this.scene, (id) => { const r = this.units.get(id)?.model.root.position; return r ? { x: r.x, y: r.z } : undefined; }, (a, d) => this.shakeCamera(a, d));
     this.thunder = new ThunderFx(this.scene);
@@ -395,6 +403,7 @@ export class BattleView {
         this.nfx3.dropUnit(id);
         this.evo.dropUnit(id);
         this.arcade.dropUnit(id);
+        this.shop.syncTremor(id, v.curr, null, false, '#ffffff', 0, false);
         v.model.dispose();
         this.units.delete(id);
       }
@@ -430,7 +439,11 @@ export class BattleView {
         const isSpear = isRocket && this.skinFx(p.ownerId)?.theme === 'thunder';
         // VOLLEY HIGH NOON 스킨: 불꽃탄(기본·궁극기 모두, 색은 같은 팀 색 규칙)
         const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
-        const obj = p.boomerang
+        const own = this.shop.buildShot(p, this.shotColor(owner), owner?.type === 'fighter' ? owner.fighterId : undefined);
+        if (own && (p.clay || p.bird)) this.burstShots.set(p.id, { kind: p.bird ? 'bird' : 'clay', color: this.shotColor(owner) });
+        const obj = own
+          ? own.obj
+          : p.boomerang
           ? this.buildPick(this.shotColor(owner))
           : p.fragment || p.bill
           ? this.buildFragment(this.shotColor(owner))
@@ -464,7 +477,7 @@ export class BattleView {
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
-        if (!isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && !(owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper) && !p.hop && !p.wobble && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
+        if (!own && !isFan && !isBeam && !ringShot && !isRocket && !isDisc && !isEmber && !isOrb && !isArrow && !this.isPeaShot(owner, p.isSuper) && !this.isPrismShot(owner, p.isSuper) && !p.fragment && !p.bill && !p.boomerang && !(owner?.type === 'fighter' && owner.fighterId === 'slugger' && p.isSuper) && !p.hop && !p.wobble && Math.abs(p.radius - base) > 0.005) obj.scale.setScalar(p.radius / base);
         // SHARD 평타 구슬·파편 삼각형: 맞히는 크기(0.27)에 맞춰 기본(0.18) 대비 키운다
         if (owner?.type === 'fighter' && owner.fighterId === 'shard' && !p.isSuper && Math.abs(p.radius - 0.18) > 0.005) obj.scale.setScalar(p.radius / 0.18);
         // SNARE 화살: 맞히는 굵기(0.27)에 맞춰 기본(0.18) 대비 가로·세로만 키운다(길이는 그대로, 패치 2.2.1)
@@ -475,7 +488,7 @@ export class BattleView {
           if (ab) ab.position.x = -(ARROW_TIP - p.radius);
         }
         this.scene.add(obj);
-        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
+        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(own ? { shop: true as const, lift: own.lift } : {}), ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
         if (isBeam) {
           this.beamShots.set(p.id, this.shotColor(owner));
           this.arcade.muzzle(p.pos, Math.atan2(p.vel.y, p.vel.x), this.shotColor(owner));
@@ -669,6 +682,14 @@ export class BattleView {
           // ALEMBIC 병: 액체 색은 팀 색(우리 파랑 / 상대 빨강). 날아가며 빙글 돈다
           shell = this.nfx.buildFlask(baseColor, l.isSuper ? 2.2 : 1.5);
           this.blastQueue.push({ x: l.to.x, y: l.to.y, kind: 'flask', color: baseColor, big: l.isSuper, age: 0 });
+        } else if (l.clay) {
+          // KILN 흙구슬: 구르는 구슬과 같은 모양으로 날아온다
+          const ball = this.shop.buildClay(baseColor, l.clay.radius);
+          ball.getObjectByName('clayShadow')!.visible = false;
+          shell = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+          shell.add(ball);
+          shell.userData.dispose = ball.userData.dispose;
+          this.blastQueue.push({ x: l.to.x, y: l.to.y, kind: 'clay', color: baseColor, big: false, age: 0 });
         } else {
           const shellMat = new THREE.MeshToonMaterial({ color: baseColor });
           shell = new THREE.Mesh(this.shotGeo, shellMat);
@@ -681,7 +702,7 @@ export class BattleView {
         // 사슬 내려치기는 폭탄이 아니라 공격이라 경고 원도 팀 색(우리 파랑 / 상대 빨강)
         const marker = new THREE.Mesh(
           new THREE.RingGeometry(Math.max(0.1, l.aoeRadius - 0.08), l.aoeRadius, 40),
-          new THREE.MeshBasicMaterial({ color: l.slam || flask || l.parcel ? baseColor : '#ff5a5a', transparent: true, opacity: 0.55, depthWrite: false }),
+          new THREE.MeshBasicMaterial({ color: l.slam || flask || l.parcel || l.clay ? baseColor : '#ff5a5a', transparent: true, opacity: 0.55, depthWrite: false }),
         );
         marker.rotation.x = -Math.PI / 2;
         marker.position.set(l.to.x, 0.04, l.to.y);
@@ -902,6 +923,11 @@ export class BattleView {
     return g;
   }
 
+  /** KILN 흙벽이 설 칸: 맵이 상자로 그리지 않게 미리 알린다(온라인은 격자가 사건보다 먼저 바뀐다) */
+  markClay(tiles: readonly Vec2[]) {
+    this.map.markClay(tiles);
+  }
+
   applyEvents(events: readonly SimEvent[]) {
     for (const e of events) {
       this.evo.onEvent(e, (id) => this.shotColor(this.units.get(id)?.unit));
@@ -963,7 +989,9 @@ export class BattleView {
           const bi = this.blastQueue.findIndex((b) => Math.hypot(b.x - e.pos.x, b.y - e.pos.y) < 0.02);
           if (bi >= 0) {
             const b = this.blastQueue.splice(bi, 1)[0]!;
-            if (b.kind === 'strike') (b.thunder ? this.thunder : this.nfx).strikeBlast(e.pos, e.radius, b.color);
+            if (b.kind === 'clay') this.shop.clayBurst(e.pos, e.radius, b.color);
+            else if (b.kind === 'bird') this.shop.birdBurst(e.pos, e.radius, b.color);
+            else if (b.kind === 'strike') (b.thunder ? this.thunder : this.nfx).strikeBlast(e.pos, e.radius, b.color);
             else {
               this.nfx.flaskBlast(e.pos, e.radius, b.color, b.big);
               if (b.big) this.shakeCamera(0.12, 0.25);
@@ -1180,11 +1208,37 @@ export class BattleView {
           this.trapTeam.delete(e.trapId);
           break;
         }
+        case 'quake': {
+          const qv = this.units.get(e.unitId);
+          this.shop.quake(qv ? { x: qv.model.root.position.x, y: qv.model.root.position.z } : e.pos, e.radius, e.isSuper, this.shotColor(qv?.unit));
+          break;
+        }
+        case 'wallsBuilt':
+          this.markClay(e.tiles);
+          this.shop.wallsBuilt(e.tiles, e.untilTick, this.shotColor(this.units.get(e.unitId)?.unit));
+          break;
+        case 'wallsCleared':
+          this.map.clearClay(e.tiles);
+          this.shop.wallsCleared(e.tiles);
+          if (e.broken) for (const t of e.tiles) this.debris({ x: t.x + 0.5, y: t.y + 0.5 });
+          break;
+        case 'cogStage': {
+          const cv = this.units.get(e.unitId);
+          if (cv && e.stage > 0) this.shop.cogUp({ x: cv.model.root.position.x, y: cv.model.root.position.z }, e.stage, this.shotColor(cv.unit));
+          break;
+        }
         case 'wallsBroken':
           for (const t of e.tiles) this.debris({ x: t.x + 0.5, y: t.y + 0.5 });
           break;
         case 'projectileEnd': {
           if (e.shot && !this.shots.has(e.id)) this.addGhostShot(e.shot, e.pos);
+          const boom = this.burstShots.get(e.id);
+          if (boom) {
+            // 이어서 오는 explode 사건이 이 자리의 폭발을 그린다(본체가 쓰러져 사라진 새는 explode가 없다)
+            this.burstShots.delete(e.id);
+            this.blastQueue.push({ x: e.pos.x, y: e.pos.y, kind: boom.kind, color: boom.color, big: false, age: 7.5 });
+            break;
+          }
           const rocketColor = this.rocketShots.get(e.id);
           const spearColor = this.thunderShots.get(e.id);
           const emberShot = this.emberShots.get(e.id);
@@ -1323,7 +1377,16 @@ export class BattleView {
       v.model.root.rotation.y = yawOf(lerpAngle(v.facingPrev, v.facingCurr, Math.min(1, alpha * 1.5)));
       v.model.root.visible = !v.hidden;
       if (v.unit.type === 'fighter' && v.unit.fighterId === 'boomer') this.updateSpin(v, t);
-      if (v.unit.type === 'fighter' && 'setSweep' in v.model) {
+      if (v.unit.type === 'fighter' && (v.unit.fighterId === 'tremor' || v.unit.drumUntilTick !== undefined)) {
+        const u = v.unit;
+        const wind = Math.max(1, (getFighter('tremor').attack.windupSec ?? 0.3) * 30);
+        const sk = u.alive && u.fighterId === 'tremor' && u.sweep && tickF < u.sweep.fireTick ? 1 - (u.sweep.fireTick - tickF) / wind : null;
+        const drum = u.alive && (u.drumUntilTick ?? 0) > this.simTick;
+        this.shop.syncTremor(u.id, { x, y }, sk, drum, this.shotColor(u), t, !v.hidden);
+        // 궁극기 동안에는 북채가 쉬지 않고 오르내린다
+        if (drum && u.fighterId === 'tremor') (v.model as FighterModel).setSweep?.(0.4 + 0.4 * Math.abs(Math.sin(t * 16)));
+      }
+      if (v.unit.type === 'fighter' && 'setSweep' in v.model && !((v.unit.drumUntilTick ?? 0) > this.simTick && v.unit.alive)) {
         const sw = v.unit.alive ? v.unit.sweep : undefined;
         const wind = Math.max(1, (getFighter(v.unit.fighterId).attack.windupSec ?? 0.3) * 30);
         v.model.setSweep?.(sw && tickF < sw.fireTick ? 1 - (sw.fireTick - tickF) / wind : null);
@@ -1353,6 +1416,7 @@ export class BattleView {
     }
     for (const s of this.shots.values()) {
       s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), s.lift ?? 0.6, lerp(s.prev.y, s.curr.y, alpha));
+      if (s.shop) this.shop.animateShot(s.obj, { x: s.curr.x - s.prev.x, y: s.curr.y - s.prev.y }, Math.hypot(s.curr.x - s.prev.x, s.curr.y - s.prev.y) * 30 * dt, t, dt);
       if (s.obj.userData.spin) s.obj.rotation.y += dt * (s.obj.userData.spin as number);
       if (s.fan) {
         // 치유파: 원점은 시전 지점에 두고 반지름만 (보간된) 파면 거리로 키운다
@@ -1474,6 +1538,7 @@ export class BattleView {
     this.mite.update(tickF, dt);
     this.mite.frame(dt);
     this.arcade.frame(dt, t);
+    this.shop.frame(dt, t, tickF);
     this.evo.frame(dt, t);
     this.thunder.frame(dt);
     this.ember.frame(dt);
@@ -1538,7 +1603,9 @@ export class BattleView {
     });
 
     const me = this.units.get(this.followId);
-    const focus = me ? me.model.root.position : new THREE.Vector3(this.grid.width / 2, 0, this.grid.height / 2);
+    // BEACON: 등불 새를 조종하는 동안 화면은 새를 따라간다
+    const bird = me?.unit.type === 'fighter' && me.unit.birdId !== undefined ? this.shots.get(me.unit.birdId) : undefined;
+    const focus = bird ? new THREE.Vector3(bird.obj.position.x, 0, bird.obj.position.z) : me ? me.model.root.position : new THREE.Vector3(this.grid.width / 2, 0, this.grid.height / 2);
     this.updateAim(me);
     this.map.update(t, dt, me ? { x: focus.x, y: focus.z } : null);
     this.updateCamera(focus, dt);
@@ -1599,8 +1666,13 @@ export class BattleView {
     switch (kind) {
       case 'spread':
       case 'melee': {
-        // FLINT·PARCEL: 한 발이 곧게 나가므로 일자 표시
-        if (('charge' in d && d.charge) || ('hop' in d && d.hop)) {
+        // FLINT·PARCEL·COG: 한 발이 곧게 나가므로 일자 표시 / BELLOWS: 나란히 나가는 폭만큼의 띠
+        const band = 'parallelWidth' in d && d.parallelWidth ? d.parallelWidth : 0;
+        if (band) {
+          flat(new THREE.PlaneGeometry(range, band).translate(range / 2, 0, 0));
+          break;
+        }
+        if (('charge' in d && d.charge) || ('gears' in d && d.gears) || ('hop' in d && d.hop)) {
           const geo = new THREE.PlaneGeometry(range, 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0.35);
           geo.translate(range / 2, 0, 0);
           flat(geo);
@@ -1765,6 +1837,7 @@ export class BattleView {
         break;
       }
       case 'guard':
+      case 'drum':
       case 'spin':
       case 'head':
         // BASTION 방패·MITE 머리: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
@@ -1856,7 +1929,39 @@ export class BattleView {
         }
         break;
       }
+      case 'quake':
+        // TREMOR: 내 주위 원(벽 너머도 맞는다)
+        flat(new THREE.CircleGeometry(range, 56));
+        flat(new THREE.RingGeometry(range - 0.08, range, 56));
+        break;
+      case 'roll':
+        group.add(WorkshopFx.rollAim(mat));
+        break;
+      case 'converge':
+        group.add(WorkshopFx.convergeAim(mat));
+        break;
+      case 'wall': {
+        // KILN 흙벽: 실제로 설 칸에 맞춰 한 칸씩(위치는 updateAim이 격자에 맞춘다)
+        const n = 'wall' in d && d.wall ? d.wall.tiles : 3;
+        for (let i = 0; i < n; i++) flat(new THREE.PlaneGeometry(0.94, 0.94)).position.x = i - (n - 1) / 2;
+        break;
+      }
+      case 'gale':
+        flat(new THREE.PlaneGeometry(range, 'gale' in d && d.gale ? d.gale.width : 4).translate(range / 2, 0, 0));
+        break;
+      case 'bird': {
+        // BEACON 등불 새: 처음 날아갈 방향(길이는 화면 안까지만)
+        flat(new THREE.PlaneGeometry(range, 0.5).translate(range / 2, 0, 0));
+        break;
+      }
       case 'leap': {
+        if ('upgrade' in d && d.upgrade) {
+          // COG: 내려찍는 범위 그대로
+          const sr = d.aoeRadius ?? 2;
+          flat(new THREE.CircleGeometry(sr, 40));
+          flat(new THREE.RingGeometry(sr - 0.08, sr, 40));
+          break;
+        }
         flat(new THREE.CircleGeometry(0.7, 32));
         flat(new THREE.RingGeometry(0.8, 0.95, 32));
         break;
@@ -1871,7 +1976,7 @@ export class BattleView {
       }
     }
     // 방어선: 새 종류를 데이터에 추가하고 위 switch에 넣는 것을 잊으면 아무것도 안 보이는 조각이 되므로, 사거리 직선이라도 그린다
-    if (kind !== 'guard' && kind !== 'head' && !group.children.length) {
+    if (kind !== 'guard' && kind !== 'head' && kind !== 'drum' && !group.children.length) {
       const geo = new THREE.PlaneGeometry(range, 0.5);
       geo.translate(range / 2, 0, 0);
       flat(geo);
@@ -1956,6 +2061,27 @@ export class BattleView {
       const dd = shape.userData.kind === 'mine' ? Math.max(LOB_MIN_DIST, r * k) : r * k;
       shape.position.set(p.x + Math.cos(dir) * dd, 0.03, p.z + Math.sin(dir) * dd);
       shape.rotation.y = shape.userData.kind === 'mine' ? -dir : 0;
+    } else if (shape.userData.kind === 'wall') {
+      // sim.planWall과 같은 식: 조준 지점의 칸을 가운데로, 조준 방향에 수직인 축으로 나란히
+      const r = shape.userData.range as number;
+      const dd = Math.max(1, r * k);
+      const ax = Math.floor(p.x + Math.cos(dir) * dd);
+      const az = Math.floor(p.z + Math.sin(dir) * dd);
+      const vertical = Math.abs(Math.cos(dir)) > Math.abs(Math.sin(dir));
+      shape.position.set(0, 0.03, 0);
+      shape.children.forEach((c, i) => {
+        const o = i - (shape.children.length - 1) / 2;
+        const tx = ax + (vertical ? 0 : o);
+        const tz = az + (vertical ? o : 0);
+        c.position.set(tx + 0.5, 0, tz + 0.5);
+        const tile = this.grid.get(tx, tz);
+        c.visible = tile === Tile.Floor || tile === Tile.Bush;
+      });
+    } else if (shape.userData.kind === 'roll' || shape.userData.kind === 'converge') {
+      shape.position.set(p.x, 0.03, p.z);
+      shape.rotation.y = -dir;
+      if (shape.userData.kind === 'converge') WorkshopFx.updateConverge(shape.children[0]!, k);
+      else WorkshopFx.updateRoll(shape.children[0]!, Math.max(LOB_MIN_DIST, (shape.userData.range as number) * k), !!v.unit.evolved);
     } else if (shape.userData.kind === 'trap') {
       // 덫 3개의 중심 = 조준 지점(스틱 길이 비율 × 최대 6.0칸). 삼각형은 꼭짓점 하나가 조준 방향
       const r = shape.userData.range as number;
@@ -2668,6 +2794,7 @@ export class BattleView {
     this.velika.dispose();
     this.mite.dispose();
     this.arcade.dispose();
+    this.shop.dispose();
     this.evo.dispose();
     this.thunder.dispose();
     this.ember.dispose();

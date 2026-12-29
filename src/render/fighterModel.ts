@@ -2247,6 +2247,360 @@ function buildParcel(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   rig.armR.rotation.set(-0.3, 0, 0.25);
   return rig;
 }
+function buildTremor(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.84, torsoH: 0.62, torsoD: 0.56, headR: 0.39, headLift: 0.84,
+    legR: 0.14, legLen: 0.2, legX: 0.19, armR: 0.13, armLen: 0.3, shoeH: 0.14,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.secondary, legs: '#f4ead6', shoes: c.dark, skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.18, spread: 0.32, y: 0 });
+  // 머리띠와 뒤로 묶은 매듭, 짧은 머리
+  const hair = part(g.add(new THREE.SphereGeometry(r * 1.05, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.36)), toon(c.dark));
+  hair.position.y = r * 0.06;
+  rig.head.add(hair);
+  const band = part(g.add(new THREE.TorusGeometry(r * 0.94, r * 0.12, 10, 30)), toon('#fbf6ea'));
+  band.rotation.x = Math.PI / 2;
+  band.position.y = r * 0.42;
+  rig.head.add(band);
+  const dot = part(g.add(new THREE.SphereGeometry(r * 0.13, 10, 8)), toon(c.primary), { outline: false });
+  dot.position.set(0, r * 0.42, r * 1.02);
+  rig.head.add(dot);
+  for (const s of [-1, 1]) {
+    const tail = part(g.add(new THREE.CapsuleGeometry(r * 0.09, r * 0.5, 4, 8)), toon('#fbf6ea'));
+    tail.position.set(s * r * 0.3, r * 0.55, -r * 1.12);
+    tail.rotation.z = -s * 0.9;
+    rig.head.add(tail);
+  }
+  // 겉옷 깃과 허리띠
+  for (const s of [-1, 1]) {
+    const lapel = part(g.add(new RoundedBoxGeometry(0.09, p.torsoH * 0.9, 0.05, 2, 0.02)), toon('#fbf6ea'), { outline: false });
+    lapel.position.set(s * 0.13, torsoY + 0.02, p.torsoD / 2 + 0.01);
+    lapel.rotation.z = s * 0.18;
+    rig.body.add(lapel);
+  }
+  const sash = part(g.add(new THREE.CylinderGeometry(p.torsoW * 0.53, p.torsoW * 0.53, 0.12, 26)), toon(c.primary));
+  sash.scale.z = p.torsoD / p.torsoW + 0.08;
+  sash.position.y = torsoY - p.torsoH * 0.36;
+  rig.body.add(sash);
+  // 등에 진 큰북: 가죽 면이 뒤를 본다
+  const drum = new THREE.Group();
+  const shell = part(g.add(new THREE.CylinderGeometry(0.5, 0.5, 0.42, 30)), toon(c.primary));
+  drum.add(shell);
+  for (const s of [-1, 1]) {
+    const skin = part(g.add(new THREE.CylinderGeometry(0.47, 0.47, 0.03, 30)), toon('#f7e9c9'), { outline: false });
+    skin.position.y = s * 0.215;
+    drum.add(skin);
+    const rim = part(g.add(new THREE.TorusGeometry(0.49, 0.035, 8, 32)), toon(c.accent), { outline: false });
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = s * 0.2;
+    drum.add(rim);
+  }
+  drum.rotation.x = Math.PI / 2;
+  drum.position.set(0, torsoY + 0.12, -p.torsoD / 2 - 0.26);
+  rig.body.add(drum);
+  // 양손 북채
+  for (const [arm, hand] of [[rig.armL, rig.handL], [rig.armR, rig.handR]] as const) {
+    const stick = part(g.add(new THREE.CylinderGeometry(0.035, 0.045, 0.62, 10)), toon('#c99a62'));
+    stick.position.copy(hand.position).add(new THREE.Vector3(0, 0.02, 0.24));
+    stick.rotation.x = Math.PI / 2 - 0.2;
+    arm.add(stick);
+    const tip = part(g.add(new THREE.SphereGeometry(0.075, 12, 10)), toon('#fbf6ea'));
+    tip.position.copy(hand.position).add(new THREE.Vector3(0, 0.08, 0.55));
+    arm.add(tip);
+  }
+  rig.armL.rotation.set(-0.5, 0, -0.35);
+  rig.armR.rotation.set(-0.5, 0, 0.35);
+  return rig;
+}
+function buildKiln(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.72, torsoH: 0.6, torsoD: 0.6, headR: 0.36, headLift: 0.86,
+    legR: 0.11, legLen: 0.17, legX: 0.16, armR: 0.09, armLen: 0.27, shoeH: 0.13,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.secondary, shoes: c.dark, skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.17, spread: 0.34, y: -0.02 });
+  // 몸통 = 벽돌 가마: 둥근 배 + 벽돌 줄 + 불이 보이는 아궁이
+  const belly = part(g.add(new THREE.SphereGeometry(0.44, 28, 20)), toon(c.primary));
+  belly.scale.set(1, 0.92, 0.92);
+  belly.position.y = torsoY - 0.02;
+  rig.body.add(belly);
+  for (const [y, k] of [[-0.16, 0.92], [0.02, 1], [0.2, 0.86]] as const) {
+    const row = part(g.add(new THREE.TorusGeometry(0.435 * k, 0.018, 6, 36)), toon(c.secondary), { outline: false });
+    row.rotation.x = Math.PI / 2;
+    row.scale.y = 0.94;
+    row.position.y = torsoY + y;
+    rig.body.add(row);
+  }
+  const arch = part(g.add(new THREE.TorusGeometry(0.17, 0.05, 10, 22, Math.PI)), toon(c.secondary));
+  arch.position.set(0, torsoY - 0.06, 0.4);
+  rig.body.add(arch);
+  const mouth = part(g.add(new THREE.CircleGeometry(0.16, 22, 0, Math.PI)), toon(c.dark), { outline: false });
+  mouth.position.set(0, torsoY - 0.06, 0.425);
+  rig.body.add(mouth);
+  const flames: THREE.Object3D[] = [];
+  for (const [x, h] of [[-0.07, 0.11], [0, 0.16], [0.07, 0.1]] as const) {
+    const f = new THREE.Mesh(g.add(new THREE.ConeGeometry(0.045, h, 8)), new THREE.MeshBasicMaterial({ color: x === 0 ? '#ffd35a' : c.accent }));
+    f.position.set(x, torsoY - 0.06 + h / 2, 0.44);
+    rig.body.add(f);
+    flames.push(f);
+  }
+  // 도자기 얼굴: 볼터치 + 유약 흐른 머리 + 굴뚝
+  for (const s of [-1, 1]) {
+    const blush = part(g.add(new THREE.SphereGeometry(r * 0.15, 10, 8)), toon('#f29a86'), { outline: false });
+    blush.scale.z = 0.3;
+    blush.position.set(s * r * 0.58, -r * 0.3, r * 0.76);
+    rig.head.add(blush);
+  }
+  const glaze = part(g.add(new THREE.SphereGeometry(r * 1.06, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.4)), toon('#4f8f8a'));
+  glaze.position.y = r * 0.04;
+  rig.head.add(glaze);
+  for (const [a, y] of [[-0.75, 0.24], [0.1, 0.16], [0.85, 0.28]] as const) {
+    const drip = part(g.add(new THREE.CapsuleGeometry(r * 0.12, r * 0.22, 4, 8)), toon('#4f8f8a'), { outline: false });
+    drip.position.set(Math.sin(a) * r * 0.96, r * y + r * 0.1, Math.cos(a) * r * 0.96);
+    rig.head.add(drip);
+  }
+  const chimney = part(g.add(new THREE.CylinderGeometry(r * 0.3, r * 0.36, r * 0.62, 18)), toon(c.primary));
+  chimney.position.y = r * 1.22;
+  rig.head.add(chimney);
+  const lip = part(g.add(new THREE.TorusGeometry(r * 0.31, r * 0.08, 8, 20)), toon(c.secondary), { outline: false });
+  lip.rotation.x = Math.PI / 2;
+  lip.position.y = r * 1.54;
+  rig.head.add(lip);
+  // 손에 든 흙구슬
+  const clay = part(g.add(new THREE.SphereGeometry(0.15, 16, 12)), toon('#b96f48'));
+  clay.position.copy(rig.handR.position).add(new THREE.Vector3(0.02, 0.02, 0.14));
+  rig.armR.add(clay);
+  rig.armR.rotation.set(-0.9, 0, 0.2);
+  rig.animate = (t) => flames.forEach((f, i) => f.scale.set(1, 1 + 0.25 * Math.sin(t * 11 + i * 2.1), 1));
+  return rig;
+}
+function buildBellows(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.62, torsoH: 0.5, torsoD: 0.46, headR: 0.38, headLift: 0.82,
+    legR: 0.1, legLen: 0.17, legX: 0.13, armR: 0.095, armLen: 0.27, shoeH: 0.13,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: c.dark, shoes: c.secondary, skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.15, spread: 0.32, y: -0.02 });
+  // 넓은 치마 + 가죽 앞치마
+  const skirt = part(g.add(new THREE.CylinderGeometry(0.31, 0.46, 0.36, 26)), toon(c.primary));
+  skirt.position.y = torsoY - p.torsoH * 0.5;
+  rig.body.add(skirt);
+  const apron = part(g.add(new RoundedBoxGeometry(0.4, 0.56, 0.05, 2, 0.02)), toon(c.secondary));
+  apron.position.set(0, torsoY - 0.14, 0.35);
+  apron.rotation.x = -0.16;
+  rig.body.add(apron);
+  // 흰 쪽머리 + 동그란 안경 + 두건
+  const hair = part(g.add(new THREE.SphereGeometry(r * 1.07, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.42)), toon('#e7e4ee'));
+  hair.position.y = r * 0.06;
+  hair.rotation.x = -0.18;
+  rig.head.add(hair);
+  const bun = part(g.add(new THREE.SphereGeometry(r * 0.46, 18, 14)), toon('#e7e4ee'));
+  bun.position.set(0, r * 1.12, -r * 0.42);
+  rig.head.add(bun);
+  const pin = part(g.add(new THREE.CylinderGeometry(0.02, 0.02, r * 1.5, 8)), toon(c.accent), { outline: false });
+  pin.rotation.z = Math.PI / 2 - 0.25;
+  pin.position.copy(bun.position);
+  rig.head.add(pin);
+  for (const s of [-1, 1]) {
+    const lens = part(g.add(new THREE.TorusGeometry(r * 0.24, r * 0.045, 8, 22)), toon(c.accent), { outline: false });
+    lens.position.set(s * r * 0.32, -r * 0.02, r * 1.0);
+    rig.head.add(lens);
+  }
+  const bridge = part(g.add(new THREE.CylinderGeometry(r * 0.035, r * 0.035, r * 0.2, 6)), toon(c.accent), { outline: false });
+  bridge.rotation.z = Math.PI / 2;
+  bridge.position.set(0, 0, r * 1.04);
+  rig.head.add(bridge);
+  // 두 손으로 안은 풀무: 나무판 두 장 + 주름 가죽 + 쇠 주둥이
+  const bellows = new THREE.Group();
+  const boards: THREE.Object3D[] = [];
+  for (const s of [-1, 1]) {
+    const board = part(g.add(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 24)), toon(c.secondary));
+    board.scale.z = 1.25;
+    board.position.y = s * 0.11;
+    bellows.add(board);
+    boards.push(board);
+  }
+  const folds: THREE.Object3D[] = [];
+  for (const y of [-0.05, 0.05]) {
+    const fold = part(g.add(new THREE.CylinderGeometry(0.23, 0.23, 0.07, 24)), toon('#c0563f'), { outline: false });
+    fold.scale.z = 1.25;
+    fold.position.y = y;
+    bellows.add(fold);
+    folds.push(fold);
+  }
+  const nozzle = part(g.add(new THREE.ConeGeometry(0.09, 0.36, 14)), toon('#6d7482'));
+  nozzle.rotation.x = Math.PI / 2;
+  nozzle.position.z = 0.46;
+  bellows.add(nozzle);
+  const glow = new THREE.Mesh(g.add(new THREE.SphereGeometry(0.05, 10, 8)), new THREE.MeshBasicMaterial({ color: c.accent }));
+  glow.position.z = 0.62;
+  bellows.add(glow);
+  bellows.position.set(0, torsoY + 0.02, 0.5);
+  rig.body.add(bellows);
+  rig.armL.rotation.set(-1.15, 0, 0.35);
+  rig.armR.rotation.set(-1.15, 0, -0.35);
+  rig.animate = (t) => {
+    const k = 0.11 + 0.025 * Math.sin(t * 3);
+    boards[0]!.position.y = -k;
+    boards[1]!.position.y = k;
+  };
+  return rig;
+}
+function buildBeacon(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.56, torsoH: 0.56, torsoD: 0.4, headR: 0.37, headLift: 0.85,
+    legR: 0.1, legLen: 0.2, legX: 0.13, armR: 0.09, armLen: 0.29, shoeH: 0.13,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.secondary, legs: c.dark, shoes: '#e2b33c', skin: c.skin, hands: c.skin });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.18, spread: 0.32, y: -0.04 });
+  // 긴 외투 자락 + 노란 목도리 + 단추
+  const coat = part(g.add(new THREE.CylinderGeometry(0.28, 0.4, 0.36, 24)), toon(c.secondary));
+  coat.position.y = torsoY - p.torsoH * 0.48;
+  rig.body.add(coat);
+  const scarf = part(g.add(new THREE.TorusGeometry(0.23, 0.075, 10, 24)), toon(c.accent));
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = torsoY + p.torsoH * 0.5;
+  rig.body.add(scarf);
+  for (const y of [0.1, -0.06, -0.22]) {
+    const b = part(g.add(new THREE.SphereGeometry(0.035, 8, 6)), toon(c.accent), { outline: false });
+    b.position.set(0, torsoY + y, p.torsoD / 2 + 0.04 + Math.max(0, -y) * 0.35);
+    rig.body.add(b);
+  }
+  // 등대 모자: 챙 + 줄무늬 탑 + 난간 + 등실 + 지붕
+  const brim = part(g.add(new THREE.CylinderGeometry(r * 1.32, r * 1.38, 0.06, 28)), toon(c.secondary));
+  brim.position.y = r * 0.5;
+  rig.head.add(brim);
+  const levels = 3;
+  for (let i = 0; i < levels; i++) {
+    const r0 = r * (0.86 - i * 0.13);
+    const seg = part(g.add(new THREE.CylinderGeometry(r0 - r * 0.1, r0, r * 0.34, 24)), toon(i % 2 ? '#d9483b' : c.primary));
+    seg.position.y = r * (0.72 + i * 0.34);
+    rig.head.add(seg);
+  }
+  const deck = part(g.add(new THREE.CylinderGeometry(r * 0.62, r * 0.62, r * 0.09, 22)), toon(c.secondary));
+  deck.position.y = r * 1.61;
+  rig.head.add(deck);
+  const lamp = new THREE.Mesh(g.add(new THREE.CylinderGeometry(r * 0.34, r * 0.34, r * 0.36, 18)), new THREE.MeshBasicMaterial({ color: '#fff3b0' }));
+  lamp.position.y = r * 1.82;
+  rig.head.add(lamp);
+  const roof = part(g.add(new THREE.ConeGeometry(r * 0.5, r * 0.36, 20)), toon('#d9483b'));
+  roof.position.y = r * 2.16;
+  rig.head.add(roof);
+  // 천천히 도는 빛줄기
+  const beam = new THREE.Mesh(g.add(new THREE.ConeGeometry(r * 0.34, r * 1.7, 14, 1, true)), new THREE.MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }));
+  beam.rotation.x = -Math.PI / 2;
+  beam.position.z = r * 1.05;
+  const turn = new THREE.Group();
+  turn.position.y = r * 1.82;
+  turn.add(beam);
+  rig.head.add(turn);
+  // 손에 든 등불
+  const lantern = new THREE.Group();
+  const cage = part(g.add(new THREE.CylinderGeometry(0.1, 0.12, 0.2, 8)), toon('#e2b33c'));
+  lantern.add(cage);
+  const light = new THREE.Mesh(g.add(new THREE.SphereGeometry(0.085, 12, 10)), new THREE.MeshBasicMaterial({ color: '#fff3b0' }));
+  light.position.z = 0.07;
+  lantern.add(light);
+  const ring = part(g.add(new THREE.TorusGeometry(0.07, 0.016, 6, 16)), toon(c.dark), { outline: false });
+  ring.position.y = 0.16;
+  lantern.add(ring);
+  lantern.position.copy(rig.handR.position).add(new THREE.Vector3(0, -0.06, 0.14));
+  lantern.rotation.x = 0.9;
+  rig.armR.add(lantern);
+  rig.armR.rotation.set(-1.0, 0, 0.15);
+  rig.animate = (t) => (turn.rotation.y = t * 1.6);
+  return rig;
+}
+function buildCog(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.58, torsoH: 0.56, torsoD: 0.42, headR: 0.37, headLift: 0.85,
+    legR: 0.11, legLen: 0.22, legX: 0.14, armR: 0.09, armLen: 0.29, shoeH: 0.15,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.primary, legs: '#f3efe4', shoes: c.dark, skin: c.skin, hands: '#f3efe4' });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.18, spread: 0.34, y: 0 });
+  for (const s of [-1, 1]) {
+    const blush = part(g.add(new THREE.SphereGeometry(r * 0.16, 10, 8)), toon(c.accent), { outline: false });
+    blush.scale.z = 0.3;
+    blush.position.set(s * r * 0.58, -r * 0.28, r * 0.77);
+    rig.head.add(blush);
+    // 어깨 장식
+    const pad = part(g.add(new THREE.SphereGeometry(0.12, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), toon(c.secondary));
+    pad.position.set(s * (p.torsoW / 2 + 0.04), torsoY + p.torsoH * 0.36, 0);
+    rig.body.add(pad);
+    // 앞섶 단추 두 줄
+    for (const y of [0.14, 0, -0.14]) {
+      const b = part(g.add(new THREE.SphereGeometry(0.03, 8, 6)), toon(c.secondary), { outline: false });
+      b.position.set(s * 0.1, torsoY + y, p.torsoD / 2 + 0.01);
+      rig.body.add(b);
+    }
+  }
+  // 원통 군모 + 깃털
+  const hat = part(g.add(new THREE.CylinderGeometry(r * 0.88, r * 0.8, r * 0.95, 24)), toon(c.accent));
+  hat.position.y = r * 1.06;
+  rig.head.add(hat);
+  const hatBand = part(g.add(new THREE.CylinderGeometry(r * 0.85, r * 0.85, r * 0.16, 24)), toon(c.secondary), { outline: false });
+  hatBand.position.y = r * 0.68;
+  rig.head.add(hatBand);
+  const visor = part(g.add(new RoundedBoxGeometry(r * 1.1, 0.05, r * 0.5, 2, 0.02)), toon(c.dark));
+  visor.position.set(0, r * 0.58, r * 0.92);
+  rig.head.add(visor);
+  const plume = part(g.add(new THREE.CapsuleGeometry(r * 0.15, r * 0.4, 4, 10)), toon('#f3efe4'));
+  plume.position.set(0, r * 1.75, r * 0.5);
+  rig.head.add(plume);
+  // 등의 태엽 열쇠(천천히 돈다)
+  const key = new THREE.Group();
+  const shaft = part(g.add(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 10)), toon(c.secondary));
+  shaft.rotation.x = Math.PI / 2;
+  key.add(shaft);
+  for (const s of [-1, 1]) {
+    const loop = part(g.add(new THREE.TorusGeometry(0.14, 0.05, 10, 22)), toon(c.secondary));
+    loop.position.set(s * 0.17, 0, -0.14);
+    key.add(loop);
+  }
+  key.position.set(0, torsoY + 0.06, -p.torsoD / 2 - 0.12);
+  rig.body.add(key);
+  // 톱니 발사기
+  const gun = new THREE.Group();
+  const tube = part(g.add(new THREE.CylinderGeometry(0.085, 0.1, 0.42, 14)), toon(c.dark));
+  tube.rotation.x = Math.PI / 2;
+  gun.add(tube);
+  const gear = new THREE.Group();
+  const disc = part(g.add(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 20)), toon(c.secondary));
+  gear.add(disc);
+  for (let i = 0; i < 8; i++) {
+    const tooth = part(g.add(new THREE.BoxGeometry(0.06, 0.06, 0.07)), toon(c.secondary), { outline: false });
+    const a = (i * Math.PI) / 4;
+    tooth.position.set(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16);
+    tooth.rotation.y = -a;
+    gear.add(tooth);
+  }
+  gear.position.set(0, 0.12, 0.06);
+  gun.add(gear);
+  gun.position.copy(rig.handR.position).add(new THREE.Vector3(0, 0.02, 0.2));
+  gun.rotation.x = 0.9;
+  rig.armR.add(gun);
+  rig.armR.rotation.set(-0.95, 0, 0.15);
+  rig.animate = (t) => {
+    key.rotation.z = t * 1.4;
+    gear.rotation.y = t * 1.8;
+  };
+  return rig;
+}
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -2279,6 +2633,11 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   flint: buildFlint,
   volta: buildVolta,
   parcel: buildParcel,
+  tremor: buildTremor,
+  kiln: buildKiln,
+  bellows: buildBellows,
+  beacon: buildBeacon,
+  cog: buildCog,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */
@@ -2312,7 +2671,7 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
   const g = new GeoBag();
   const builder = BUILDERS[def.id] ?? buildRivet;
   const rig = builder(def, root, g);
-  if (opts.shadow !== false) root.add(blobShadow(def.id === 'boulder' || def.id === 'grizzle' || def.id === 'bastion' || def.id === 'cask' ? 0.85 : 0.65));
+  if (opts.shadow !== false) root.add(blobShadow(def.id === 'boulder' || def.id === 'grizzle' || def.id === 'bastion' || def.id === 'cask' || def.id === 'tremor' ? 0.85 : 0.65));
 
   const baseArmL = rig.armL.rotation.x;
   const baseArmR = rig.armR.rotation.x;
@@ -2489,6 +2848,50 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
           if (k >= 1) swingT = -1;
         }
       }
+      // TREMOR: 선딜에는 북채 두 개를 머리 위로 들고, 치는 순간 바닥으로 내리친다(궁극기 동안은 계속 오르내린다)
+      if (def.id === 'tremor') {
+        if (preK >= 0) {
+          const up = Math.min(1, preK / 0.8);
+          rig.armL.rotation.set(-0.5 - 2.3 * up, 0, -0.35 + 0.2 * up);
+          rig.armR.rotation.set(-0.5 - 2.3 * up, 0, 0.35 - 0.2 * up);
+          rig.body.rotation.x -= 0.16 * up;
+        } else if (swingT >= 0) {
+          swingT += dt;
+          const k = Math.min(1, swingT / 0.28);
+          const hit = Math.min(1, k / 0.3);
+          const back = Math.max(0, (k - 0.3) / 0.7);
+          const a = THREE.MathUtils.lerp(THREE.MathUtils.lerp(-2.8, 0.1, hit), -0.5, back);
+          rig.armL.rotation.set(a, 0, -0.25);
+          rig.armR.rotation.set(a, 0, 0.25);
+          rig.body.rotation.x += 0.38 * hit * (1 - back);
+          rig.body.position.y -= 0.08 * hit * (1 - back);
+          if (k >= 1) swingT = -1;
+        } else {
+          rig.armL.rotation.z = -0.35;
+          rig.armR.rotation.z = 0.35;
+        }
+      }
+      // KILN: 팔을 뒤로 젖혔다가 던진다 / BELLOWS: 풀무를 앞으로 민다
+      if (def.id === 'kiln') {
+        if (preK >= 0) rig.armR.rotation.x = -0.9 - 1.7 * preK;
+        else if (swingT >= 0) {
+          swingT += dt;
+          const k = Math.min(1, swingT / 0.25);
+          rig.armR.rotation.x = k < 0.4 ? THREE.MathUtils.lerp(-2.6, 0.2, k / 0.4) : THREE.MathUtils.lerp(0.2, -0.9, (k - 0.4) / 0.6);
+          rig.body.rotation.x += 0.2 * Math.sin(Math.PI * k);
+          if (k >= 1) swingT = -1;
+        }
+      }
+      if (def.id === 'bellows') {
+        if (preK >= 0) rig.body.rotation.x -= 0.18 * preK;
+        else if (swingT >= 0) {
+          swingT += dt;
+          const k = Math.min(1, swingT / 0.25);
+          rig.body.rotation.x += 0.26 * Math.sin(Math.PI * k);
+          rig.body.position.z = 0.1 * Math.sin(Math.PI * k);
+          if (k >= 1) swingT = -1;
+        }
+      }
       // 벽에 붙은 포즈
       wallK += (wallTarget - wallK) * Math.min(1, dt * 14);
       if (wallK > 0.01) {
@@ -2523,6 +2926,7 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
       if (rig.bow) drawT = 0;
       else if (def.id === 'velika') return;
       else if (def.id === 'mite') throwT = 0;
+      else if (def.id === 'tremor' || def.id === 'kiln' || def.id === 'bellows') swingT = 0;
       else recoil = 1;
     },
     setWallPose(on) {

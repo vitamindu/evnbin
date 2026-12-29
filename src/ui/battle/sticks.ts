@@ -112,6 +112,7 @@ export class AimStickView {
         `<svg viewBox="0 0 128 128" aria-hidden="true">` +
         `<circle class="ring-track" cx="64" cy="64" r="${RING_R + 6}"/>` +
         `<circle class="ring-fill" cx="64" cy="64" r="${RING_R + 6}" stroke-dasharray="${(2 * Math.PI * (RING_R + 6)).toFixed(2)}" stroke-dashoffset="${(2 * Math.PI * (RING_R + 6)).toFixed(2)}"/>` +
+        [0, 120, 240].map((deg) => `<line class="ring-gap" x1="${64 + RING_R}" y1="64" x2="${64 + RING_R + 12}" y2="64" transform="rotate(${deg} 64 64)"/>`).join('') +
         `</svg>`;
       this.heavyFill = hr.querySelector('.ring-fill');
       parts.push(ring, hr, el('div', 'empower-dots', this.empowerDots), this.qTag, el('span', 'stick-ready', ['READY']));

@@ -172,7 +172,7 @@ export class EvolveFx {
   syncUnit(u: Fighter, root: THREE.Object3D, tick: number) {
     this.tick = tick;
     let st = this.units.get(u.id);
-    if (!st && !u.evolved && u.fighterId !== 'slugger' && u.fighterId !== 'flint') return;
+    if (!st && !u.evolved && u.fighterId !== 'slugger' && u.fighterId !== 'flint' && u.fighterId !== 'cog') return;
     if (!st) {
       st = { boostT: 0, bushT: 0, slowT: 0, levT: 0, slowUntil: 0, levUntil: 0, grizzle: false, bastion: false };
       this.units.set(u.id, st);
@@ -205,7 +205,9 @@ export class EvolveFx {
     // SLUGGER 풀 스매시(진화 무관)도 같은 발밑 게이지를 쓴다
     const smash = u.fighterId === 'slugger' && u.smashAtTick !== undefined;
     const hot = u.fighterId === 'flint' && !!u.charged;
-    const on = u.alive && (hot || smash || (!!u.evolved && u.fighterId === 'orbit' && u.heavyRocketAtTick !== undefined));
+    // COG 단계: 세 칸짜리 호
+    const cog = u.fighterId === 'cog' && (u.cogStage ?? 0) > 0;
+    const on = u.alive && (hot || smash || cog || (!!u.evolved && u.fighterId === 'orbit' && u.heavyRocketAtTick !== undefined));
     if (!on) {
       if (st.gauge) this.removeGauge(st);
       return;
@@ -224,13 +226,21 @@ export class EvolveFx {
       arc.renderOrder = -1;
       group.name = 'orbit-gauge';
       group.add(track, arc);
+      if (cog) {
+        // 단계 사이를 끊어 세 칸으로 보이게 한다
+        for (let i = 0; i < 3; i++) {
+          const gap = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.09).rotateX(-Math.PI / 2).translate(1.035, 0.008, 0), new THREE.MeshBasicMaterial({ color: '#1c1206' }));
+          gap.rotation.y = (i * Math.PI * 2) / 3;
+          group.add(gap);
+        }
+      }
       root.add(group);
       st.gauge = { group, arcGeo, trackGeo, arcMat, trackMat, k: -1, ready: false };
     }
     const g = st.gauge;
     const total = Math.max(1, (smash ? getFighter('slugger').attack.smash!.loadSec : EVOLUTION_ABILITY.orbit.loadSec) * 30);
     const ready = hot || (smash ? !!u.smashReady : !!u.heavyRocketReady);
-    const k = ready ? 1 : Math.max(0, Math.min(1, 1 - (((smash ? u.smashAtTick : u.heavyRocketAtTick) ?? 0) - tick) / total));
+    const k = cog ? (u.cogStage ?? 0) / getFighter('cog').super.upgrade!.max : ready ? 1 : Math.max(0, Math.min(1, 1 - (((smash ? u.smashAtTick : u.heavyRocketAtTick) ?? 0) - tick) / total));
     g.ready = ready;
     const q = Math.round(k * 100) / 100;
     if (q !== g.k) {

@@ -1,3 +1,4 @@
+import { FIGHTERS } from '../src/data/fighters';
 import type { Page, TestInfo } from '@playwright/test';
 import {
   type QaWindow,
@@ -56,11 +57,11 @@ async function standByDummy(page: Page) {
 
 const playerEvent = (type: string) => `window.__qa.events.some((e) => e.type === '${type}' && e.unitId === window.__fgBattle.playerId)`;
 
-test('목록 22명(6열 4줄) + 신규 3명 카드·상세·역할 칩(서포터/탱커/딜러 + 아이콘)', async ({ page }, testInfo) => {
+test('목록 전체(6열) + 신규 3명 카드·상세·역할 칩(서포터/탱커/딜러 + 아이콘)', async ({ page }, testInfo) => {
   await gotoLobby(page);
   await page.locator('.side-btn[data-btn="fighters"]').tap();
   await expect(page.locator('.fcard[data-fighter="spark"]')).toBeVisible();
-  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(22);
+  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(FIGHTERS.length);
   const grid = page.locator('.fighter-grid');
   const dims = await grid.evaluate((e) => ({ sh: e.scrollHeight, ch: e.clientHeight }));
   expect(dims.sh).toBeGreaterThan(dims.ch);

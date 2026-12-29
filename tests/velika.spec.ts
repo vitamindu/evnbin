@@ -1,9 +1,10 @@
+import { FIGHTERS } from '../src/data/fighters';
 import type { Page, TestInfo } from '@playwright/test';
 import { Fingers, eventMark, idleDummyWithSpot, openBattle, setSuperCharge, teleport, waitCameraSettled, waitForEvent, waitTicks, type QaWindow } from './battle-helpers';
 import { expect, gotoLobby, test } from './fixtures';
 
 /**
- * VELIKA(인공 암살 병기)의 렌더·UI 단계(docs/16 §9): 목록 22명(분류 인파이터)·카드·상세,
+ * VELIKA(인공 암살 병기)의 렌더·UI 단계(docs/16 §9): 목록 전체(분류 인파이터)·카드·상세,
  * 전투 진입 후 E1/E2/R/평타 사용 시 콘솔 오류 없음(fixtures가 console.error를 실패로 본다),
  * HUD(강화 평타 링·점·Q 태그, R 직후 Q2 점등, E 버튼 단계 태그), R 영역·치명타 표시 렌더.
  * 스크린샷 폴더는 환경 변수 VELIKA_SHOTS(없으면 테스트 출력 폴더).
@@ -16,11 +17,11 @@ interface VelikaView {
 }
 const fx = (page: Page) => page.evaluate(() => ((window as QaWindow).__fgBattle!.view as unknown as VelikaView).velika.stats);
 
-test('목록 22명: VELIKA 카드(인파이터)·초상화·상세, CHAINER도 인파이터, 모든 카드가 화면 안', async ({ page }, testInfo) => {
+test('목록 전체: VELIKA 카드(인파이터)·초상화·상세, CHAINER도 인파이터, 모든 카드가 화면 안', async ({ page }, testInfo) => {
   await gotoLobby(page);
   await page.locator('.side-btn[data-btn="fighters"]').tap();
   await expect(page.locator('.fcard[data-fighter="velika"]')).toBeVisible();
-  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(22);
+  await expect(page.locator('.fcard[data-fighter]')).toHaveCount(FIGHTERS.length);
   const grid = page.locator('.fighter-grid');
   await shot(page, testInfo, 'velika-list-top.png');
   for (const card of await page.locator('.fcard').all()) {

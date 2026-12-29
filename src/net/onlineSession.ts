@@ -255,7 +255,10 @@ export class OnlineSession implements BattleLike {
         continue;
       }
       // KILN 흙벽: 서고 없어지는 것도 받자마자 격자에
-      if (e.type === 'wallsBuilt') for (const t of e.tiles) this.grid.set(t.x, t.y, Tile.Wall);
+      if (e.type === 'wallsBuilt') {
+        this.view.markClay(e.tiles);
+        for (const t of e.tiles) this.grid.set(t.x, t.y, Tile.Wall);
+      }
       if (e.type === 'wallsCleared') for (const t of e.tiles) this.grid.set(t.x, t.y, t.tile);
       (this.isOwnAction(e) ? mine : later).push(e);
     }
