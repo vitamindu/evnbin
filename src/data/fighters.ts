@@ -1791,7 +1791,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 1,
       spreadDeg: 360,
       burstInterval: 0,
-      range: 3, // 3.0.3: 1.5 → 3(2배)
+      range: 2.25, // 3.0.3: 1.5 → 2.25
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.7,
@@ -1915,7 +1915,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 0,
       burstInterval: 0,
       range: 8.5,
-      projectileSpeed: 10, // 3.0.3: 11 → 10
+      projectileSpeed: 9, // 3.0.3: 11 → 9
       projectileRadius: 0.13, // 3.0.2: 빛줄기 크기 축소(0.2 → 0.13)
       ammo: 3,
       reload: 1.9,

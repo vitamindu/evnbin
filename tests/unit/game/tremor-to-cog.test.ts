@@ -34,8 +34,8 @@ describe('확정 수치(11레벨, 데이터는 절반)', () => {
 });
 
 describe('TREMOR', () => {
-  it('평타: 선딜 0.3초 뒤 반경 3을 벽 너머까지 친다. 동작 사건도 그때 나온다', () => {
-    const { sim, me, foes } = scene('tremor', [[6, 7.5], [9, 7.5]], { walls: [[4, 7], [4, 8]] });
+  it('평타: 선딜 0.3초 뒤 반경 2.25를 벽 너머까지 친다. 동작 사건도 그때 나온다', () => {
+    const { sim, me, foes } = scene('tremor', [[5.9, 7.5], [7, 7.5]], { walls: [[4, 7], [4, 8]] });
     const early = [...tick(sim, { [me.id]: attack(null) }), ...run(sim, 7)];
     expect(ofType(early, 'attack')).toHaveLength(0);
     const ev = run(sim, 4);
