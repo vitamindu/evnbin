@@ -171,7 +171,7 @@ export interface PullTo {
 
 export type FighterAction =
   | { kind: 'burst'; remaining: number; nextTick: number; dir: number; /** VOLTA: 탄 자리 순서 */ order?: number[]; isSuper: boolean; superSourceId?: FighterId }
-  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean }
+  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean; /** BOBBIN 왕복 돌진: 돌아올 자리와 돌아오는 중인지 */ home?: Vec2; back?: true }
   | { kind: 'chainDash'; dir: number; remaining: number; speed: number }
   /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
   | { kind: 'queenDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; mode: 'W' | 'E'; from: Vec2; passWall?: boolean }
@@ -238,6 +238,8 @@ export interface Projectile {
   bird?: { untilTick: number; aoeRadius: number };
   /** BELLOWS 바람: 진행 방향에 수직인 폭 width의 띠. 벽을 지나간다. wallStun = 밀린 적이 벽에 닿으면 기절(초) */
   gale?: { dir: number; width: number; wallStun?: number };
+  /** BOBBIN 가위: 맞은 적 현재 체력의 비율만큼 피해(damage는 최소 피해) */
+  curHpRatio?: number;
   /** COG 톱니(작은 것은 fragment) */
   gear?: true;
   id: EntityId;

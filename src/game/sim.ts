@@ -177,6 +177,10 @@ export interface ShotSpec {
   roll?: NonNullable<AttackDef['roll']>;
   converge?: NonNullable<AttackDef['converge']>;
   gears?: NonNullable<AttackDef['gears']>;
+  /** BOBBIN: 체력 비율 피해 / 왕복 돌진 */
+  curHpRatio?: number;
+  maxHpRatio?: number;
+  roundTrip?: boolean;
   drum?: NonNullable<SuperDef['drum']>;
   wall?: NonNullable<SuperDef['wall']>;
   gale?: NonNullable<SuperDef['gale']>;
@@ -309,6 +313,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.wobble ? { wobble: s.wobble } : {}),
       ...(s.slow ? { slow: s.slow } : {}),
       ...(s.drum ? { drum: s.drum } : {}),
+      ...(s.maxHpRatio ? { maxHpRatio: s.maxHpRatio } : {}),
+      ...(s.roundTrip ? { roundTrip: true } : {}),
       ...(s.wall ? { wall: s.wall } : {}),
       ...(s.gale ? { gale: s.gale } : {}),
       ...(s.bird ? { bird: s.bird } : {}),
@@ -358,6 +364,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     ...(a.roll ? { roll: a.roll } : {}),
     ...(a.converge ? { converge: a.converge } : {}),
     ...(a.gears ? { gears: a.gears } : {}),
+    ...(a.curHpRatio ? { curHpRatio: a.curHpRatio } : {}),
     ...(a.scatter ? { scatter: true } : {}),
     aoeRadius: a.aoeRadius ?? DEFAULT_LOB_AOE,
     damageFar: a.damageFar,
@@ -1330,7 +1337,7 @@ export class Sim implements SimView {
         break;
       }
       case 'dash':
-        f.action = { kind: 'dash', dir, remaining: spec.range, speed: spec.projectileSpeed, hitIds: [], isSuper, ...(spec.unstoppable ? { unstoppable: true } : {}), ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+        f.action = { kind: 'dash', dir, remaining: spec.range, speed: spec.projectileSpeed, hitIds: [], isSuper, ...(spec.roundTrip ? { home: { ...f.pos } } : {}), ...(spec.unstoppable ? { unstoppable: true } : {}), ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
         // CASK: 굴러가는 동안 받는 피해 감소(굴러가기가 일찍 끝나면 stepDash가 바로 푼다)
         if (spec.rollReduce) {
           const until = this.tick + Math.max(1, secToTicks(spec.range / spec.projectileSpeed)) + 1;
@@ -3742,6 +3749,7 @@ export class Sim implements SimView {
       ...(spec.wobble ? { wobble: { base: dir, amp: (spec.wobble.amp * Math.PI) / 180, freq: spec.wobble.freq, age: 0 } } : {}),
       ...(spec.slow ? { slow: spec.slow } : {}),
       ...(spec.hop ? { hop: spec.hop } : {}),
+      ...(spec.curHpRatio ? { curHpRatio: spec.curHpRatio } : {}),
       hitIds: [],
     });
     const born = this.projectiles[this.projectiles.length - 1]!;
@@ -3897,7 +3905,8 @@ export class Sim implements SimView {
       if (!isHittable(u) || u.team === f.team || act.hitIds.includes(u.id)) continue;
       if (!segmentCircle(from, to, u.pos, f.radius + u.radius)) continue;
       act.hitIds.push(u.id);
-      this.damage(u, spec.damage, f.id, isSuper, spec.superSourceId);
+      if (spec.maxHpRatio) this.stitch(f, act, u, spec);
+      else this.damage(u, spec.damage, f.id, isSuper, spec.superSourceId);
       if (u.alive && spec.knockback > 0) this.applyKnockback(u, u.pos.x - to.x, u.pos.y - to.y, spec.knockback, act.dir);
     }
 
@@ -3910,11 +3919,47 @@ export class Sim implements SimView {
       this.events.push({ type: 'rollBounce', unitId: f.id, pos: { ...f.pos }, dir: act.dir });
       return;
     }
+    // BOBBIN 왕복 박음질: 끝까지 갔거나 벽에 닿으면 출발한 자리로 돌아온다
+    if ((blocked || act.remaining <= 1e-6) && act.home && !act.back && f.action === act && dist(f.pos, act.home) > 1e-3) {
+      act.dir = angleOf({ x: act.home.x - f.pos.x, y: act.home.y - f.pos.y });
+      act.remaining = dist(f.pos, act.home);
+      act.back = true;
+      act.hitIds = [];
+      f.facing = act.dir;
+      return;
+    }
     if (blocked || act.remaining <= 1e-6) {
       if (f.action === act) f.action = null;
       if (spec.rollReduce && (f.damageReduceUntilTick ?? 0) > this.tick) f.damageReduceUntilTick = this.tick; // 굴러가기가 끝나면 피해 감소도 끝
       if (spec.waterWalk && circleBlocked(this.grid, f.pos.x, f.pos.y, f.radius)) this.dashLandOnGround(f);
     }
+  }
+
+  /** BOBBIN 궁극기 한 땀: 최대 체력 비율 피해. 진화하면 회복하고, 갈 때 맞은 적을 돌진 최대 거리까지 밀고 간다 */
+  private stitch(f: Fighter, act: DashAction, u: Unit, spec: ShotSpec) {
+    this.damageByRatio(u, u.maxHp * spec.maxHpRatio!, spec.damage, f.id, true, spec.superSourceId);
+    if (!f.evolved || f.fighterId !== 'bobbin' || spec.superSourceId) return;
+    if (!this.isSummon(u)) this.heal(f, Math.round(f.maxHp * EVOLUTION_ABILITY.bobbin.healRatio));
+    if (!u.alive || act.back || !act.home) return;
+    // 옆으로 비켜 맞은 만큼은 그대로 두고 앞으로만 민다. 나보다 조금 앞서가도록 같은 속도로 끌고 간다
+    const c = Math.cos(act.dir);
+    const s = Math.sin(act.dir);
+    const side = -(u.pos.x - act.home.x) * s + (u.pos.y - act.home.y) * c;
+    const along = (u.pos.x - act.home.x) * c + (u.pos.y - act.home.y) * s;
+    const left = spec.range - along;
+    if (left <= 0.05) return;
+    const to = { x: act.home.x + c * spec.range - s * side, y: act.home.y + s * spec.range + c * side };
+    this.pullUnit(u, { ...to, gap: 0.02, speed: act.speed }, this.tick + Math.ceil(left / (act.speed * TICK_DT)) + 1);
+  }
+
+  /** 체력 비율 피해(레벨·진화 배율 없음). 최소 min(1레벨 기본값, 배율 적용)이 있고, 소환물에는 min만 준다 */
+  private damageByRatio(u: Unit, amount: number, min: number, sourceId: EntityId, isSuper: boolean, superSourceId?: FighterId, floor = false) {
+    if (this.isSummon(u)) return this.damage(u, min, sourceId, isSuper, superSourceId);
+    const src = this.getUnit(sourceId);
+    const evo = this.evolveMult(src);
+    const least = floor ? min * powerMult(src?.type === 'fighter' ? src.power : undefined) : 0;
+    // damage()가 진화 배율을 곱하므로 비율분은 미리 나눠 둔다
+    return this.damage(u, Math.max(amount / evo, least), sourceId, isSuper, superSourceId, false);
   }
 
   /**
@@ -4602,7 +4647,8 @@ export class Sim implements SimView {
       this.suppressCharge = true;
       this.damageOrigin = this.getUnit(p.ownerId) ?? null; // 포탑이 준 피해는 포탑 위치로 ARCADE 영역을 판정
     }
-    this.damage(u, amount, sourceId, p.isSuper, p.superSourceId);
+    if (p.curHpRatio) this.damageByRatio(u, u.hp * p.curHpRatio, amount, sourceId, p.isSuper, p.superSourceId, true);
+    else this.damage(u, amount, sourceId, p.isSuper, p.superSourceId);
     this.suppressCharge = false;
     this.damageOrigin = null;
     this.nextHitCrit = false;

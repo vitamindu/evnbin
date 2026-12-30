@@ -90,10 +90,20 @@ function flameTexture(): THREE.Texture {
   return flameTex;
 }
 
+const THREAD_STITCHES = 16;
+interface ThreadView {
+  group: THREE.Group;
+  stitches: THREE.Mesh[];
+  band: THREE.Mesh;
+  needle: THREE.Mesh;
+  home: Vec2;
+}
+
 export class WorkshopFx {
   private fx: Fx[] = [];
   private readonly clay = new Map<string, ClayTile>();
   private readonly tremor = new Map<EntityId, TremorView>();
+  private readonly thread = new Map<EntityId, ThreadView>();
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -121,6 +131,7 @@ export class WorkshopFx {
     if (p.bird) return { obj: this.buildBird(color, p.bird.aoeRadius), lift: 1.0 };
     if (p.clay) return { obj: this.buildClay(color, p.radius), lift: p.radius + 0.06 };
     if (p.gear || (ownerId === 'cog' && !p.isSuper)) return { obj: this.buildGear(color, p.radius), lift: 0.6 };
+    if (p.curHpRatio) return { obj: this.buildScissors(color, p.radius), lift: 0.7 };
     if (p.curve) return { obj: this.buildLight(color, p.radius), lift: 0.7 };
     return null;
   }
@@ -159,6 +170,77 @@ export class WorkshopFx {
     g.userData.spin = 13;
     g.userData.dispose = () => disposeTree(g);
     return g;
+  }
+
+  /** BOBBIN 재단 가위: 앞으로 날아가며 두 날이 싹둑거린다. 날과 손잡이 모두 팀 색 */
+  private buildScissors(color: string, r: number): THREE.Group {
+    const g = new THREE.Group();
+    const k = r / 0.25;
+    for (const s of [-1, 1]) {
+      const half = new THREE.Group();
+      half.name = s < 0 ? 'bladeL' : 'bladeR';
+      const blade = part(new THREE.ConeGeometry(0.085, 0.62, 4).rotateZ(-Math.PI / 2).scale(1, 0.45, 1), toon(light(color, 0.55).getStyle()));
+      blade.position.set(0.3, 0, s * 0.03);
+      const arm = part(new THREE.CapsuleGeometry(0.04, 0.2, 4, 8).rotateZ(Math.PI / 2), toon(color));
+      arm.position.set(-0.12, 0, -s * 0.04);
+      const loop = part(new THREE.TorusGeometry(0.12, 0.045, 8, 18).rotateX(Math.PI / 2), toon(color));
+      loop.position.set(-0.34, 0, -s * 0.13);
+      half.add(blade, arm, loop);
+      g.add(half);
+    }
+    const halo = new THREE.Mesh(flatDisc(0.36, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false }));
+    halo.position.y = -0.05;
+    g.add(halo);
+    g.scale.setScalar(k);
+    g.userData.heading = true;
+    g.userData.dispose = () => disposeTree(g);
+    return g;
+  }
+
+  // ───────────── BOBBIN ─────────────
+
+  /** 왕복 박음질: 출발한 자리와 몸 사이에 팀 색 실(땀)을 잇고 앞에 바늘을 띄운다. home이 없으면 치운다 */
+  syncThread(id: EntityId, home: Vec2 | null, pos: Vec2, dir: number, color: string) {
+    let v = this.thread.get(id);
+    if (!home) {
+      if (v) {
+        this.thread.delete(id);
+        disposeTree(v.group);
+      }
+      return;
+    }
+    if (!v) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color });
+      const stitches: THREE.Mesh[] = [];
+      for (let i = 0; i < THREAD_STITCHES; i++) {
+        const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.24, 3, 8).rotateZ(Math.PI / 2), mat);
+        stitches.push(m);
+        group.add(m);
+      }
+      const band = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.2, depthWrite: false }));
+      band.position.y = 0.05;
+      const needle = part(new THREE.ConeGeometry(0.09, 1.1, 10).rotateZ(-Math.PI / 2), toon(light(color, 0.6).getStyle()));
+      group.add(band, needle);
+      this.scene.add(group);
+      v = { group, stitches, band, needle, home: { ...home } };
+      this.thread.set(id, v);
+    }
+    const dx = pos.x - home.x;
+    const dy = pos.y - home.y;
+    const l = Math.hypot(dx, dy);
+    v.group.position.set(home.x, 0, home.y);
+    if (l > 0.05) v.group.rotation.y = -Math.atan2(dy, dx);
+    v.stitches.forEach((m, i) => {
+      const x = 0.2 + i * 0.42;
+      m.visible = x < l;
+      m.position.set(x, 0.12 + (i % 2) * 0.05, 0);
+    });
+    v.band.scale.x = Math.max(0.01, l);
+    v.band.position.x = l / 2;
+    const forward = Math.cos(dir) * dx + Math.sin(dir) * dy >= 0;
+    v.needle.position.set(l + (forward ? 0.85 : -0.85), 0.6, 0);
+    v.needle.rotation.y = forward ? 0 : Math.PI;
   }
 
   /** BEACON 빛줄기 한 발: 앞이 뾰족한 빛 조각 + 꼬리 */
@@ -256,6 +338,12 @@ export class WorkshopFx {
   /** 매 프레임: 구르기·날갯짓·진행 방향. vel은 마지막 틱의 이동량 */
   animateShot(obj: THREE.Object3D, move: Vec2, moved: number, t: number, dt: number) {
     if (obj.userData.heading && Math.hypot(move.x, move.y) > 1e-3) obj.rotation.y = -Math.atan2(move.y, move.x);
+    const bl = obj.getObjectByName('bladeL');
+    if (bl) {
+      const open = 0.12 + 0.3 * Math.abs(Math.sin(t * 16));
+      bl.rotation.y = open;
+      obj.getObjectByName('bladeR')!.rotation.y = -open;
+    }
     const ball = obj.getObjectByName('clayBall');
     if (ball) {
       ball.rotation.z -= moved * 3.2;
@@ -633,6 +721,8 @@ export class WorkshopFx {
     this.clay.clear();
     for (const v of this.tremor.values()) disposeTree(v.group);
     this.tremor.clear();
+    for (const v of this.thread.values()) disposeTree(v.group);
+    this.thread.clear();
   }
 }
 

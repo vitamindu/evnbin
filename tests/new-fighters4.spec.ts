@@ -24,7 +24,7 @@ async function placeDummies(page: Page, at: { x: number; y: number }[]) {
   }, at);
 }
 
-async function start(page: Page, id: 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog', dummies: { x: number; y: number }[]) {
+async function start(page: Page, id: 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog' | 'bobbin', dummies: { x: number; y: number }[]) {
   await openBattle(page, id);
   const { spot } = idleDummyWithSpot();
   await teleport(page, spot.x, spot.y);
@@ -187,11 +187,42 @@ test('COG: 톱니가 갈라지고, 태엽을 감을수록 단계 표시가 찬�
   await shot(page, testInfo, 'cog-stage3-split.png');
 });
 
-test('신규 5명 카드·상세 화면', async ({ page }, testInfo) => {
+test('BOBBIN: 재단 가위(체력 비율)와 왕복 박음질', async ({ page }, testInfo) => {
+  test.setTimeout(150_000);
+  await start(page, 'bobbin', [{ x: 4, y: 0 }, { x: 0.5, y: -4 }]);
+  await shapes(page, 'attack', 1, 0);
+  await pump(page, 40);
+  await shot(page, testInfo, 'bobbin-aim.png');
+  await noAim(page);
+  await attack(page, 1, 0);
+  await pump(page, 270);
+  await shot(page, testInfo, 'bobbin-attack.png');
+  await pump(page, 500);
+  const hit = await page.evaluate(() => (window as QaWindow).__qa!.events.filter((e) => e.type === 'hit').map((e) => (e as { damage: number }).damage));
+  expect(hit).toEqual([2100]); // 6000 × 35%
+  await setSuperCharge(page, 1);
+  await shapes(page, 'super', 1, 0);
+  await pump(page, 40);
+  await shot(page, testInfo, 'bobbin-aim-super.png');
+  await noAim(page);
+  const from = await page.evaluate(() => ({ ...(window as QaWindow).__fgBattle!.player.pos }));
+  await superAt(page, 1, 0);
+  await pump(page, 330);
+  await shot(page, testInfo, 'bobbin-super-out.png');
+  await pump(page, 420);
+  await shot(page, testInfo, 'bobbin-super-back.png');
+  await pump(page, 700);
+  await shot(page, testInfo, 'bobbin-super-end.png');
+  const to = await page.evaluate(() => ({ ...(window as QaWindow).__fgBattle!.player.pos }));
+  expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeLessThan(0.02);
+  expect(await count(page, 'hit')).toBe(3);
+});
+
+test('신규 6명 카드·상세 화면', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await gotoLobby(page);
   await page.locator('.side-btn[data-btn="fighters"]').tap();
-  const list = [['tremor', 'TREMOR', '탱커'], ['kiln', 'KILN', '딜러'], ['bellows', 'BELLOWS', '서포터'], ['beacon', 'BEACON', '딜러'], ['cog', 'COG', '딜러']] as const;
+  const list = [['tremor', 'TREMOR', '탱커'], ['kiln', 'KILN', '딜러'], ['bellows', 'BELLOWS', '서포터'], ['beacon', 'BEACON', '딜러'], ['cog', 'COG', '딜러'], ['bobbin', 'BOBBIN', '딜러']] as const;
   for (const [id, name, group] of list) {
     const card = page.locator(`.fcard[data-fighter="${id}"]`);
     await card.scrollIntoViewIfNeeded();

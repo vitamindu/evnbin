@@ -87,4 +87,31 @@ describe.each([40, 100])('단방향 지연 %ims', (latencyMs) => {
     expect(max).toBeCloseTo(2.5, 1);
     expect(back).toBeLessThan(0.1);
   });
+
+  it('왕복 돌진(BOBBIN)은 끝까지 갔다가 끊김 없이 출발한 자리로 돌아온다', () => {
+    const { spot, dir } = openRun(8);
+    const c = Math.cos(dir);
+    const s = Math.sin(dir);
+    const r = runOnline({
+      fighter: 'bobbin', latencyMs, durationMs: 3000,
+      script: [{ atMs: 800, type: 'super', aim: { x: c, y: s } }],
+      setup: (_m, me, foe) => {
+        me.pos = { ...spot };
+        me.superCharge = 1;
+        foe.pos = { ...foe.spawn };
+      },
+    });
+    const along = r.frames.map((f) => (f.shown.x - spot.x) * c + (f.shown.y - spot.y) * s);
+    expect(Math.max(...along)).toBeGreaterThan(5.5);
+    expect(Math.max(...along)).toBeLessThan(6.1);
+    expect(along.at(-1)!).toBeCloseTo(0, 1);
+    // 방향은 딱 한 번만 바뀐다(갔다가 튀거나 다시 나가지 않는다)
+    const top = along.indexOf(Math.max(...along));
+    let wrong = 0;
+    along.forEach((a, i) => {
+      if (i && (i <= top ? along[i - 1]! - a : a - along[i - 1]!) > 0.05) wrong++;
+    });
+    expect(wrong).toBe(0);
+    expect(maxStep(r.frames.filter((f) => f.ms > 300))).toBeLessThan(0.6);
+  });
 });

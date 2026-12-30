@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog' | 'bobbin';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -73,6 +73,8 @@ export interface AttackDef {
   name: string;
   description: string;
   kind: AttackKind;
+  /** BOBBIN: 대상 현재 체력의 이 비율만큼 피해(레벨·진화 배율 없음). damage는 최소 피해이자 소환물에게 주는 고정 피해 */
+  curHpRatio?: number;
   /** 투사체(또는 판정) 1개당 피해량 */
   damage: number;
   /** 한 번 공격에 나가는 투사체 수 */
@@ -221,6 +223,10 @@ export interface SuperDef {
   unstoppable?: boolean;
   description: string;
   kind: SuperKind;
+  /** BOBBIN: 대상 최대 체력의 이 비율만큼 피해(레벨·진화 배율 없음). damage는 소환물에게 주는 고정 피해 */
+  maxHpRatio?: number;
+  /** dash(BOBBIN): 끝까지 가거나 벽에 닿으면 출발한 자리로 돌아온다. 갈 때·올 때 따로 맞는다 */
+  roundTrip?: boolean;
   damage: number;
   count: number;
   /** spread: 전체 퍼짐 각도(도) */
@@ -1161,7 +1167,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 3,
       spreadDeg: 120,
       burstInterval: 0.1,
-      range: 1.9,
+      range: 2.66, // 3.1.0: ×1.4(1.9 → 2.66)
       projectileSpeed: 0,
       ammo: 3,
       reload: 1,
@@ -1544,7 +1550,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 1,
       spreadDeg: 120,
       burstInterval: 0,
-      range: 2.4,
+      range: 3.36, // 3.1.0: ×1.4(2.4 → 3.36)
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.2,
@@ -1982,6 +1988,48 @@ export const FIGHTERS: readonly FighterDef[] = [
       leapTime: 0.5,
       // 1단계부터 이동 속도 1.6 × 1.65 = 2.64(전과 같음)
       upgrade: { max: 3, speedMult: 1.65, range: 8.5 },
+    },
+  },
+  {
+    id: 'bobbin',
+    model: { type: 'primitive' },
+    name: 'BOBBIN',
+    group: 'dealer',
+    tagline: '길이가 안 맞네? 딱 맞게 잘라 줄게.',
+    palette: { primary: '#2f8f83', secondary: '#f2e8d5', accent: '#e8577e', skin: '#e3b08c', dark: '#2a2035' },
+    hp: 3400, // 11레벨 6800
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Shear Cut',
+      description: '재단 가위를 던져 적의 현재 체력 35%만큼 잘라 내요. 체력이 많은 적일수록 아파요.',
+      kind: 'spread',
+      curHpRatio: 0.35,
+      damage: 600, // 최소 피해(11레벨 1200)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 7,
+      projectileSpeed: 11,
+      projectileRadius: 0.25,
+      ammo: 3,
+      reload: 1.7,
+      superChargePerHit: 0.2,
+      windupSec: 0.1,
+    },
+    super: {
+      name: 'Back Stitch',
+      description: '바늘처럼 돌진했다가 출발한 자리로 돌아와요. 갈 때와 올 때 각각 최대 체력 20%만큼 피해를 줘요.',
+      kind: 'dash',
+      maxHpRatio: 0.2,
+      roundTrip: true,
+      damage: 600, // 소환물에게 주는 고정 피해(11레벨 1200)
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 12,
+      range: 6,
+      breaksWalls: false,
+      knockback: 0,
     },
   },
 ];

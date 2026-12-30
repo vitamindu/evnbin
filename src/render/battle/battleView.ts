@@ -1457,6 +1457,11 @@ export class BattleView {
       v.model.root.rotation.y = yawOf(lerpAngle(v.facingPrev, v.facingCurr, Math.min(1, alpha * 1.5)));
       v.model.root.visible = !v.hidden;
       if (v.unit.type === 'fighter' && v.unit.fighterId === 'boomer') this.updateSpin(v, t);
+      if (v.unit.type === 'fighter') {
+        const act = v.unit.action;
+        const home = v.unit.alive && !v.hidden && act?.kind === 'dash' && act.home ? act.home : null;
+        this.shop.syncThread(v.unit.id, home, { x, y }, home && act?.kind === 'dash' ? act.dir : 0, this.shotColor(v.unit));
+      }
       if (v.unit.type === 'fighter' && (v.unit.fighterId === 'tremor' || v.unit.drumUntilTick !== undefined)) {
         const u = v.unit;
         const wind = Math.max(1, (getFighter('tremor').attack.windupSec ?? 0.3) * 30);

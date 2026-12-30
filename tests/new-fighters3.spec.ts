@@ -421,10 +421,10 @@ test('조준 표시 TUNER: 120도 부채꼴(음파 3.4), 치유파 부채꼴 7',
   expect(await aimShot(page, testInfo, 'tuner', 'super', { x: 1, y: 0 }, 'aim-tuner-super.png')).toBe('wave:7');
 });
 
-test('조준 표시 BASTION: 부채꼴 1.9, 궁극기(방패)는 즉발이라 조준 모양 없음', async ({ page }, testInfo) => {
+test('조준 표시 BASTION: 부채꼴 2.66, 궁극기(방패)는 즉발이라 조준 모양 없음', async ({ page }, testInfo) => {
   await openBattle(page, 'bastion');
   await standByDummy(page);
-  expect(await aimShot(page, testInfo, 'bastion', 'attack', { x: 1, y: 0 }, 'aim-bastion-attack.png')).toBe('melee:1.9');
+  expect(await aimShot(page, testInfo, 'bastion', 'attack', { x: 1, y: 0 }, 'aim-bastion-attack.png')).toBe('melee:2.66');
   expect(await aimShot(page, testInfo, 'bastion', 'super', { x: 1, y: 0 }, 'aim-bastion-super.png')).toBe('guard:0');
   // 실제 입력: 궁극기 버튼을 누르는 순간 조준 없이 바로 발동한다
   await setSuperCharge(page, 1);

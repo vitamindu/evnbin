@@ -22,9 +22,9 @@ describe('BASTION 스탯·분류', () => {
     expect(BASTION.moveSpeed).toBeLessThanOrEqual(2.5);
     expect(A.kind).toBe('melee');
     expect(A.count).toBeGreaterThanOrEqual(2);
-    expect(A.range).toBeLessThanOrEqual(2.5); // 짧은 사거리
+    expect(A.range).toBeLessThanOrEqual(3); // 짧은 사거리
     expect(A.spreadDeg).toBe(120);
-    expect(A.range).toBe(1.9);
+    expect(A.range).toBe(2.66);
     expect(A.damage).toBe(300);
     expect(S.kind).toBe('guard');
     expect(G.reduce).toBe(0.6);

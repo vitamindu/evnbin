@@ -276,9 +276,9 @@ export function createFighterDetailScreen(ctx: AppContext) {
       statRow('체력', f.hp, statMax('hp'), String(hp)),
       statRow(
         '피해량',
-        (a.damageFar ?? a.damage) * a.count,
+        a.curHpRatio ? a.curHpRatio * 4000 : (a.damageFar ?? a.damage) * a.count,
         statMax('damage'),
-        dFar ? `${d}–${dFar}` : a.count > 1 ? `${d} × ${a.count}` : String(d),
+        a.curHpRatio ? `체력 ${Math.round(a.curHpRatio * 100)}%` : dFar ? `${d}–${dFar}` : a.count > 1 ? `${d} × ${a.count}` : String(d),
       ),
       statRow('사거리', a.range, statMax('range'), rangeLabel(a.range)),
       statRow('이동 속도', f.moveSpeed, statMax('speed'), speedLabel(f.moveSpeed)),

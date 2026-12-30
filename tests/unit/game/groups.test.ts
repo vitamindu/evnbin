@@ -37,15 +37,15 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     expect(hasMobilitySkill(f('tuner'))).toBe(false);
   });
 
-  it('분류별 목록(파이터 36명: TREMOR·KILN·BELLOWS·BEACON·COG 추가)', () => {
+  it('분류별 목록(파이터 37명: BOBBIN·TREMOR·KILN·BELLOWS·BEACON·COG 추가)', () => {
     const by = (g: string) => FIGHTERS.filter((f) => f.group === g).map((f) => f.id);
     expect(by('tank')).toEqual(['boulder', 'grizzle', 'bastion', 'cask', 'tremor']);
-    expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare', 'mite', 'arcade', 'mortar', 'boomer', 'mist', 'flint', 'parcel', 'kiln', 'beacon', 'cog']);
+    expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare', 'mite', 'arcade', 'mortar', 'boomer', 'mist', 'flint', 'parcel', 'kiln', 'beacon', 'cog', 'bobbin']);
     expect(by('fighter')).toEqual(['rivet', 'chainer', 'velika', 'slugger']); // CHAINER는 패치로 암살자에서 인파이터로, VELIKA는 새 인파이터(결투사형)
     expect(by('support')).toEqual(['tuner', 'dune', 'volta', 'bellows']);
     expect(by('assassin')).toEqual(['reaper', 'fister', 'karia']);
-    expect(FIGHTERS).toHaveLength(36);
-    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(36);
+    expect(FIGHTERS).toHaveLength(37);
+    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(37);
   });
 
   it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·KARIA)', () => {

@@ -118,6 +118,8 @@ export interface DashState {
   passWall: boolean;
   /** KARIA: 끝난 자리가 벽 안이면 지나온 길로 물러난다 */
   queen: boolean;
+  /** BOBBIN 왕복 돌진: 끝나면 이 자리로 돌아온다(돌아오는 중이면 없음) */
+  home?: Vec2;
 }
 
 export function dashStateOf(f: Fighter): DashState | null {
@@ -126,7 +128,7 @@ export function dashStateOf(f: Fighter): DashState | null {
   if (a.kind === 'chainDash') return { dir: a.dir, remaining: a.remaining, speed: a.speed, waterWalk: false, breaksWalls: false, passWall: false, queen: false };
   if (a.kind === 'queenDash') return { dir: a.dir, remaining: a.remaining, speed: a.speed, waterWalk: false, breaksWalls: false, passWall: !!a.passWall, queen: true };
   const spec = shotSpec(getFighter(f.fighterId), a.isSuper ?? true, a.superSourceId);
-  return { dir: a.dir, remaining: a.remaining, speed: a.speed, waterWalk: !!spec.waterWalk, breaksWalls: !!spec.breaksWalls, passWall: false, queen: false };
+  return { dir: a.dir, remaining: a.remaining, speed: a.speed, waterWalk: !!spec.waterWalk, breaksWalls: !!spec.breaksWalls, passWall: false, queen: false, ...(a.home && !a.back ? { home: { ...a.home } } : {}) };
 }
 
 /** 돌진이 막는 곳: 기본은 벽·물·맵 끝, waterWalk는 물 제외, breaksWalls는 부서지는 벽(Tile.Wall) 제외(서버가 지나가며 부순다) */
@@ -164,6 +166,16 @@ export function stepDashTick(grid: Grid, pos: Vec2, radius: number, d: DashState
   }
   d.remaining -= stepLen;
   const done = blocked || d.remaining <= 1e-6;
+  if (done && d.home) {
+    const back = { x: d.home.x - to.x, y: d.home.y - to.y };
+    const l = Math.hypot(back.x, back.y);
+    d.home = undefined;
+    if (l > 1e-3) {
+      d.dir = Math.atan2(back.y, back.x);
+      d.remaining = l;
+      return { pos: to, moved: true, done: false };
+    }
+  }
   if (done && d.passWall && circleBlocked(grid, to.x, to.y, radius)) {
     let p = { ...to };
     for (let i = 0; i < 400 && circleBlocked(grid, p.x, p.y, radius); i++) p = { x: p.x - dx * 0.02, y: p.y - dy * 0.02 };

@@ -169,7 +169,7 @@ test('실제 손가락 입력 경로: SHARD 궁극기 스틱을 끌면 지대 �
 });
 
 test('조준 부채꼴: TUNER·BASTION 기본 공격 120도, TUNER 궁극기 치유파 120도 사거리 7', async ({ page }) => {
-  for (const [id, which, range] of [['tuner', 'attack', 3.4], ['bastion', 'attack', 1.9], ['tuner', 'super', 7]] as const) {
+  for (const [id, which, range] of [['tuner', 'attack', 3.4], ['bastion', 'attack', 2.66], ['tuner', 'super', 7]] as const) {
     expect(getFighter(id)[which].spreadDeg, `${id} ${which} 각도`).toBe(120);
     expect(getFighter(id)[which].range, `${id} ${which} 사거리`).toBe(range);
   }

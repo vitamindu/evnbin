@@ -225,6 +225,7 @@ function fakeModule(): AccountModule {
         bellows: { trophies: 0, power: 1 },
         beacon: { trophies: 0, power: 1 },
         cog: { trophies: 0, power: 1 },
+        bobbin: { trophies: 0, power: 1 },
       },
     };
   };
