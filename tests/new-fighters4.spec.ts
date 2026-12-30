@@ -199,7 +199,7 @@ test('BOBBIN: 재단 가위(체력 비율)와 왕복 박음질', async ({ page }
   await shot(page, testInfo, 'bobbin-attack.png');
   await pump(page, 500);
   const hit = await page.evaluate(() => (window as QaWindow).__qa!.events.filter((e) => e.type === 'hit').map((e) => (e as { damage: number }).damage));
-  expect(hit).toEqual([2100]); // 6000 × 35%
+  expect(hit).toEqual([2400]); // 6000 × 40%
   await setSuperCharge(page, 1);
   await shapes(page, 'super', 1, 0);
   await pump(page, 40);

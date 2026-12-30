@@ -1550,7 +1550,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 1,
       spreadDeg: 120,
       burstInterval: 0,
-      range: 3.36, // 3.1.0: ×1.4(2.4 → 3.36)
+      range: 3.1, // 3.1.1: 3.36 → 3.1
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.2,
@@ -2001,9 +2001,9 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Shear Cut',
-      description: '재단 가위를 던져 적의 현재 체력 35%만큼 잘라 내요. 체력이 많은 적일수록 아파요.',
+      description: '재단 가위를 던져 적의 현재 체력 40%만큼 잘라 내요. 체력이 많은 적일수록 아파요.',
       kind: 'spread',
-      curHpRatio: 0.35,
+      curHpRatio: 0.4, // 3.1.1: 35% → 40%
       damage: 600, // 최소 피해(11레벨 1200)
       count: 1,
       spreadDeg: 0,

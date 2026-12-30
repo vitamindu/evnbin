@@ -26,16 +26,16 @@ const dash = (s: ReturnType<typeof scene>, ticks: number) => {
   run(s.sim, ticks);
 };
 
-describe('BOBBIN 평타: 현재 체력 35%, 최소 1200(11레벨)', () => {
+describe('BOBBIN 평타: 현재 체력 40%, 최소 1200(11레벨)', () => {
   it('확정 수치', () => {
     const d = getFighter('bobbin');
-    expect([d.hp * 2, d.attack.damage * 2, d.attack.curHpRatio, d.super.maxHpRatio, d.super.range]).toEqual([6800, 1200, 0.35, 0.2, 6]);
+    expect([d.hp * 2, d.attack.damage * 2, d.attack.curHpRatio, d.super.maxHpRatio, d.super.range]).toEqual([6800, 1200, 0.4, 0.2, 6]);
   });
   it('비율 피해는 레벨·진화와 상관없이 같다', () => {
     for (const o of [{}, { power: 11 }, { power: 11, evolved: true }]) {
       const s = scene([[7, 7.5]], o);
       fire(s);
-      expect(lost(s.foes[0]!)).toBe(1960); // 5600 × 0.35
+      expect(lost(s.foes[0]!)).toBe(2240); // 5600 × 0.4
     }
   });
   it('체력이 적으면 최소 피해(1레벨 600, 11레벨 1200, 진화 +10%)', () => {
