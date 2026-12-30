@@ -27,15 +27,15 @@ describe('확정 수치(11레벨, 데이터는 절반)', () => {
     expect(v('tremor')).toEqual([10800, 2200, 0]);
     expect(v('kiln')).toEqual([6800, 2100, 0]);
     expect(v('bellows')).toEqual([7200, 560, 1200]);
-    expect(v('beacon')).toEqual([5000, 1400, 5000]);
+    expect(v('beacon')).toEqual([5000, 1250, 5000]);
     expect(v('cog')).toEqual([7400, 2200, 2000]);
     expect(EVOLUTION_ABILITY.kiln.landDamage * 2).toBe(2300);
   });
 });
 
 describe('TREMOR', () => {
-  it('평타: 선딜 0.3초 뒤 반경 1.5를 벽 너머까지 친다. 동작 사건도 그때 나온다', () => {
-    const { sim, me, foes } = scene('tremor', [[5.2, 7.5], [6.5, 7.5]], { walls: [[4, 7], [4, 8]] });
+  it('평타: 선딜 0.3초 뒤 반경 3을 벽 너머까지 친다. 동작 사건도 그때 나온다', () => {
+    const { sim, me, foes } = scene('tremor', [[6, 7.5], [9, 7.5]], { walls: [[4, 7], [4, 8]] });
     const early = [...tick(sim, { [me.id]: attack(null) }), ...run(sim, 7)];
     expect(ofType(early, 'attack')).toHaveLength(0);
     const ev = run(sim, 4);
@@ -43,7 +43,7 @@ describe('TREMOR', () => {
     expect(dmg(sim, foes[0]!)).toBe(1100);
     expect(dmg(sim, foes[1]!)).toBe(0);
   });
-  it('궁극기: 반경 2.5 적을 끌어당기기만 하고 피해는 없다. 기본은 피해 감소 없음', () => {
+  it('궁극기: 반경 3.25 적을 끌어당기기만 하고 피해는 없다. 기본은 피해 감소 없음', () => {
     for (const evolved of [false, true]) {
       const { sim, me, foes } = scene('tremor', [[6.2, 7.5]], { evolved });
       me.superCharge = 1;
@@ -187,13 +187,13 @@ describe('BEACON', () => {
       return {};
     });
     expect(wide).toBeGreaterThan(2);
-    expect(dmg(sim, foes[0]!)).toBe(2100);
+    expect(dmg(sim, foes[0]!)).toBe(1875);
   });
   it('가까이 있는 적은 가운데 줄기만 맞는다', () => {
     const { sim, me, foes } = scene('beacon', [[7.5, 7.5]]);
     tick(sim, { [me.id]: attack(right) });
     run(sim, 40);
-    expect(dmg(sim, foes[0]!)).toBe(700);
+    expect(dmg(sim, foes[0]!)).toBe(625);
   });
   it('새: 이동 입력으로 조종하고 본체는 못 움직인다. 다시 눌러도 안 터지고, 벽에 닿으면 그 벽만 부순다', () => {
     const { sim, me, foes } = scene('beacon', [[9, 11]], { walls: [[7, 11], [7, 12]] });

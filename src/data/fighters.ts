@@ -1791,7 +1791,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       count: 1,
       spreadDeg: 360,
       burstInterval: 0,
-      range: 1.5, // 3.0.2: 반경 절반(3 → 1.5)
+      range: 3, // 3.0.3: 1.5 → 3(2배)
       projectileSpeed: 0,
       ammo: 3,
       reload: 1.7,
@@ -1807,10 +1807,10 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 360,
       burstInterval: 0,
       projectileSpeed: 0,
-      range: 2.5,
+      range: 3.25, // 3.0.3: 2.5 → 3.25(×1.3)
       breaksWalls: false,
       knockback: 0,
-      drum: { radius: 2.5, pullSec: 0.7, speed: 7 },
+      drum: { radius: 3.25, pullSec: 0.7, speed: 7 },
     },
   },
   {
@@ -1910,12 +1910,12 @@ export const FIGHTERS: readonly FighterDef[] = [
       name: 'Triple Beam',
       description: '빛 세 줄기가 벌어졌다가 조준한 곳에서 모여요. 모인 곳에서 맞히면 가장 아파요.',
       kind: 'converge',
-      damage: 700, // 11레벨 1400
+      damage: 625, // 11레벨 1250(3.0.3: 1400 → 1250)
       count: 3,
       spreadDeg: 0,
       burstInterval: 0,
       range: 8.5,
-      projectileSpeed: 11,
+      projectileSpeed: 10, // 3.0.3: 11 → 10
       projectileRadius: 0.13, // 3.0.2: 빛줄기 크기 축소(0.2 → 0.13)
       ammo: 3,
       reload: 1.9,
