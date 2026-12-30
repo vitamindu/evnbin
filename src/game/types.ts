@@ -201,7 +201,7 @@ export type FighterAction =
   | { kind: 'morph'; endTick: number }
   /** MASQUE 스킬: 서서 겨누는 중(기절·넉백이면 취소). fireTick에 발사 */
   | { kind: 'cast'; dir: number; startTick: number; fireTick: number }
-  | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number; superSourceId?: FighterId; /** 뛰기 전 준비 중(맞을 수 있다). 값 = 끊기면 돌려줄 게이지 */ windup?: number };
+  | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number; superSourceId?: FighterId; /** 뛰기 전 준비 중(맞을 수 있지만 저지 불가) */ windup?: true };
 
 export interface Dummy extends UnitBase {
   type: 'dummy';

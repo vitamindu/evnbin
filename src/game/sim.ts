@@ -79,7 +79,7 @@ import {
   fighterRadius,
   secToTicks,
 } from './rules';
-import { isHittable } from './status';
+import { isHittable, isUnstoppable } from './status';
 import {
   type Ball,
   TICK_DT,
@@ -2175,6 +2175,7 @@ export class Sim implements SimView {
       this.suppressCharge = false;
       if (!this.isSummon(u)) hits++;
       if (this.over || !u.alive) continue;
+      if (isUnstoppable(u)) continue;
       if (stun) {
         const untilTick = this.tick + secToTicks(EVOLUTION_ABILITY.snare.stunSec);
         u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, untilTick);
@@ -2898,7 +2899,7 @@ export class Sim implements SimView {
       this.damage(u, fixed + Math.round(u.maxHp * params.maxHpDamage), w.ownerId, true, undefined, false);
       if (this.over) continue;
       if (u.type === 'fighter') {
-        if (!u.alive) continue;
+        if (!u.alive || isUnstoppable(u)) continue;
         u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, stunUntil);
         this.breakAction(u);
         u.moving = false;
@@ -3066,7 +3067,6 @@ export class Sim implements SimView {
     this.endMorph(f);
     this.startAttack(f, def, true, aim);
     f.superCharge = charge;
-    if (f.action?.kind === 'leap' && f.action.windup !== undefined) f.action.windup = charge;
   }
 
   // ───────────── MASQUE ─────────────
@@ -3108,6 +3108,7 @@ export class Sim implements SimView {
       this.damage(u, kit.damage, f.id, false);
       if (!recent || !u.alive || this.isSummon(u)) continue;
       const until = this.tick + secToTicks(kit.rootSec);
+      if (isUnstoppable(u)) continue;
       if (u.type === 'fighter') u.rootedUntilTick = Math.max(u.rootedUntilTick ?? 0, until);
       else u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, until); // 허수아비는 멈춰 선다
       this.events.push({ type: 'root', unitId: u.id, untilTick: until });
@@ -3368,7 +3369,7 @@ export class Sim implements SimView {
     if (owner?.type !== 'fighter') return;
     const kit = getFighter(owner.fighterId).elementKit;
     if (!kit) return;
-    if (element === 'water' && u.type === 'fighter' && u.alive) {
+    if (element === 'water' && u.type === 'fighter' && u.alive && !isUnstoppable(u)) {
       const rootTicks = secToTicks(effectiveRootSec(owner, kit.water.rootSec));
       const rootUntil = this.tick + rootTicks;
       u.rootedUntilTick = Math.max(u.rootedUntilTick ?? 0, rootUntil);
@@ -3502,7 +3503,6 @@ export class Sim implements SimView {
     u.heldBurst = undefined; // 기절·속박 등 진짜 끊기는 넉백 중이던 연사도 버린다
     const a = u.action;
     if (!a || a.kind === 'pull') return;
-    if (a.kind === 'leap' && a.windup !== undefined) u.superCharge = Math.max(u.superCharge, a.windup); // 뛰기 전에 끊겼다: 게이지를 돌려준다
     if (a.kind === 'dash' && a.unstoppable) return; // CASK 굴러가기: 기절·속박에도 계속
     const def = getFighter(u.fighterId);
     const kit = def.hookKit;
@@ -3537,6 +3537,7 @@ export class Sim implements SimView {
 
   /** 기절을 건다(진행 중인 행동은 끊긴다. 끌려가기는 예외) */
   private stunUnit(u: Unit, sec: number) {
+    if (isUnstoppable(u)) return;
     const untilTick = this.tick + secToTicks(sec);
     u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, untilTick);
     if (u.type === 'fighter') {
@@ -4298,7 +4299,7 @@ export class Sim implements SimView {
     const to = this.findLanding(from, raw, f.radius);
     const ticks = Math.max(1, secToTicks(spec.leapTime));
     const start = this.tick + secToTicks(spec.windupSec ?? 0);
-    f.action = { kind: 'leap', from, to, startTick: start, endTick: start + ticks, ...(spec.windupSec ? { windup: 1 } : {}), ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+    f.action = { kind: 'leap', from, to, startTick: start, endTick: start + ticks, ...(spec.windupSec ? { windup: true as const } : {}), ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
     f.moving = false;
     f.inBush = false;
 
@@ -4965,7 +4966,7 @@ export class Sim implements SimView {
     if (owner?.type === 'fighter' && owner.evolved) this.evolveOnProjectileHit(owner, p, u);
     if (p.element) this.applyQueenElement(owner, p.element, u);
     if (p.chainSkill) {
-      if (u.type === 'fighter') {
+      if (u.type === 'fighter' && !isUnstoppable(u)) {
         const untilTick = this.tick + secToTicks(getFighter('chainer').chainKit!.stunDuration);
         u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, untilTick);
         this.breakAction(u);
@@ -5238,7 +5239,7 @@ export class Sim implements SimView {
 
   /** 밀리지도 끌리지도 않는 상태·유닛 */
   private immovable(u: Unit): boolean {
-    if (u.type === 'fighter') return u.action?.kind === 'dash' || u.action?.kind === 'pull';
+    if (u.type === 'fighter') return isUnstoppable(u) || u.action?.kind === 'dash' || u.action?.kind === 'pull';
     return this.isSentry(u) || u.behavior === 'cabinet';
   }
 

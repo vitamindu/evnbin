@@ -5,6 +5,11 @@ export function isAirborne(u: Unit): boolean {
   return u.type === 'fighter' && ((u.action?.kind === 'leap' && u.action.windup === undefined) || u.action?.kind === 'cageLeap');
 }
 
+/** 저지 불가: 기절·속박·넉백·끌어당김이 걸리지 않는다(피해는 받는다). KINGER 궁극기 준비 중 */
+export function isUnstoppable(u: Unit): boolean {
+  return u.type === 'fighter' && u.action?.kind === 'leap' && u.action.windup === true;
+}
+
 /** 지금 피해를 받을 수 있는가(살아 있고 공중·KINGER 변신 모션이 아님) */
 export function isHittable(u: Unit): boolean {
   return u.alive && !isAirborne(u) && !(u.type === 'fighter' && u.action?.kind === 'morph');

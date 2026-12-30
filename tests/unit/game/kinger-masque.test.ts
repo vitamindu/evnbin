@@ -193,18 +193,32 @@ describe('3.2.1 KINGER 손질', () => {
     expect(s.sim.souls).toHaveLength(1);
     expect(s.me.morph).toBeUndefined();
   });
-  it('궁극기 준비 중에는 맞을 수 있고, 기절하면 끊기며 게이지를 돌려받는다', () => {
-    const s = scene('kinger', []);
+  it('궁극기는 저지 불가: 준비 중에 피해는 받지만 기절·넉백에 끊기지 않는다', () => {
+    const s = scene('kinger', [[12, 7.5]]);
+    const x = s.me.pos.x;
     s.me.superCharge = 1;
     tick(s.sim, { [s.me.id]: superIn(right) });
     expect(isHittable(s.me)).toBe(true);
-    (s.sim as unknown as { stunUnit(u: Fighter, sec: number): void }).stunUnit(s.me, 0.2);
-    expect(s.me.action).toBeNull();
-    expect(s.me.superCharge).toBe(1);
-    step(s, {}, 10);
-    tick(s.sim, { [s.me.id]: superIn(right) });
+    const api = s.sim as unknown as { stunUnit(u: Fighter, sec: number): void; applyKnockback(u: Fighter, x: number, y: number, d: number, dir: number): void };
+    api.stunUnit(s.me, 1);
+    api.applyKnockback(s.me, -1, 0, 3, 0);
     step(s, {}, 12);
     expect(isHittable(s.me)).toBe(false);
+    step(s, {}, 14);
+    expect(s.me.pos.x).toBeCloseTo(x + 3.5, 1);
+    expect(s.me.stunnedUntilTick ?? 0).toBe(0);
+  });
+  it('궁극기로 지나가는 길에 있는 영혼은 거두지 않는다', () => {
+    const s = scene('kinger', [[5, 7.5]]);
+    makeSoul(s);
+    step(s, {}, 2);
+    expect(s.sim.souls[0]!.ready).toBe(true);
+    s.me.superCharge = 1;
+    tick(s.sim, { [s.me.id]: superIn(right) });
+    step(s, {}, 40);
+    expect(s.me.pos.x).toBeCloseTo(7, 1);
+    expect(s.sim.souls).toHaveLength(1);
+    expect(s.me.morph).toBeUndefined();
   });
 });
 
