@@ -853,36 +853,26 @@ img {
   color: #dbe3ff;
 }
 .stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 12px 8px;
+}
+.stat {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 20px;
-}
-.stat-row {
-  display: grid;
-  grid-template-columns: 104px 1fr 132px;
   align-items: center;
-  gap: 12px;
-  font-size: 19px;
+  gap: 4px;
+  white-space: nowrap;
+}
+.stat + .stat {
+  border-left: 2px solid rgba(255, 255, 255, 0.12);
 }
 .stat-label {
-  color: #dfe6ff;
+  font-size: 16px;
+  color: var(--muted);
 }
 .stat-value {
-  text-align: right;
-}
-.stat-bar {
-  height: 18px;
-  border-radius: 9px;
-  background: #0a1036;
-  border: 2px solid var(--ink);
-  overflow: hidden;
-}
-.stat-bar > i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(color-mix(in srgb, var(--c) 55%, white), var(--c));
-  border-radius: 7px;
+  font-size: 23px;
 }
 .abilities {
   display: flex;
@@ -890,30 +880,50 @@ img {
   gap: 12px;
 }
 .ability {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 18px 14px;
-  border-left: 10px solid var(--c);
+  display: grid;
+  grid-template-columns: 84px 1fr 22px;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 60px;
+  padding: 10px 16px;
+  text-align: left;
+  border-left: 10px solid color-mix(in srgb, var(--c) 75%, white);
 }
-.ab-super {
+.ability.ab-super {
   border-left-color: var(--yellow);
 }
 .ability-kind {
-  font-size: 15px;
-  color: var(--c);
+  font-size: 17px;
+  color: color-mix(in srgb, var(--c) 45%, white);
 }
 .ab-super .ability-kind {
   color: var(--yellow);
 }
 .ability-name {
-  font-size: 26px;
+  font-size: 24px;
+}
+.ability-more {
+  width: 22px;
+  height: 22px;
+  opacity: 0.7;
+  transform: rotate(90deg);
+}
+.ability.is-open .ability-more {
+  transform: rotate(-90deg);
 }
 .ability-desc {
-  margin: 2px 0 0;
-  font-size: 17px;
-  line-height: 1.25;
+  display: none;
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  font-size: 18px;
+  line-height: 1.3;
   color: #cfd8ff;
+}
+.ability.is-open .ability-desc {
+  display: block;
+}
+.growth .mastery-bar {
+  padding-top: 2px;
 }
 .detail-hit {
   position: absolute;

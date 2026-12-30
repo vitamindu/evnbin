@@ -165,6 +165,18 @@ test('KINGER·MASQUE 카드·상세 화면', async ({ page }, testInfo) => {
     await expect(page.locator('.detail-name')).toHaveText(name);
     await page.waitForTimeout(900);
     await shot(page, testInfo, `card-${id}.png`);
+    // 모두 한 화면에 들어오고, 누른 줄의 설명만 펼쳐진다
+    const rows = page.locator('.detail .ability');
+    for (let i = 0; i < (await rows.count()); i++) {
+      await rows.nth(i).tap();
+      await expect(page.locator('.detail .ability-desc:visible')).toHaveCount(1);
+      const bottom = await rows.last().evaluate((e) => e.getBoundingClientRect().bottom);
+      expect(bottom).toBeLessThanOrEqual(800);
+    }
+    await rows.first().tap();
+    await shot(page, testInfo, `card-${id}-open.png`);
+    await rows.first().tap();
+    await expect(page.locator('.detail .ability-desc:visible')).toHaveCount(0);
     await page.locator('.detail .btn-back').tap();
   }
 });

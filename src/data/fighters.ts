@@ -2169,7 +2169,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       fourth: { lostHpRatio: 0.2, speedMult: 1.25, sec: 2 },
     },
     super: {
-      name: 'Curtain Call',
+      name: 'Final Act',
       description: '멈춰 서서 조준한 쪽으로 아주 멀리 네 발을 쏴요. 맞은 적은 느려지고, 네 번째 탄은 잃은 체력만큼 더 아파요.',
       kind: 'finale',
       finale: { coneDeg: 60, sec: 8, delaySec: 0.5, intervalSec: 0.7, lostHpRatio: 0.2 },
@@ -2204,10 +2204,3 @@ export function getFighter(id: FighterId): FighterDef {
   return f;
 }
 
-/** UI 스탯 막대용 최댓값 */
-export const STAT_MAX = {
-  hp: 6000,
-  damage: 2400, // 한 번 공격(모든 투사체) 기준
-  range: 7.5,
-  speed: 3.0,
-};

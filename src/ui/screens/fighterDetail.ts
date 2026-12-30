@@ -1,7 +1,7 @@
 import { masteryBar } from '../masteryBadge';
 import { el } from '../../core/dom';
 import type { Screen } from '../../core/screens';
-import { FIGHTERS, STAT_MAX, getFighter, type FighterDef, type FighterId } from '../../data/fighters';
+import { FIGHTERS, getFighter, type FighterDef, type FighterId } from '../../data/fighters';
 import { ShowcaseView } from '../../render/views/showcaseView';
 import { equippedSkin, getProfile, isEvolved, onProfileChange, ownsSkin, updateProfile } from '../../state/profile';
 import { EVOLUTION_TEXT, EVOLVE_COST } from '../../data/evolution';
@@ -25,13 +25,6 @@ function speedLabel(s: number) {
   return '빠름';
 }
 
-/** 막대 최댓값: 기준값(STAT_MAX)과 실제 파이터 중 가장 큰 값 중 큰 쪽(신규 파이터가 기준을 넘어도 막대가 100%에서 멈춘다) */
-function statMax(key: keyof typeof STAT_MAX): number {
-  const value = (f: FighterDef) =>
-    key === 'hp' ? f.hp : key === 'speed' ? f.moveSpeed : key === 'range' ? f.attack.range : (f.attack.damageFar ?? f.attack.damage) * f.attack.count;
-  return Math.max(STAT_MAX[key], ...FIGHTERS.map(value));
-}
-
 /** 캐릭터 상세 화면: 왼쪽 정보, 오른쪽 3D 모델, 오른쪽 아래 선택 버튼 */
 export function createFighterDetailScreen(ctx: AppContext) {
   const view = new ShowcaseView({
@@ -49,7 +42,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
   const titleRole = el('span', 'detail-role');
   const tagline = el('p', 'detail-tagline');
   const stats = el('div', 'stats panel');
-  const masteryHost = el('div', 'mastery-host panel');
+  const masteryHost = el('div', 'mastery-host');
   // 레벨(파워) 줄: 지금 레벨 + 레벨 업 버튼(코인)
   const lvNum = txt('1', 'lv-num');
   const lvCost = txt('', 'lv-cost');
@@ -60,7 +53,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     const id = current;
     void run(() => upgradeFighter(id), `${getFighter(id).name} 레벨 ${lv + 1}!`);
   });
-  const lvRow = el('div', 'lv-row panel', [el('span', 'lv-badge', [txt('레벨', 'lv-label'), lvNum, txt(`/ ${MAX_POWER}`, 'lv-max')]), lvBtn]);
+  const lvRow = el('div', 'lv-row', [el('span', 'lv-badge', [txt('레벨', 'lv-label'), lvNum, txt(`/ ${MAX_POWER}`, 'lv-max')]), lvBtn]);
   const abilities = el('div', 'abilities');
 
   // ───── 진화: 이 파이터의 코인 수 + 진화 버튼. 진화했으면 "진화 완료" + 능력 설명 ─────
@@ -147,18 +140,19 @@ export function createFighterDetailScreen(ctx: AppContext) {
     const can = !guest && (!!p.admin || have >= EVOLVE_COST);
     evoBtn.classList.toggle('is-poor', !can);
     evoBtnLabel.textContent = p.admin ? '진화 (무료)' : '진화';
-    evoNote.textContent = done ? '' : guest ? '로그인하면 코인으로 진화할 수 있어요.' : can ? '' : '경기를 하고 코인을 모아 보세요.';
+    evoNote.textContent = done ? '' : guest ? '로그인하면 코인으로 진화할 수 있어요.' : '';
     evoNote.hidden = !evoNote.textContent;
   }
 
-  const statRow = (label: string, value: number, max: number, text: string) => {
-    const fill = el('i');
-    // 막대 최댓값(STAT_MAX)보다 큰 값(ORBIT 사거리 8.5 등)도 칸 밖으로 넘치지 않게 100%로 막는다
-    fill.style.width = `${Math.max(0, Math.min(100, (value / max) * 100))}%`;
-    return el('div', 'stat-row', [txt(label, 'stat-label'), el('span', 'stat-bar', [fill]), txt(text, 'stat-value')]);
+  const stat = (label: string, text: string) => el('div', 'stat', [txt(label, 'stat-label'), txt(text, 'stat-value')]);
+  /** 스킬 한 줄: 이름만 보이고, 누르면 그 줄의 설명만 펼쳐진다 */
+  const abilityRow = (kind: string, name: string, desc: string, isSuper = false) => {
+    const row = button(`ability panel${isSuper ? ' ab-super' : ''}`, [txt(kind, 'ability-kind'), txt(name, 'ability-name'), iconEl('next', 'ico ability-more'), el('span', 'ability-desc', [desc])], () => {
+      const open = !row.classList.contains('is-open');
+      for (const r of abilities.children) r.classList.toggle('is-open', open && r === row);
+    });
+    return row;
   };
-  const abilityCard = (kind: string, name: string, desc: string, cls: string) =>
-    el('div', `ability panel ${cls}`, [txt(kind, 'ability-kind'), txt(name, 'ability-name'), el('p', 'ability-desc', [desc])]);
 
   const selectLabel = txt('선택');
   const selectBtn = button('btn-select', [selectLabel], () => {
@@ -246,7 +240,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     hit,
     header('', () => ctx.go.fighters()),
     el('div', 'detail-title', [titleName, titleRole]),
-    el('div', 'detail-panel', [tagline, lvRow, masteryHost, stats, abilities]),
+    el('div', 'detail-panel', [tagline, stats, el('div', 'growth panel', [lvRow, masteryHost]), abilities]),
     evoCard,
     button('btn-arrow arrow-prev', [iconEl('prev')], () => step(-1)),
     button('btn-arrow arrow-next', [iconEl('next')], () => step(1)),
@@ -267,27 +261,23 @@ export function createFighterDetailScreen(ctx: AppContext) {
     titleRole.replaceChildren(roleChip(f.id));
     tagline.textContent = f.tagline;
     const a = f.attack;
-    // 지금 레벨을 반영한 체력·피해량(막대 길이는 기본값 기준)
+    // 지금 레벨을 반영한 체력·피해량
     const m = powerMult(getProfile().fighters[f.id]?.power);
     const hp = Math.round(f.hp * m);
     const d = Math.round(a.damage * m);
     const dFar = a.damageFar ? Math.round(a.damageFar * m) : 0;
     stats.replaceChildren(
-      statRow('체력', f.hp, statMax('hp'), String(hp)),
-      statRow(
-        '피해량',
-        a.curHpRatio ? a.curHpRatio * 4000 : (a.damageFar ?? a.damage) * a.count,
-        statMax('damage'),
-        a.curHpRatio ? `체력 ${Math.round(a.curHpRatio * 100)}%` : dFar ? `${d}–${dFar}` : a.count > 1 ? `${d} × ${a.count}` : String(d),
-      ),
-      statRow('사거리', a.range, statMax('range'), rangeLabel(a.range)),
-      statRow('이동 속도', f.moveSpeed, statMax('speed'), speedLabel(f.moveSpeed)),
+      stat('체력', String(hp)),
+      stat('피해량', a.curHpRatio ? `체력 ${Math.round(a.curHpRatio * 100)}%` : dFar ? `${d}–${dFar}` : a.count > 1 ? `${d}×${a.count}` : String(d)),
+      stat('사거리', rangeLabel(a.range)),
+      stat('이동 속도', speedLabel(f.moveSpeed)),
     );
+    const kit = f.soulKit ?? f.sniperKit;
     abilities.replaceChildren(
-      abilityCard('기본 공격', a.name, a.description, 'ab-attack'),
-      ...(f.soulKit ? [abilityCard('특성', f.soulKit.passiveName, f.soulKit.passiveDescription, 'ab-attack')] : []),
-      ...(f.soulKit ?? f.sniperKit ? [abilityCard('스킬', (f.soulKit ?? f.sniperKit)!.skillName, (f.soulKit ?? f.sniperKit)!.skillDescription, 'ab-attack')] : []),
-      abilityCard('궁극기', f.super.name, f.super.description, 'ab-super'),
+      abilityRow('기본 공격', a.name, a.description),
+      ...(f.soulKit ? [abilityRow('특성', f.soulKit.passiveName, f.soulKit.passiveDescription)] : []),
+      ...(kit ? [abilityRow('스킬', kit.skillName, kit.skillDescription)] : []),
+      abilityRow('궁극기', f.super.name, f.super.description, true),
     );
     renderSelect();
     renderLevel();

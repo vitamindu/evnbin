@@ -34,6 +34,8 @@ test('목록·상세: MITE 카드(딜러)·초상화·상세 글자가 넘치지
   await expect(page.locator('.detail')).toContainText('Tick Mine');
   await expect(page.locator('.detail')).toContainText('Time Bomb Head');
   // 글자가 상자를 넘치지 않는다
+  await page.locator('.detail .ability').first().tap(); // 설명 펼치기
+  await expect(page.locator('.detail .ability.is-open .ability-desc')).toBeVisible();
   const overflow = await page.locator('.detail .ability').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).length);
   expect(overflow).toBe(0);
   await shot(page, testInfo, 'mite-detail.png');
