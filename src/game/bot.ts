@@ -573,14 +573,13 @@ function kingerCombat(sim: Sim, f: Fighter, kit: NonNullable<ReturnType<typeof g
     let sd = 6;
     for (const s of sim.souls) {
       const q = dist(f.pos, s.pos);
-      if (s.ownerId === f.id && q < sd && hasLineOfSight(sim.grid, f.pos, s.pos)) {
+      if (s.ownerId === f.id && (s.ready || q > kit.soul.radius) && q < sd && hasLineOfSight(sim.grid, f.pos, s.pos)) {
         soul = s.pos;
         sd = q;
       }
     }
     if (soul) {
       input.move = dirTo(f.pos, soul);
-      if (sd <= range * 0.9 && f.ammo >= 1 && sim.tick >= (f.nextAttackTick ?? 0)) input.attack = { aim: aimAt(f.pos, soul) };
       return true;
     }
   }
@@ -592,7 +591,7 @@ function kingerCombat(sim: Sim, f: Fighter, kit: NonNullable<ReturnType<typeof g
     else input.hold = target ? aimAt(f.pos, target.pos) : null;
     return true;
   }
-  if (target && los && d > range && d <= kit.range[1] * 0.9 && sim.tick >= (f.skillReadyTick ?? 0) && !(f.superCharge >= 1 && d <= 5)) {
+  if (target && los && d > range && d <= kit.range[1] * 0.9 && sim.tick >= (f.skillReadyTick ?? 0) && !(f.superCharge >= 1 && d <= getFighter('kinger').super.range)) {
     input.hold = aimAt(f.pos, target.pos);
     return true;
   }

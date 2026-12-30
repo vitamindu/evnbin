@@ -846,7 +846,8 @@ export class BattleView {
     const act = u.action;
     if (act?.kind === 'leap') {
       const s = getFighter(act.superSourceId ?? u.fighterId).super;
-      if (s.sweepPath) this.throne.plunge(u.id, pos, s.aoeRadius ?? 1.6, color, t);
+      // 피해가 들어가는 곳(떨어질 자리)에 원을 보여 준다
+      if (s.plunge) this.throne.plunge(u.id, act.to, s.aoeRadius ?? 1.6, color, t);
     }
     if (act?.kind === 'cast') {
       const kit = getFighter('masque').sniperKit!;
@@ -1387,7 +1388,7 @@ export class BattleView {
           this.throne.morph(e.pos, false);
           break;
         case 'morph':
-          this.throne.morph(e.pos, !!e.fighterId);
+          this.throne.morph(e.pos, !!e.fighterId, getFighter('kinger').soulKit!.soul.castSec);
           break;
         case 'lineShot':
           this.throne.lineShot(e.from, e.to, e.width, this.shotColor(this.units.get(e.unitId)?.unit));
@@ -2166,7 +2167,7 @@ export class BattleView {
         break;
       }
       case 'leap': {
-        if (('upgrade' in d && d.upgrade) || ('sweepPath' in d && d.sweepPath)) {
+        if (('upgrade' in d && d.upgrade) || ('plunge' in d && d.plunge)) {
           // COG·KINGER: 내려찍는 범위 그대로
           const sr = d.aoeRadius ?? 2;
           flat(new THREE.CircleGeometry(sr, 40));

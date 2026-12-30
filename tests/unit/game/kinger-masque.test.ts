@@ -37,6 +37,12 @@ const charge = (s: S, t: number, aim: Aim = right) => {
   step(s, { hold: aim }, t);
   step(s, { skill: { aim } });
 };
+/** 남은 영혼을 밟는다 */
+const stepOn = (s: S, wait = 45) => {
+  step(s);
+  s.sim.souls[0]!.pos = { ...s.me.pos };
+  return step(s, {}, wait);
+};
 /** KINGER가 적을 쓰러뜨려 영혼을 남긴다 */
 const makeSoul = (s: S) => {
   s.foe.hp = 100;
@@ -130,23 +136,80 @@ describe('KINGER 영혼 사출', () => {
 });
 
 describe('KINGER 왕좌 강하', () => {
-  it('지나는 길과 착지 자리의 적을 한 번씩, 잃은 체력의 25%를 더한다', () => {
-    const s = scene('kinger', [[6, 7.5], [8.5, 7.5], [6, 11]], { power: 11 });
+  it('떨어진 자리의 적만 치고(지나는 길은 피해 없음), 잃은 체력의 25%를 더한다', () => {
+    const s = scene('kinger', [[6.5, 7.5], [4.4, 7.5], [6, 11]], { power: 11 });
     s.foe.hp = s.foe.maxHp - 4000;
     s.foe.lastCombatTick = s.sim.tick;
     s.me.superCharge = 1;
     tick(s.sim, { [s.me.id]: superIn(right) });
+    step(s, {}, 8);
+    expect(lost(s.foe)).toBe(4000); // 준비 0.3초 동안은 아직 안 때린다
     step(s, {}, 20);
     expect(lost(s.foe)).toBe(4000 + 1600 + 1000);
-    expect(lost(s.foes[1]!)).toBe(1600);
+    expect(lost(s.foes[1]!)).toBe(0);
     expect(lost(s.foes[2]!)).toBe(0);
-    expect(s.me.pos.x).toBeCloseTo(8.5, 1);
-    expect(s.me.superCharge).toBeCloseTo(0.1667 * 2); // 게이지를 다 쓰고, 맞힌 두 명만큼 다시 찬다
+    expect(s.me.pos.x).toBeCloseTo(7, 1);
+    expect(s.me.superCharge).toBeCloseTo(0.1667); // 게이지를 다 쓰고, 맞힌 한 명만큼 다시 찬다
+  });
+});
+
+describe('3.2.1 KINGER 손질', () => {
+  it('영혼을 쏘면 조준한 쪽으로 1.2칸 돌진하고, 돌진은 아무도 때리지 않는다. 벽 앞에서는 멈춘다', () => {
+    const s = scene('kinger', [[4.4, 8.2]]);
+    charge(s, 5);
+    step(s, {}, 10);
+    expect(s.me.pos.x).toBeCloseTo(4.7, 1);
+    expect(s.me.action).toBeNull();
+    expect(lost(s.foe)).toBeLessThanOrEqual(800);
+    const w = scene('kinger', [], { walls: [[4, 7]] });
+    charge(w, 5);
+    step(w, {}, 10);
+    expect(w.me.pos.x).toBeLessThan(4);
+  });
+  it('영혼은 공격이나 궁극기로 거두지 않는다. 내려앉은 자리의 영혼은 벗어났다가 다시 밟아야 변신한다', () => {
+    const s = scene('kinger', [[5, 7.5]]);
+    makeSoul(s);
+    s.sim.souls[0]!.pos = { x: 5.7, y: 7.5 };
+    hit(s, 20);
+    charge(s, 5);
+    step(s, {}, 40);
+    expect(s.sim.souls).toHaveLength(1);
+    expect(s.me.morph).toBeUndefined();
+    s.sim.souls[0]!.untilTick = 1e9;
+    s.sim.souls[0]!.pos = { x: s.me.pos.x + 3.5, y: 7.5 };
+    s.me.superCharge = 1;
+    tick(s.sim, { [s.me.id]: superIn(right) });
+    step(s, {}, 40);
+    expect(s.me.pos.x).toBeCloseTo(s.sim.souls[0]!.pos.x, 1);
+    expect(s.me.morph).toBeUndefined();
+    step(s, { move: right }, 12);
+    step(s, { move: { x: -1, y: 0 } }, 12);
+    expect(s.me.morph?.id).toBe('boulder');
+  });
+  it('막타를 친 자리가 발밑이어도 저절로 변신하지 않는다', () => {
+    const s = scene('kinger', [[4, 7.5]]);
+    makeSoul(s);
+    step(s, {}, 30);
+    expect(s.sim.souls).toHaveLength(1);
+    expect(s.me.morph).toBeUndefined();
+  });
+  it('궁극기 준비 중에는 맞을 수 있고, 기절하면 끊기며 게이지를 돌려받는다', () => {
+    const s = scene('kinger', []);
+    s.me.superCharge = 1;
+    tick(s.sim, { [s.me.id]: superIn(right) });
+    expect(isHittable(s.me)).toBe(true);
+    (s.sim as unknown as { stunUnit(u: Fighter, sec: number): void }).stunUnit(s.me, 0.2);
+    expect(s.me.action).toBeNull();
+    expect(s.me.superCharge).toBe(1);
+    step(s, {}, 10);
+    tick(s.sim, { [s.me.id]: superIn(right) });
+    step(s, {}, 12);
+    expect(isHittable(s.me)).toBe(false);
   });
 });
 
 describe('KINGER 변신', () => {
-  it('영혼을 공격하면 0.6초 지정 불가로 변신하고, 최대 체력은 그대로 15% 회복, 탄창은 가득', () => {
+  it('영혼을 밟으면 1.2초 지정 불가로 변신하고, 최대 체력은 그대로 15% 회복, 탄창은 가득', () => {
     const s = scene('kinger', [[5, 7.5]], { foe: 'volley' });
     makeSoul(s);
     expect(s.sim.souls).toHaveLength(1);
@@ -154,12 +217,12 @@ describe('KINGER 변신', () => {
     s.me.hp = 1000;
     s.me.lastCombatTick = s.sim.tick;
     const max = s.me.maxHp;
-    hit(s, 5);
+    stepOn(s, 5);
     expect(s.sim.souls).toHaveLength(0);
     expect(s.me.action?.kind).toBe('morph');
     expect(isHittable(s.me)).toBe(false);
     expect([s.me.maxHp, s.me.hp]).toEqual([max, 1000 + max * 0.15]);
-    step(s, {}, 20);
+    step(s, {}, 40);
     expect(s.me.action).toBeNull();
     expect(isHittable(s.me)).toBe(true);
     expect(attackIdOf(s.me)).toBe('volley');
@@ -174,7 +237,7 @@ describe('KINGER 변신', () => {
   it('변신 중에는 게이지가 없어도 궁극기를 쓸 수 있고, 모아 둔 게이지는 남고 변신이 풀린다', () => {
     const s = scene('kinger', [[5, 7.5]]);
     makeSoul(s);
-    hit(s, 30);
+    stepOn(s);
     s.me.superCharge = 0.4;
     expect(superUsable(s.me)).toBe(true);
     tick(s.sim, { [s.me.id]: superIn(right) });
@@ -182,14 +245,17 @@ describe('KINGER 변신', () => {
     expect(s.me.morph).toBeUndefined();
     expect(s.me.superCharge).toBeCloseTo(0.4);
   });
-  it('스킬 버튼을 떼면 변신이 풀리고, 영혼 사출은 못 쓴다', () => {
+  it('변신은 궁극기로만 푼다: 스킬 버튼으로는 안 풀리고, 영혼 사출도 못 쓴다', () => {
     const s = scene('kinger', [[5, 7.5]]);
     makeSoul(s);
-    hit(s, 30);
+    stepOn(s);
     step(s, { hold: null }, 5);
     expect(s.me.soulCharge).toBeUndefined();
     expect(s.me.morph).toBeDefined();
-    step(s, { skill: { aim: null } });
+    step(s, { skill: { aim: null } }, 3);
+    expect(s.me.morph).toBeDefined();
+    expect(s.sim.projectiles).toHaveLength(0);
+    tick(s.sim, { [s.me.id]: superIn(right) });
     expect(s.me.morph).toBeUndefined();
   });
   it('피해를 준 지 3초가 지난 적은 영혼을 남기지 않고, KINGER의 영혼도 없다. 우리 팀이 마무리해도 남는다', () => {
@@ -213,7 +279,7 @@ describe('KINGER 변신', () => {
   it('진화하면 12초', () => {
     const s = scene('kinger', [[5, 7.5]], { evolved: true });
     makeSoul(s);
-    hit(s, 30);
+    stepOn(s);
     step(s, {}, 11 * 30);
     expect(s.me.morph).toBeDefined();
     step(s, {}, 40);
@@ -224,7 +290,7 @@ describe('KINGER 변신', () => {
       if (d.id === 'kinger') continue;
       const s = scene('kinger', [[5.2, 7.5], [6.5, 7.5]], { foe: d.id, power: 11 });
       makeSoul(s);
-      hit(s, 30);
+      stepOn(s);
       expect(s.me.morph?.id, d.id).toBe(d.id);
       s.foes[1]!.maxHp = s.foes[1]!.hp = 1e6; // 쓰러지면 그 영혼으로 갈아타므로
       s.foes[1]!.pos = { x: 4.9, y: 7.5 };
@@ -304,9 +370,15 @@ describe('MASQUE', () => {
     step(t, { super: { aim: { x: 0, y: 1 } } });
     const v = t.sim.projectiles[0]!.vel;
     expect((Math.atan2(v.y, v.x) * 180) / Math.PI).toBeCloseTo(30, 0);
-    step(t, { skill: { aim: null } });
-    expect(t.me.finale).toBeUndefined();
-    expect(t.me.skillReadyTick ?? 0).toBe(0); // 끝내기는 저격을 쓰지 않는다
+    // 궁극기 중에는 평타도 스킬도 나가지 않고, 궁극기도 끝나지 않는다
+    const n = t.sim.projectiles.length;
+    const left = t.me.finale!.left;
+    const ev = step(t, { attack: { aim: right }, skill: { aim: null } }, 25);
+    expect(ev.filter((e) => e.type === 'attack' || e.type === 'lineShot')).toHaveLength(0);
+    expect(t.sim.projectiles.length).toBeLessThanOrEqual(n);
+    expect(t.me.finale?.left).toBe(left);
+    expect(t.me.ammo).toBe(4);
+    expect(t.me.skillReadyTick ?? 0).toBe(0);
   });
   it('궁극기는 기절하면 끝나고, 시간 제한은 8초', () => {
     const s = scene('masque', []);

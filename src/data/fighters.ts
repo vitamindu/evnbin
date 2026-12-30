@@ -323,8 +323,10 @@ export interface SuperDef {
   fuse?: number;
   /** leap+slam: 대상이 잃은 체력의 이 비율만큼 피해를 더한다(레벨·진화 배율 없음) */
   lostHpRatio?: number;
-  /** leap+slam: 날아가는 길 둘레(aoeRadius)의 적도 한 번씩 맞는다(KINGER) */
-  sweepPath?: boolean;
+  /** 점프(leap) 중 떨어질 자리를 원으로 보여 준다(KINGER) */
+  plunge?: boolean;
+  /** 점프(leap): 뛰기 전 준비 시간(초). 이 동안은 맞을 수 있고, 끊기면 게이지를 돌려받는다 */
+  windupSec?: number;
   /** finale(MASQUE): 쏠 수 있는 부채꼴(도), 최대 시간·첫 발까지·발사 간격(초), 마지막 발의 잃은 체력 비례 */
   finale?: { coneDeg: number; sec: number; delaySec: number; intervalSec: number; lostHpRatio: number };
   /** shockwave(KARIA): 폭 / 속도(타일/초) / 기절(초) / 폭발 띠 두께(타일) / 최대 체력 비례 피해 비율(레벨 배율 없음). damage·range와 함께 쓴다 */
@@ -486,6 +488,8 @@ export interface FighterDef {
     stunSec: readonly [number, number];
     speed: number;
     radius: number;
+    /** 쏘는 순간 조준한 쪽으로 돌진(피해 없음) */
+    lunge: { range: number; speed: number };
     mark: { sec: number; bonus: number; slow: number; slowSec: number; heal: number };
     /** 영혼: 피해를 입고 creditSec 안에 쓰러지면 soulSec 동안 남는다 */
     soul: { creditSec: number; soulSec: number; radius: number; castSec: number; morphSec: number; healRatio: number };
@@ -2107,27 +2111,28 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Throne Fall',
-      description: '검과 함께 몸을 내리꽂아 지나는 길과 떨어진 자리의 적을 쳐요. 체력을 많이 잃은 적일수록 아파요.',
+      description: '검과 함께 몸을 내리꽂아 떨어진 자리의 적을 쳐요. 체력을 많이 잃은 적일수록 아파요.',
       kind: 'leap',
       slam: true,
-      sweepPath: true,
+      plunge: true,
       lostHpRatio: 0.25,
       damage: 800, // 11레벨 1600
       count: 1,
       spreadDeg: 360,
       burstInterval: 0,
       projectileSpeed: 0,
-      range: 5,
+      range: 3.5, // 3.2.1: 5 → 3.5
       aoeRadius: 1.6,
-      leapTime: 0.4,
+      windupSec: 0.3, // 3.2.1: 뛰기 전에 떨어질 자리를 보여 준다
+      leapTime: 0.45, // 3.2.1: 0.4 → 0.45
       breaksWalls: false,
       knockback: 0,
     },
     soulKit: {
       skillName: 'Soul Cast',
-      skillDescription: '누르고 있으면 모으고, 떼면 영혼을 쏴요. 오래 모을수록 멀리 가고 더 아프고 오래 기절시켜요.',
+      skillDescription: '누르고 있으면 모으고, 떼면 영혼을 쏴요. 오래 모을수록 멀리 가고 더 아프고 오래 기절시켜요. 쏘면서 앞으로 살짝 나아가요.',
       passiveName: 'Usurper',
-      passiveDescription: '표식이 있는 적을 공격하면 추가 피해와 감속을 주고 체력을 회복해요. 내가 공격한 적이 쓰러지면 영혼이 남고, 그 영혼을 공격하면 그 파이터로 변신해요.',
+      passiveDescription: '표식이 있는 적을 공격하면 추가 피해와 감속을 주고 체력을 회복해요. 내가 공격한 적이 쓰러지면 영혼이 남고, 그 영혼을 밟으면 그 파이터로 변신해요.',
       skillCooldown: 9,
       chargeSec: 1.5,
       holdSec: 1,
@@ -2137,8 +2142,9 @@ export const FIGHTERS: readonly FighterDef[] = [
       stunSec: [0.4, 1.25],
       speed: 7,
       radius: 0.35,
+      lunge: { range: 1.2, speed: 6 }, // 3.2.1: 쏘면서 앞으로 살짝 돌진
       mark: { sec: 4, bonus: 200, slow: 0.2, slowSec: 1, heal: 0.5 }, // 추가 피해 11레벨 400
-      soul: { creditSec: 3, soulSec: 5, radius: 0.5, castSec: 0.6, morphSec: 8, healRatio: 0.15 },
+      soul: { creditSec: 3, soulSec: 5, radius: 0.6, castSec: 1.2, morphSec: 8, healRatio: 0.15 },
     },
   },
   {

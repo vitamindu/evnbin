@@ -221,7 +221,7 @@ export class ThroneFx {
     g.getObjectByName('base')!.scale.setScalar(1.5 - 0.75 * k);
   }
 
-  /** 왕좌 강하: 판정 원이 몸을 따라간다 */
+  /** 왕좌 강하: 떨어질 자리의 판정 원 */
   plunge(id: EntityId, pos: Vec2, radius: number, color: string, t: number) {
     const g = this.hold(`plunge:${id}`, pos, () => {
       const m = new THREE.Group();
@@ -302,7 +302,7 @@ export class ThroneFx {
   }
 
   /** 변신하거나 풀리는 순간: 보랏빛 기둥 */
-  morph(pos: Vec2, on: boolean) {
+  morph(pos: Vec2, on: boolean, castSec = 0.75) {
     const g = new THREE.Group();
     g.position.set(pos.x, 0, pos.y);
     const mat = flatMat(SOUL, 0.6);
@@ -317,7 +317,7 @@ export class ThroneFx {
       bits.push(b);
       g.add(b);
     }
-    this.add(g, on ? 0.75 : 0.35, (k) => {
+    this.add(g, on ? castSec : 0.35, (k) => {
       const open = Math.sin(Math.PI * Math.min(1, k * 1.1));
       col.scale.set(Math.max(0.05, open), 1, Math.max(0.05, open));
       col.rotation.y = k * 5;

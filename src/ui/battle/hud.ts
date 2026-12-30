@@ -1,3 +1,4 @@
+import { attackDefOf } from '../../game/evolution';
 import type { BattleLike } from '../../battle/types';
 import { CC_NAME, ccOf, type CcKind } from '../../game/status';
 import { el } from '../../core/dom';
@@ -46,7 +47,7 @@ interface UnitBar {
   fill: HTMLElement;
   lag: HTMLElement;
   num: HTMLElement;
-  ammo: { box: HTMLElement; segs: HTMLElement[]; vals: number[] } | null;
+  ammo: { box: HTMLElement; segs: HTMLElement[]; vals: number[]; fourth: boolean } | null;
   /** 크리스탈 러시: 들고 있는 크리스탈 수(머리 위) */
   gems: HTMLElement;
   gemNum: HTMLElement;
@@ -247,16 +248,8 @@ export class BattleHud {
     children.push(el('div', 'ub-bar-wrap', [el('div', 'ub-bar', [lag, fill, num]), guard]));
     let ammo: UnitBar['ammo'] = null;
     if (isMe && u.type === 'fighter') {
-      const segs: HTMLElement[] = [];
-      const cells: HTMLElement[] = [];
-      for (let i = 0; i < u.maxAmmo; i++) {
-        const b = el('b');
-        segs.push(b);
-        cells.push(el('i', '', [b]));
-      }
-      const box = el('div', 'ub-ammo', cells);
-      ammo = { box, segs, vals: segs.map(() => -1) };
-      children.push(box);
+      ammo = { box: el('div', 'ub-ammo'), segs: [], vals: [], fourth: false };
+      children.push(ammo.box);
     }
     const cls = `ub ${isMe ? 'is-me' : ally ? 'is-ally' : 'is-enemy'} is-${u.type}`;
     const root = el('div', cls, [el('div', 'ub-in', children)]);
@@ -337,6 +330,16 @@ export class BattleHud {
 
     if (b.ammo && u.type === 'fighter') {
       const a = b.ammo;
+      // 탄창 칸 수는 경기 중에도 바뀐다(KINGER가 탄창이 다른 파이터로 변신)
+      const fourth = !!attackDefOf(u).attack.fourth;
+      if (a.segs.length !== u.maxAmmo || a.fourth !== fourth) {
+        a.segs = Array.from({ length: u.maxAmmo }, () => el('b'));
+        a.vals = a.segs.map(() => -1);
+        a.fourth = fourth;
+        a.box.replaceChildren(...a.segs.map((seg) => el('i', '', [seg])));
+        // MASQUE: 왼쪽 칸이 마지막에 나가는 네 번째 탄
+        a.box.classList.toggle('has-fourth', fourth);
+      }
       for (let i = 0; i < a.segs.length; i++) {
         const v = Math.round(Math.max(0, Math.min(1, u.ammo - i)) * 50) / 50;
         if (v === a.vals[i]) continue;

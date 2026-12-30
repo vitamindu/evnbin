@@ -82,8 +82,8 @@ export interface Fighter extends UnitBase {
   birdUntilTick?: number;
   /** COG 태엽 단계(0~3) */
   cogStage?: number;
-  /** KINGER 변신: 모습과 평타가 id의 것이 된다. free = 게이지 없이 궁극기를 쓸 수 있음, lockSkill = 변신할 때 누르고 있던 스킬 버튼을 떼는 것은 무시 */
-  morph?: { id: FighterId; startTick: number; untilTick: number; free: boolean; lockSkill?: boolean };
+  /** KINGER 변신: 모습과 평타가 id의 것이 된다. free = 게이지 없이 궁극기를 쓸 수 있음 */
+  morph?: { id: FighterId; startTick: number; untilTick: number; free: boolean };
   /** KINGER: 영혼을 쳤다. 하던 행동이 끝나면 이 파이터로 변신한다 */
   soulNext?: FighterId;
   /** KINGER 영혼 사출 모으는 중. lastTick = 마지막으로 누르고 있던 틱, aim = 그때 조준 */
@@ -183,7 +183,7 @@ export interface PullTo {
 
 export type FighterAction =
   | { kind: 'burst'; remaining: number; nextTick: number; dir: number; /** VOLTA: 탄 자리 순서 */ order?: number[]; isSuper: boolean; superSourceId?: FighterId }
-  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean; /** BOBBIN 왕복 돌진: 돌아올 자리와 돌아오는 중인지 */ home?: Vec2; back?: true }
+  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean; /** BOBBIN 왕복 돌진: 돌아올 자리와 돌아오는 중인지 */ home?: Vec2; back?: true; /** KINGER 영혼 사출: 몸만 움직이고 아무도 때리지 않는다 */ glide?: true }
   | { kind: 'chainDash'; dir: number; remaining: number; speed: number }
   /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
   | { kind: 'queenDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; mode: 'W' | 'E'; from: Vec2; passWall?: boolean }
@@ -201,7 +201,7 @@ export type FighterAction =
   | { kind: 'morph'; endTick: number }
   /** MASQUE 스킬: 서서 겨누는 중(기절·넉백이면 취소). fireTick에 발사 */
   | { kind: 'cast'; dir: number; startTick: number; fireTick: number }
-  | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number; superSourceId?: FighterId; /** 지나는 길에 이미 맞은 적 */ hitIds?: EntityId[] };
+  | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number; superSourceId?: FighterId; /** 뛰기 전 준비 중(맞을 수 있다). 값 = 끊기면 돌려줄 게이지 */ windup?: number };
 
 export interface Dummy extends UnitBase {
   type: 'dummy';
@@ -695,6 +695,8 @@ export interface Soul {
   pos: Vec2;
   fighterId: FighterId;
   untilTick: number;
+  /** KINGER가 한 번 벗어나 있었다: 이제 밟으면 거둔다 */
+  ready?: true;
 }
 
 /** 크리스탈 러시: 바닥에 놓인 크리스탈 */

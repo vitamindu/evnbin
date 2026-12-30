@@ -204,6 +204,13 @@
 .ub-ammo b.is-full {
   background: linear-gradient(#ffe27a, #ffb21f);
 }
+/* MASQUE: 마지막에 나가는 네 번째 탄 */
+.ub-ammo.has-fourth > i:first-child b {
+  background: #a8325a;
+}
+.ub-ammo.has-fourth > i:first-child b.is-full {
+  background: linear-gradient(#ff9dbb, #ff2f6d);
+}
 .ub-ammo > i.is-pop {
   animation: ammo-pop 0.25s ease-out;
 }
@@ -1533,6 +1540,16 @@
   stroke: #ffe08a;
   filter: drop-shadow(0 0 8px #ff9a2e);
   animation: heavy-pulse 0.7s ease-in-out infinite alternate;
+}
+.stick-attack.is-fourth.is-heavy-ready .heavy-ring .ring-fill {
+  stroke: #ff4d82;
+  filter: drop-shadow(0 0 8px #ff2f6d);
+}
+/* 지금 못 쓰는 버튼(MASQUE 궁극기 중 평타·스킬, KINGER 변신 중 스킬) */
+.stick-attack.is-locked,
+.stick-skill.is-locked {
+  opacity: 0.4;
+  filter: grayscale(0.8);
 }
 /* COG 단계: 링을 세 칸으로 끊는다 */
 .heavy-ring .ring-gap {

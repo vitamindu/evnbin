@@ -260,7 +260,7 @@ export interface ShotSpec {
   waterWalk?: boolean;
   thrustWidth?: number;
   lostHpRatio?: number;
-  sweepPath?: boolean;
+  windupSec?: number;
   finale?: NonNullable<SuperDef['finale']>;
   gust?: NonNullable<AttackDef['gust']>;
   storm?: NonNullable<SuperDef['storm']>;
@@ -333,7 +333,7 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       ...(s.cabinet ? { cabinet: s.cabinet } : {}),
       ...(s.moveOnly ? { moveOnly: true } : {}),
       ...(s.lostHpRatio ? { lostHpRatio: s.lostHpRatio } : {}),
-      ...(s.sweepPath ? { sweepPath: true } : {}),
+      ...(s.windupSec ? { windupSec: s.windupSec } : {}),
       ...(s.finale ? { finale: s.finale } : {}),
       ...(s.waterWalk ? { waterWalk: true } : {}),
       ...(s.rollReduce ? { rollReduce: s.rollReduce } : {}),
@@ -617,7 +617,7 @@ export class Sim implements SimView {
     if (!over) this.stepCages();
     if (!over) this.stepTraps();
     if (!over) this.stepMines();
-    if (this.souls.length) this.souls = this.souls.filter((s) => this.tick < s.untilTick);
+    if (this.souls.length) this.stepSouls();
     this.stepShockwaves();
     this.stepProjectiles();
     this.stepLobs();
@@ -1610,7 +1610,6 @@ export class Sim implements SimView {
 
   private stepBoomerang(p: Projectile): boolean {
     const bm = p.boomerang!;
-    this.hitSouls(p.ownerId, (s, r) => dist(s, p.pos) <= r + p.radius);
     const owner = this.getUnit(p.ownerId);
     if (owner?.type !== 'fighter' || !owner.alive || this.tick >= bm.expireTick || this.over) {
       this.events.push({ type: 'projectileEnd', id: p.id, pos: { ...p.pos }, reason: 'range' });
@@ -2290,7 +2289,6 @@ export class Sim implements SimView {
       const dead = !owner || !owner.alive;
       if (dead) this.suppressCharge = true;
       const dmg = getFighter('mite').attack.damage;
-      this.hitSouls(m.ownerId, (s, r) => dist(s, m.pos) <= mk.blastRadius + r);
       for (const u of this.units) {
         if (!isHittable(u) || u.team === m.team) continue;
         if (dist(u.pos, m.pos) > mk.blastRadius + u.radius) continue;
@@ -2937,7 +2935,6 @@ export class Sim implements SimView {
     const r = width / 2;
     const tip = { x: f.pos.x + Math.cos(dir) * Math.max(0, spec.range - r), y: f.pos.y + Math.sin(dir) * Math.max(0, spec.range - r) };
     this.events.push({ type: 'thrust', unitId: f.id, dir, range: spec.range, width });
-    this.hitSouls(f.id, (s, sr) => segmentCircle(f.pos, tip, s, r + sr));
     const kit = getFighter(f.fighterId).soulKit;
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team || !segmentCircle(f.pos, tip, u.pos, r + u.radius)) continue;
@@ -2945,18 +2942,6 @@ export class Sim implements SimView {
       const marked = u.mark?.by === f.id && u.mark.untilTick > this.tick;
       this.damage(u, spec.damage, f.id, false);
       if (kit && u.alive && !marked && !this.isSummon(u)) u.mark = { by: f.id, untilTick: this.tick + secToTicks(kit.mark.sec) };
-    }
-  }
-
-  /** 왕좌 강하: at 둘레의 적을 한 번씩(이번 강하에서 이미 맞은 적 제외) */
-  private crash(f: Fighter, spec: ShotSpec, act: Extract<FighterAction, { kind: 'leap' }>, at: Vec2) {
-    act.hitIds ??= [];
-    if (!spec.superSourceId) this.hitSouls(f.id, (s, r) => dist(s, at) <= spec.aoeRadius + r);
-    for (const u of this.units) {
-      if (!isHittable(u) || u.team === f.team || act.hitIds.includes(u.id)) continue;
-      if (dist(u.pos, at) > spec.aoeRadius + u.radius) continue;
-      act.hitIds.push(u.id);
-      this.damageLost(u, spec.damage, spec.lostHpRatio ?? 0, f.id, true, spec.superSourceId);
     }
   }
 
@@ -2970,16 +2955,13 @@ export class Sim implements SimView {
 
   /**
    * 영혼 사출(누르고 있으면 모으고 떼면 발사). 이번 틱의 다른 공격을 막아야 하면 true.
-   * 누름이 HOLD_GRACE_TICKS 동안 끊기면(취소) 재사용 대기 없이 그만둔다. 변신 중에는 떼는 순간 변신이 풀린다.
+   * 누름이 HOLD_GRACE_TICKS 동안 끊기면(취소) 재사용 대기 없이 그만둔다. 변신 중에는 쓸 수 없다.
    */
   private stepSoulCharge(f: Fighter, def: FighterDef, input: FighterInput | undefined): boolean {
     const kit = def.soulKit!;
     const hold = input?.hold;
     if (f.morph) {
-      if (input?.skill && !f.morph.lockSkill && !f.action) this.endMorph(f);
-      else if (hold === undefined) f.morph.lockSkill = undefined;
-      if (input?.skill && f.morph) f.morph.lockSkill = undefined;
-      return !!input?.skill;
+      return false; // 변신 중에는 스킬을 못 쓴다. 푸는 방법은 궁극기뿐(아니면 시간이 다 될 때까지)
     }
     if (!f.soulCharge) {
       if (f.action || f.sweep || (hold === undefined && !input?.skill) || this.tick < (f.skillReadyTick ?? 0)) return false;
@@ -3009,6 +2991,7 @@ export class Sim implements SimView {
     const base = shotSpec(getFighter('kinger'), false);
     this.spawnShot(f, { ...base, kind: 'spread', damage: Math.round(at(kit.damage)), range: at(kit.range), projectileSpeed: kit.speed, projectileRadius: kit.radius }, dir, 0);
     this.projectiles[this.projectiles.length - 1]!.soul = { stunSec: at(kit.stunSec), k };
+    if (!this.isRooted(f)) f.action = { kind: 'dash', dir, remaining: kit.lunge.range, speed: kit.lunge.speed, hitIds: [], isSuper: false, glide: true };
   }
 
   /** 적이 쓰러졌다: creditSec 안에 피해를 준 상대 팀 KINGER마다 영혼 하나. 연습장 허수아비는 무작위 파이터의 영혼 */
@@ -3028,27 +3011,34 @@ export class Sim implements SimView {
     }
   }
 
-  /** ownerId의 공격이 닿은 자기 영혼 하나를 거둔다. 변신은 하던 행동이 끝난 뒤 시작된다 */
-  private hitSouls(ownerId: EntityId, touches: (pos: Vec2, radius: number) => boolean) {
-    if (!this.souls.length || this.over) return;
-    const f = this.getUnit(ownerId);
-    if (f?.type !== 'fighter' || !f.alive || f.soulNext) return;
+  /**
+   * KINGER가 자기 영혼을 밟으면 거둔다(공격으로는 거두지 않는다). 변신은 하던 행동이 끝난 뒤 시작된다.
+   * 원치 않은 자동 변신을 막으려고, 발밑에 생긴 영혼과 궁극기로 내려앉은 자리의 영혼은 한 번 벗어났다가 다시 밟아야 한다(ready).
+   */
+  private stepSouls() {
+    this.souls = this.souls.filter((s) => this.tick < s.untilTick);
+    if (this.over) return;
     const r = getFighter('kinger').soulKit!.soul.radius;
-    const i = this.souls.findIndex((s) => s.ownerId === ownerId && touches(s.pos, r));
-    if (i < 0) return;
-    f.soulNext = this.souls.splice(i, 1)[0]!.fighterId;
+    for (const s of [...this.souls]) {
+      const f = this.getUnit(s.ownerId);
+      if (f?.type !== 'fighter' || !f.alive || f.action?.kind === 'leap') continue;
+      if (dist(f.pos, s.pos) > r) s.ready = true;
+      else if (s.ready && !f.soulNext && f.action?.kind !== 'morph' && this.ball?.carrierId !== f.id) {
+        f.soulNext = s.fighterId;
+        this.souls.splice(this.souls.indexOf(s), 1);
+      }
+    }
   }
 
   /** 변신: 최대 체력·현재 체력은 그대로이고 healRatio만큼 회복한다. 모션 동안은 지정 불가 */
   private startMorph(f: Fighter, id: FighterId) {
     const kit = getFighter('kinger').soulKit!.soul;
-    const lock = !!f.soulCharge;
     if (f.morph) this.endMorph(f, true);
     f.soulNext = undefined;
     f.soulCharge = undefined;
     const cast = this.tick + secToTicks(kit.castSec);
     const sec = f.evolved ? EVOLUTION_ABILITY.kinger.morphSec : kit.morphSec;
-    f.morph = { id, startTick: this.tick, untilTick: cast + secToTicks(sec), free: true, ...(lock ? { lockSkill: true } : {}) };
+    f.morph = { id, startTick: this.tick, untilTick: cast + secToTicks(sec), free: true };
     f.action = { kind: 'morph', endTick: cast };
     f.maxAmmo = f.ammo = getFighter(id).attack.ammo;
     f.nextAttackTick = undefined;
@@ -3076,6 +3066,7 @@ export class Sim implements SimView {
     this.endMorph(f);
     this.startAttack(f, def, true, aim);
     f.superCharge = charge;
+    if (f.action?.kind === 'leap' && f.action.windup !== undefined) f.action.windup = charge;
   }
 
   // ───────────── MASQUE ─────────────
@@ -3123,16 +3114,16 @@ export class Sim implements SimView {
     }
   }
 
-  /** 궁극기: 궁극기(또는 평타) 버튼을 누를 때마다 한 발. 일찍 누른 발은 간격이 차면 나간다. 스킬 버튼으로 끝낸다 */
+  /** 궁극기: 궁극기 버튼을 누를 때마다 한 발. 일찍 누른 발은 간격이 차면 나간다. 그동안 평타·스킬은 못 쓴다 */
   private stepFinale(f: Fighter, input: FighterInput | undefined) {
     const fin = f.finale!;
     f.moving = false;
     f.facing = fin.dir;
-    if (this.tick >= fin.untilTick || input?.skill || this.over) {
+    if (this.tick >= fin.untilTick || this.over) {
       f.finale = undefined;
       return;
     }
-    const press = input?.super ?? input?.attack;
+    const press = input?.super;
     if (press) fin.queued = { aim: press.aim };
     if (!fin.queued || this.tick < fin.nextTick) return;
     const aim = fin.queued.aim;
@@ -3511,6 +3502,7 @@ export class Sim implements SimView {
     u.heldBurst = undefined; // 기절·속박 등 진짜 끊기는 넉백 중이던 연사도 버린다
     const a = u.action;
     if (!a || a.kind === 'pull') return;
+    if (a.kind === 'leap' && a.windup !== undefined) u.superCharge = Math.max(u.superCharge, a.windup); // 뛰기 전에 끊겼다: 게이지를 돌려준다
     if (a.kind === 'dash' && a.unstoppable) return; // CASK 굴러가기: 기절·속박에도 계속
     const def = getFighter(u.fighterId);
     const kit = def.hookKit;
@@ -4068,10 +4060,6 @@ export class Sim implements SimView {
     const half = (spec.spreadDeg * Math.PI) / 360;
     const outer = spec.outer;
     let outerDealt = 0;
-    this.hitSouls(f.id, (s, r) => {
-      const d = dist(f.pos, s);
-      return d - r <= spec.range && Math.abs(angleDiff(angleOf({ x: s.x - f.pos.x, y: s.y - f.pos.y }), dir)) <= half + (d > r ? Math.asin(r / d) : Math.PI);
-    });
     if (spec.breaksWalls) {
       const c = { x: f.pos.x + Math.cos(dir) * spec.range * 0.5, y: f.pos.y + Math.sin(dir) * spec.range * 0.5 };
       this.broken.push(...breakWallsInCircle(this.grid, c, spec.range * 0.5));
@@ -4207,7 +4195,10 @@ export class Sim implements SimView {
     f.pos = to;
     f.moving = dist(from, to) > 1e-4;
     act.remaining -= stepLen;
-    this.hitSouls(f.id, (c, r) => segmentCircle(from, to, c, f.radius + r));
+    if (act.glide) {
+      if (blocked || act.remaining <= 1e-6) f.action = null;
+      return;
+    }
 
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team || act.hitIds.includes(u.id)) continue;
@@ -4306,7 +4297,8 @@ export class Sim implements SimView {
     const raw = { x: from.x + Math.cos(dir) * d, y: from.y + Math.sin(dir) * d };
     const to = this.findLanding(from, raw, f.radius);
     const ticks = Math.max(1, secToTicks(spec.leapTime));
-    f.action = { kind: 'leap', from, to, startTick: this.tick, endTick: this.tick + ticks, ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
+    const start = this.tick + secToTicks(spec.windupSec ?? 0);
+    f.action = { kind: 'leap', from, to, startTick: start, endTick: start + ticks, ...(spec.windupSec ? { windup: 1 } : {}), ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}) };
     f.moving = false;
     f.inBush = false;
 
@@ -4378,8 +4370,8 @@ export class Sim implements SimView {
     if (dist(act.from, act.to) > 1e-9) f.facing = Math.atan2(act.to.y - act.from.y, act.to.x - act.from.x);
     f.moving = false;
     f.inBush = false;
-    const src = getFighter(act.superSourceId ?? f.fighterId).super;
-    if (src.sweepPath && !this.over) this.crash(f, shotSpec(getFighter(f.fighterId), true, act.superSourceId), act, f.pos);
+    if (this.tick < act.startTick) return; // 아직 준비 중
+    act.windup = undefined;
     if (this.tick >= act.endTick) {
       f.pos = { ...act.to };
       if (f.action === act) f.action = null;
@@ -4411,11 +4403,12 @@ export class Sim implements SimView {
     const leapDir = Math.atan2(act.to.y - act.from.y, act.to.x - act.from.x);
     this.events.push({ type: 'explode', pos: { ...at }, radius: spec.aoeRadius, isSuper: true });
     if (spec.breaksWalls) this.broken.push(...breakWallsInCircle(this.grid, at, spec.aoeRadius));
-    if (spec.sweepPath) return; // KINGER: 피해는 지나는 길과 함께 crash가 준다
+    // KINGER: 내려앉은 자리의 영혼은 한 걸음 벗어났다 밟아야 거둔다
+    for (const o of this.souls) if (o.ownerId === f.id) o.ready = undefined;
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team) continue;
       if (dist(u.pos, at) > spec.aoeRadius + u.radius) continue;
-      this.damage(u, spec.damage, f.id, true, spec.superSourceId);
+      this.damageLost(u, spec.damage, spec.lostHpRatio ?? 0, f.id, true, spec.superSourceId);
       if (u.alive && spec.knockback > 0) this.applyKnockback(u, u.pos.x - at.x, u.pos.y - at.y, spec.knockback, leapDir);
     }
   }
@@ -4709,10 +4702,6 @@ export class Sim implements SimView {
     const front = gustFront((this.tick - (z.bornTick ?? this.tick) + 1) * TICK_DT, z.radius, g);
     const back = Math.max(0, front - g.depth);
     const half = (g.arc * Math.PI) / 360;
-    this.hitSouls(z.ownerId, (s, r) => {
-      const d = dist(z.pos, s);
-      return d - r <= front && d + r >= back && Math.abs(angleDiff(angleOf({ x: s.x - z.pos.x, y: s.y - z.pos.y }), g.dir)) <= half + (d > r ? Math.asin(r / d) : Math.PI);
-    });
     for (const u of this.units) {
       if (!isHittable(u) || u.team === z.team) continue;
       const d = dist(z.pos, u.pos);
@@ -4824,10 +4813,6 @@ export class Sim implements SimView {
     if (p.clay) return this.stepClay(p);
     if (p.gale) return this.stepGale(p);
     if (p.bird) return this.stepBird(p);
-    if (this.souls.length && !this.over) {
-      const next = { x: p.pos.x + p.vel.x * TICK_DT, y: p.pos.y + p.vel.y * TICK_DT };
-      this.hitSouls(p.ownerId, (s, r) => segmentCircle(p.pos, next, s, r + p.radius));
-    }
     if (p.curve) {
       const a = getFighter('beacon').attack;
       this.steerCurve(p, a.range, a.projectileSpeed);
@@ -5150,7 +5135,6 @@ export class Sim implements SimView {
       this.events.push({ type: 'explode', pos: { ...l.to }, radius: l.aoeRadius, isSuper: l.isSuper });
       if (l.breaksWalls) this.broken.push(...breakWallsInCircle(this.grid, l.to, l.aoeRadius));
       this.fuseLevitate(l);
-      this.hitSouls(l.ownerId, (s, r) => dist(s, l.to) <= l.aoeRadius + r);
       for (const u of this.units) {
         if (!isHittable(u) || u.team === l.team) continue;
         if (dist(u.pos, l.to) > l.aoeRadius + u.radius) continue;
@@ -5210,7 +5194,6 @@ export class Sim implements SimView {
   private quake(f: Fighter, radius: number, damage: number, isSuper: boolean, superSourceId?: FighterId) {
     this.markCombat(f);
     this.events.push({ type: 'quake', unitId: f.id, pos: { ...f.pos }, radius, isSuper });
-    this.hitSouls(f.id, (s, r) => dist(s, f.pos) <= radius + r);
     for (const u of this.units) {
       if (!isHittable(u) || u.team === f.team || dist(u.pos, f.pos) > radius + u.radius) continue;
       this.damage(u, damage, f.id, isSuper, superSourceId);
@@ -5300,7 +5283,6 @@ export class Sim implements SimView {
   /** 반경 안 적에게 피해 한 번 + 폭발 사건 */
   private blast(at: Vec2, radius: number, damage: number, team: Team, ownerId: EntityId, isSuper: boolean, superSourceId?: FighterId) {
     this.events.push({ type: 'explode', pos: { ...at }, radius, isSuper });
-    this.hitSouls(ownerId, (s, r) => dist(s, at) <= radius + r);
     for (const u of this.units) {
       if (!isHittable(u) || u.team === team || dist(u.pos, at) > radius + u.radius) continue;
       this.damage(u, damage, ownerId, isSuper, superSourceId);

@@ -148,6 +148,8 @@ export class BattleInput {
     this.syncHold();
     const skillBtn = hasSkillButton(getFighter(p.fighterId)) && s.state.ball?.carrierId !== s.playerId;
     this.skillStick.el.hidden = !skillBtn;
+    this.attackStick.el.classList.toggle('is-locked', this.locked('attack'));
+    this.skillStick.el.classList.toggle('is-locked', this.locked('skill'));
     const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
     const hooker = skillBtn && !!getFighter(p.fighterId).hookKit;
     const simple = skillBtn && (!!getFighter(p.fighterId).soulKit || !!getFighter(p.fighterId).sniperKit);
@@ -193,6 +195,7 @@ export class BattleInput {
       // MASQUE(와 그 모습을 빼앗은 KINGER): 네 칸 링, 다음이 네 번째 탄이면 READY
       const act = attackDefOf(p).attack.fourth && p.alive ? (p.ammo < 1 ? 0 : p.maxAmmo - Math.floor(p.ammo) + 1) : 0;
       this.attackStick.el.classList.toggle('is-cog', stage > 0 || act > 0);
+      this.attackStick.el.classList.toggle('is-fourth', act === 4);
       this.attackStick.setHeavy(heavy || smash || hot || stage > 0 || act > 0, act > 0 ? act / 4 : stage > 0 ? stage / getFighter('cog').super.upgrade!.max : hot ? 1 : smash ? sk : k, act === 4 || hot || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
     }
     if (hooker) {
@@ -215,9 +218,9 @@ export class BattleInput {
       const remaining = Math.max(0, (p.skillReadyTick ?? 0) - tick);
       const total = Math.max(1, (kit ?? getFighter(p.fighterId).sniperKit!).skillCooldown * 30);
       const charging = kit && p.soulCharge ? Math.min(1, (tick - p.soulCharge.startTick) / (kit.chargeSec * 30)) : null;
-      this.skillStick.setCooldownProgress(charging ?? (p.morph || p.finale ? 1 : 1 - Math.min(1, remaining / total)));
-      this.skillStick.setTag(p.morph ? '변신 풀기' : p.finale ? '끝내기' : charging !== null ? (charging >= 1 ? '최대' : `${Math.round(charging * 100)}%`) : remaining > 0 ? `${(remaining / 30).toFixed(1)}` : '');
-      this.skillStick.el.classList.toggle('is-cooldown', !p.morph && !p.finale && charging === null && remaining > 0);
+      this.skillStick.setCooldownProgress(charging ?? 1 - Math.min(1, remaining / total));
+      this.skillStick.setTag(this.locked('skill') ? '' : charging !== null ? (charging >= 1 ? '최대' : `${Math.round(charging * 100)}%`) : remaining > 0 ? `${(remaining / 30).toFixed(1)}` : '');
+      this.skillStick.el.classList.toggle('is-cooldown', charging === null && remaining > 0);
       this.skillStick.setWReady(charging !== null && charging >= 1);
     }
     if (skillBtn && !chainer && !hooker && !simple) {
@@ -313,6 +316,7 @@ export class BattleInput {
         return;
       }
       if (ctl === 'skill' && !hasSkillButton(getFighter(s.player.fighterId))) return;
+      if (this.denyLocked(ctl)) return;
       // 즉발 궁극기(BASTION 방패 `guard`, MITE 머리 `head`): 조준이 없으니 누르는 순간 바로 발동한다(스틱·조준 표시 없음)
       if (ctl === 'super' && s.player.alive && INSTANT_SUPER.has(getFighter(s.player.copiedSuperId ?? s.player.fighterId).super.kind)) {
         this.fire('super', null, !mouse);
@@ -479,6 +483,19 @@ export class BattleInput {
     }
   }
 
+  /** 지금 못 쓰는 버튼: MASQUE 궁극기 중에는 궁극기만, KINGER 변신 중에는 스킬 불가 */
+  private locked(which: Which): boolean {
+    const p = this.session?.player;
+    return !!p && ((which !== 'super' && !!p.finale) || (which === 'skill' && !!p.morph));
+  }
+
+  private denyLocked(which: Which): boolean {
+    if (!this.locked(which)) return false;
+    (which === 'attack' ? this.attackStick : this.skillStick).shake();
+    this.feedback.denied();
+    return true;
+  }
+
   // ───────────── 발사 ─────────────
 
   /** aim: 화면 기준 조준 벡터(world=true면 이미 세계 방향) */
@@ -487,6 +504,7 @@ export class BattleInput {
     if (!s) return;
     const p = s.player;
     if (!p.alive) return;
+    if (this.denyLocked(which)) return;
     if (aim && !world) aim = s.view.screenToWorld(aim); // 화면 기준 조준 → 세계 방향
     if (which === 'attack') {
       if (p.ammo < 1) this.feedback.empty();

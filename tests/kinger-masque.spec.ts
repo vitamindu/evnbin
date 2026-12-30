@@ -77,22 +77,25 @@ test('KINGER: 찌르기·표식·영혼 사출·왕좌 강하', async ({ page },
   await shot(page, testInfo, 'kinger-super-land.png');
 });
 
-test('KINGER: 영혼을 공격하면 변신하고, 궁극기를 쓸 수 있으며, 스킬 버튼으로 푼다', async ({ page }, testInfo) => {
+test('KINGER: 영혼을 밟으면 변신하고, 궁극기를 쓸 수 있으며, 탄창도 그 파이터 것이 된다', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
   await start(page, 'kinger', [{ x: 1.9, y: 0 }, { x: 4.5, y: 0.6 }]);
   await page.evaluate(() => { (window as QaWindow).__fgBattle!.sim.units.find((u) => u.type === 'dummy')!.hp = 100; });
   await act(page, 'queueAttack', 1, 0);
   await pump(page, 600);
   await shot(page, testInfo, 'kinger-soul.png');
-  await page.evaluate(() => { const s = (window as QaWindow).__fgBattle!.sim; s.souls[0]!.fighterId = 'grizzle'; const p = (window as QaWindow).__fgBattle!.player; p.hp = 1000; p.lastCombatTick = s.tick; });
+  await page.evaluate(() => { const s = (window as QaWindow).__fgBattle!.sim; s.souls[0]!.fighterId = 'masque'; const p = (window as QaWindow).__fgBattle!.player; p.hp = 1000; p.lastCombatTick = s.tick; });
   const before = await player(page);
-  await act(page, 'queueAttack', 1, 0);
-  await pump(page, 400);
+  await expect(page.locator('.ub-ammo > i')).toHaveCount(3);
+  await page.evaluate(() => { const b = (window as QaWindow).__fgBattle!; b.player.pos = { ...b.sim.souls[0]!.pos }; });
+  await pump(page, 500);
   await shot(page, testInfo, 'kinger-morphing.png');
-  await pump(page, 700);
+  await pump(page, 1200);
+  await expect(page.locator('.ub-ammo.has-fourth > i')).toHaveCount(4);
+  await expect(page.locator('.stick-skill')).toHaveClass(/is-locked/);
   await shot(page, testInfo, 'kinger-grizzle.png');
   const after = await player(page);
-  expect(after.morph).toBe('grizzle');
+  expect(after.morph).toBe('masque');
   expect(after.maxHp).toBe(before.maxHp);
   expect(after.hp).toBe(1000 + before.maxHp * 0.15);
   await act(page, 'queueAttack', 1, 0);
@@ -100,9 +103,10 @@ test('KINGER: 영혼을 공격하면 변신하고, 궁극기를 쓸 수 있으�
   await shot(page, testInfo, 'kinger-grizzle-attack.png');
   await pump(page, 500);
   await act(page, 'queueSuper', 0.8, 0);
-  await pump(page, 300);
+  await pump(page, 200);
   await shot(page, testInfo, 'kinger-morph-super.png');
-  await pump(page, 700);
+  await pump(page, 1000);
+  await expect(page.locator('.ub-ammo > i')).toHaveCount(3);
   expect((await player(page)).morph).toBeUndefined();
   await shot(page, testInfo, 'kinger-back.png');
 });
@@ -142,7 +146,13 @@ test('MASQUE: 네 발·일자 저격·무대', async ({ page }, testInfo) => {
   expect((await player(page)).finale).toBe(4);
   await aim(page, 'super', 1, 0.2, true);
   await pump(page, 40);
+  await expect(page.locator('.stick-attack')).toHaveClass(/is-locked/);
   await shot(page, testInfo, 'masque-stage.png');
+  // 궁극기 중 평타 버튼은 먹지 않는다
+  const n = await count(page, 'attack');
+  await page.locator('.stick-attack').tap({ force: true });
+  await pump(page, 300);
+  expect(await count(page, 'attack')).toBe(n);
   await noAim(page);
   for (let i = 0; i < 4; i++) {
     await act(page, 'queueSuper', 1, 0);
