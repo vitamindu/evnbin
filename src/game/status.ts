@@ -5,9 +5,9 @@ export function isAirborne(u: Unit): boolean {
   return u.type === 'fighter' && (u.action?.kind === 'leap' || u.action?.kind === 'cageLeap');
 }
 
-/** 지금 피해를 받을 수 있는가(살아 있고 공중에 있지 않음) */
+/** 지금 피해를 받을 수 있는가(살아 있고 공중·KINGER 변신 모션이 아님) */
 export function isHittable(u: Unit): boolean {
-  return u.alive && !isAirborne(u);
+  return u.alive && !isAirborne(u) && !(u.type === 'fighter' && u.action?.kind === 'morph');
 }
 
 /** 이름표에 보이는 군중 제어(하드 CC). 둔화(슬로우)는 하드 CC가 아니라 보이지 않는다. 겹치면 기절 > 넉백 > 속박 */

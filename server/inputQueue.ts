@@ -17,6 +17,8 @@ export interface QueuedInput {
   attack?: Aim;
   super?: Aim;
   skill?: Aim;
+  /** 누르고 있는 스킬 버튼의 조준. 이동처럼 가장 최근 상태만 쓴다 */
+  hold?: Aim;
 }
 
 export interface InputQueueOptions {
@@ -38,6 +40,7 @@ export class InputQueue {
   private supers: Aim[] = [];
   private skills: Aim[] = [];
   private lastMove: Vec2 = ZERO;
+  private lastHold: Aim | undefined;
   private idleTicks = 0;
   private debt = 0;
   /** 받은 가장 큰 seq */
@@ -66,6 +69,7 @@ export class InputQueue {
     this.supers = [];
     this.skills = [];
     this.lastMove = ZERO;
+    this.lastHold = undefined;
     this.idleTicks = 0;
     this.debt = 0;
     this.lastSeq = 0;
@@ -92,6 +96,7 @@ export class InputQueue {
       } else {
         move = ZERO;
         this.lastMove = ZERO;
+        this.lastHold = undefined;
         this.debt = 0;
       }
     } else {
@@ -105,11 +110,13 @@ export class InputQueue {
       this.drop(e);
       move = e.move;
       this.lastMove = move;
+      this.lastHold = e.hold;
     }
     const input: FighterInput = { move: { x: move.x, y: move.y } };
     if (this.supers.length) input.super = { aim: this.supers.shift()! };
     else if (this.skills.length) input.skill = { aim: this.skills.shift()! };
     else if (this.attacks.length) input.attack = { aim: this.attacks.shift()! };
+    if (this.lastHold !== undefined && !input.skill) input.hold = this.lastHold;
     return input;
   }
 

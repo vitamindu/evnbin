@@ -8,9 +8,10 @@ import { getSkin, type SkinEffects } from '../../data/skins';
 import { ThunderFx } from './thunderFx';
 import { EmberFx } from './emberFx';
 import type { Zone, Projectile, EntityId, Fighter, SimEvent, SimView, Team, Unit, Vec2 } from '../../game/types';
-import { Tile, type Grid } from '../../game/world';
+import { Tile, sweepCircle, type Grid } from '../../game/world';
+import { angleDiff } from '../../game/geom';
 import { isVisibleTo } from '../../game/visibility';
-import { buildFighterModel, type FighterModel } from '../fighterModel';
+import { buildFighterModel, wearStolenCrown, type FighterModel } from '../fighterModel';
 import { addStandardLights, toon } from '../toon';
 import { MapRenderer } from '../world/mapRenderer';
 import { buildDummyModel, type DummyModel } from './dummyModel';
@@ -24,9 +25,10 @@ import { ArcadeFx } from './arcadeFx';
 import { VelikaFx, type VelikaAimState } from './velikaFx';
 import { EvolveFx } from './evolveFx';
 import { WorkshopFx } from './workshopFx';
+import { ThroneFx } from './throneFx';
 import { nextPrev } from './tickInterp';
 import { Sim, absorbElement, probeHook } from '../../game/sim';
-import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, CHAIN_SLAM_MIN_DIST, LOB_MIN_DIST, ZONE_MIN_DIST } from '../../game/rules';
+import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, CHAIN_SLAM_MIN_DIST, LOB_MIN_DIST, PROJECTILE_RADIUS, ZONE_MIN_DIST } from '../../game/rules';
 
 /**
  * 전투 화면의 3D 표현. Lead 담당.
@@ -41,6 +43,8 @@ const CAM_DIST = 17;
 const LOB_HEIGHT = 2.6;
 
 interface UnitVisual {
+  /** KINGER가 변신한 모습(모델을 다시 만들지 판단) */
+  morphId?: Fighter['fighterId'];
   unit: Unit;
   model: FighterModel | DummyModel;
   prev: Vec2;
@@ -165,7 +169,8 @@ export interface AimSpec {
   aim: Vec2;
   superSourceId?: Fighter['fighterId'];
   range?: number;
-  kindOverride?: 'dash' | 'chain' | 'melee';
+  /** line: 길이가 그때그때 달라지는 일자(KINGER 영혼 사출, MASQUE 저격·궁극기 한 발) */
+  kindOverride?: 'dash' | 'chain' | 'melee' | 'line';
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -199,6 +204,8 @@ export class BattleView {
   private readonly mite: MiteFx;
   /** TREMOR·KILN·BELLOWS·BEACON·COG 투사체·이펙트·조준 도형 */
   private readonly shop: WorkshopFx;
+  /** KINGER·MASQUE 이펙트 */
+  private readonly throne: ThroneFx;
   /** 흙구슬·등불 새 투사체 id → 터질 때 이펙트 */
   private readonly burstShots = new Map<EntityId, { kind: 'clay' | 'bird'; color: string }>();
   /** ARCADE 빛줄기·기계 영역 이펙트 */
@@ -355,6 +362,7 @@ export class BattleView {
     this.mite = new MiteFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.arcade = new ArcadeFx(this.scene);
     this.shop = new WorkshopFx(this.scene, (a, d) => this.shakeCamera(a, d));
+    this.throne = new ThroneFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.aimRoot.add(this.velika.aimGroup);
     this.evo = new EvolveFx(this.scene, (id) => { const r = this.units.get(id)?.model.root.position; return r ? { x: r.x, y: r.z } : undefined; }, (a, d) => this.shakeCamera(a, d));
     this.thunder = new ThunderFx(this.scene);
@@ -386,19 +394,23 @@ export class BattleView {
       seen.add(u.id);
       let v = this.units.get(u.id);
       if (!v) {
-        const sentry = u.type === 'dummy' && isSentry(u);
-        const delivery = u.type === 'dummy' && (u.behavior === 'depot' || u.behavior === 'drone');
-        const model = u.type === 'fighter' ? buildFighterModel(getFighter(u.fighterId), { skin: this.skinOf(u.id) }) : buildDummyModel(u.behavior, sentry);
-        model.root.scale.setScalar(MODEL_SCALE);
-        model.root.userData.unitId = u.id;
-        if (u.type === 'fighter' || u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || sentry) model.root.add(this.teamRing(u));
-        // SPARK 포탑의 팀 링(몸의 고리)은 보는 사람 기준 우리 파랑 / 상대 빨강
-        if ((sentry || delivery) && 'setTeamColor' in model) model.setTeamColor?.(this.shotColor(u));
-        this.scene.add(model.root);
+        const model = this.buildUnitModel(u);
         v = { unit: u, model, prev: { ...u.pos }, curr: { ...u.pos }, facingPrev: u.facing, facingCurr: u.facing, hidden: false };
         this.units.set(u.id, v);
       }
-      v.unit = u;
+      const shape = u.type === 'fighter' ? u.morph?.id : undefined;
+      if (shape !== v.morphId) {
+        // KINGER 변신: 모델에 붙은 표시들을 떼고 새 모델로 갈아 끼운다
+        this.nfx3.dropUnit(u.id);
+        this.evo.dropUnit(u.id);
+        this.arcade.dropUnit(u.id);
+        (v.model.root.userData.disposeCrown as (() => void) | undefined)?.();
+        v.model.dispose();
+        v.model = this.buildUnitModel(u);
+        v.model.root.position.set(v.curr.x, 0, v.curr.y);
+        v.morphId = shape;
+      }
+      v.unit = this.lookOf(u);
       // 순간이동(부활 등)은 보간하지 않는다
       v.prev = nextPrev(v.curr, u.pos);
       v.curr = { ...u.pos };
@@ -442,7 +454,7 @@ export class BattleView {
       shotSeen.add(p.id);
       let s = this.shots.get(p.id);
       if (!s) {
-        const owner = sim.getUnit(p.ownerId);
+        const owner = this.lookOf(sim.getUnit(p.ownerId));
         const isChainShot = !!(p.chainSkill || p.stealsSuper);
         const fxSuper = p.isSuper ? this.skinFx(p.ownerId)?.superShot : undefined;
         const skinChain = isChainShot && !!this.skinFx(p.ownerId)?.chain;
@@ -468,7 +480,8 @@ export class BattleView {
         const isEmber = owner?.type === 'fighter' && owner.fighterId === 'volley' && this.skinFx(p.ownerId)?.theme === 'ember';
         // FLINT 평타: 날카로운 부싯돌 불똥 쐐기 탄(달궈진 탄은 과열 링 추가, 팀 색 규칙 준수)
         const isFlint = !p.isSuper && !p.wobble && owner?.type === 'fighter' && owner.fighterId === 'flint';
-        const own = this.shop.buildShot(p, this.shotColor(owner), owner?.type === 'fighter' ? owner.fighterId : undefined);
+        const ownerFighter = owner?.type === 'fighter' ? owner.fighterId : undefined;
+        const own = this.throne.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.shop.buildShot(p, this.shotColor(owner), ownerFighter);
         if (own && (p.clay || p.bird)) this.burstShots.set(p.id, { kind: p.bird ? 'bird' : 'clay', color: this.shotColor(owner) });
         const obj = own
           ? own.obj
@@ -598,7 +611,7 @@ export class BattleView {
       if (this.zones.has(z.id) || this.firePools.has(z.id)) continue;
       if (z.fire) {
         // Zone.fire: ALEMBIC(소유자 fighterId)은 독 웅덩이, ORBIT 로켓 구역은 불꽃 원(둘 다 테두리만 팀 색)
-        const zo = sim.getUnit(z.ownerId);
+        const zo = this.lookOf(sim.getUnit(z.ownerId));
         const poison = (zo?.type === 'fighter' && zo.fighterId === 'alembic') || z.superSourceId === 'alembic';
         const teamCol = z.team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!;
         // ORBIT ZEUS: 불길 구역 대신 전기장(같은 판정 지름)
@@ -681,7 +694,7 @@ export class BattleView {
     for (const l of sim.lobs) {
       lobSeen.add(l.id);
       if (!this.lobs.has(l.id)) {
-        const owner = sim.getUnit(l.ownerId);
+        const owner = this.lookOf(sim.getUnit(l.ownerId));
         const baseColor = this.shotColor(owner);
         if (l.strike) {
           // ORBIT 상공 포격 한 발: 날아오는 탄이 아니라 지면 낙하 표식(원 + 점점 차는 링) + 마지막에 내리꽂히는 빛줄기
@@ -790,6 +803,66 @@ export class BattleView {
     }
     if (ring) ring.visible = on;
     if (on) v.model.root.rotation.y = t * 16;
+  }
+
+  /** 변신한 KINGER는 그리기에서만 빼앗은 파이터로 다룬다(공격 이펙트·탄 모양). 진화 능력 표시는 빼앗지 않는다 */
+  private lookOf<T extends Unit | undefined>(u: T): T {
+    return u?.type === 'fighter' && u.morph ? { ...u, fighterId: u.morph.id, evolved: false } : u;
+  }
+
+  private buildUnitModel(u: Unit): UnitVisual['model'] {
+    const sentry = u.type === 'dummy' && isSentry(u);
+    const delivery = u.type === 'dummy' && (u.behavior === 'depot' || u.behavior === 'drone');
+    const model = u.type === 'fighter' ? buildFighterModel(getFighter(u.morph?.id ?? u.fighterId), { skin: u.morph ? undefined : this.skinOf(u.id) }) : buildDummyModel(u.behavior, sentry);
+    if (u.type === 'fighter' && u.morph) wearStolenCrown(model.root);
+    model.root.scale.setScalar(MODEL_SCALE);
+    model.root.userData.unitId = u.id;
+    if (u.type === 'fighter' || u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || sentry) model.root.add(this.teamRing(u));
+    // SPARK 포탑의 팀 링(몸의 고리)은 보는 사람 기준 우리 파랑 / 상대 빨강
+    if ((sentry || delivery) && 'setTeamColor' in model) model.setTeamColor?.(this.shotColor(u));
+    this.scene.add(model.root);
+    return model;
+  }
+
+  /** KINGER·MASQUE: 유닛에 붙어 있는 동안만 보이는 표시(표식·모으기·강하·겨누기·무대) */
+  private throneMarks(v: UnitVisual, x: number, y: number, tickF: number, t: number) {
+    const u = v.unit;
+    const root = v.model.root;
+    const morphing = u.type === 'fighter' && u.action?.kind === 'morph' ? Math.max(0, Math.min(1, 1 - (u.action.endTick - tickF) / (getFighter('kinger').soulKit!.soul.castSec * 30))) : null;
+    if (morphing !== null || root.userData.popping) {
+      // 변신 모션: 작아졌다 튀어 오르며 한 바퀴
+      const k = morphing ?? 1;
+      root.scale.setScalar(MODEL_SCALE * (k >= 1 ? 1 : 0.25 + 0.75 * Math.min(1, k * 1.25) + 0.2 * Math.sin(Math.PI * k)));
+      root.rotation.y += (1 - k) * Math.PI * 4;
+      root.userData.popping = morphing !== null;
+    }
+    if (v.hidden || !u.alive) return;
+    const pos = { x, y };
+    const color = this.shotColor(u);
+    const mark = getFighter('kinger').soulKit!.mark;
+    if (u.mark && u.mark.untilTick > this.simTick) this.throne.mark(u.id, pos, (u.mark.untilTick - tickF) / (mark.sec * 30), t);
+    if (u.type !== 'fighter') return;
+    if (u.soulCharge) this.throne.charge(u.id, pos, u.facing, Math.min(1, (tickF - u.soulCharge.startTick) / (getFighter('kinger').soulKit!.chargeSec * 30)), color, t);
+    const act = u.action;
+    if (act?.kind === 'leap') {
+      const s = getFighter(act.superSourceId ?? u.fighterId).super;
+      if (s.sweepPath) this.throne.plunge(u.id, pos, s.aoeRadius ?? 1.6, color, t);
+    }
+    if (act?.kind === 'cast') {
+      const kit = getFighter('masque').sniperKit!;
+      this.throne.castLine(u.id, pos, act.dir, this.reachOf(pos, act.dir, kit.range), kit.width, Math.min(1, (tickF - act.startTick) / Math.max(1, act.fireTick - act.startTick)), color);
+    }
+    if (u.finale) {
+      const s = getFighter(u.finale.superSourceId ?? 'masque').super;
+      this.throne.stage(u.id, pos, u.finale.dir, s.finale!.coneDeg, s.range, u.finale.left, color, t);
+    }
+  }
+
+  /** 벽까지(최대 range) 곧게 갈 수 있는 거리 */
+  private reachOf(from: Vec2, dir: number, range: number): number {
+    const to = { x: from.x + Math.cos(dir) * range, y: from.y + Math.sin(dir) * range };
+    const s = sweepCircle(this.grid, from, to, PROJECTILE_RADIUS, {});
+    return s.hit ? Math.hypot(s.point.x - from.x, s.point.y - from.y) : range;
   }
 
   private teamRing(u: Unit): THREE.Mesh {
@@ -1078,6 +1151,17 @@ export class BattleView {
             }
             break;
           }
+          {
+            // KINGER 왕좌 강하의 착지
+            const kv = [...this.units.values()].find((v) => {
+              const a = v.unit.type === 'fighter' && v.unit.fighterId === 'kinger' ? v.curr : null;
+              return e.isSuper && a && Math.hypot(a.x - e.pos.x, a.y - e.pos.y) < 0.6;
+            });
+            if (kv) {
+              this.throne.crash(e.pos, e.radius, this.shotColor(kv.unit));
+              break;
+            }
+          }
           this.ring(e.pos, e.radius, e.isSuper ? '#ffe14d' : '#ff9a3c');
           break;
         }
@@ -1288,6 +1372,26 @@ export class BattleView {
           this.trapTeam.delete(e.trapId);
           break;
         }
+        case 'thrust': {
+          const tv = this.units.get(e.unitId);
+          if (!tv) break;
+          this.throne.thrust({ x: tv.model.root.position.x, y: tv.model.root.position.z }, e.dir, e.range, e.width, this.shotColor(tv.unit));
+          break;
+        }
+        case 'markPop': {
+          const kv = this.units.get(e.unitId);
+          this.throne.markPop(e.pos, kv ? { x: kv.model.root.position.x, y: kv.model.root.position.z } : null);
+          break;
+        }
+        case 'soulDrop':
+          this.throne.morph(e.pos, false);
+          break;
+        case 'morph':
+          this.throne.morph(e.pos, !!e.fighterId);
+          break;
+        case 'lineShot':
+          this.throne.lineShot(e.from, e.to, e.width, this.shotColor(this.units.get(e.unitId)?.unit));
+          break;
         case 'quake': {
           const qv = this.units.get(e.unitId);
           this.shop.quake(qv ? { x: qv.model.root.position.x, y: qv.model.root.position.z } : e.pos, e.radius, e.isSuper, this.shotColor(qv?.unit));
@@ -1456,6 +1560,7 @@ export class BattleView {
       v.model.root.position.set(x, h, y);
       v.model.root.rotation.y = yawOf(lerpAngle(v.facingPrev, v.facingCurr, Math.min(1, alpha * 1.5)));
       v.model.root.visible = !v.hidden;
+      this.throneMarks(v, x, y, tickF, t);
       if (v.unit.type === 'fighter' && v.unit.fighterId === 'boomer') this.updateSpin(v, t);
       if (v.unit.type === 'fighter') {
         const act = v.unit.action;
@@ -1625,6 +1730,8 @@ export class BattleView {
     this.mite.frame(dt);
     this.arcade.frame(dt, t);
     this.shop.frame(dt, t, tickF);
+    this.throne.souls(this.lastSim?.souls ?? [], (s) => (s.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!), tickF, t);
+    this.throne.frame(dt);
     this.evo.frame(dt, t);
     this.thunder.frame(dt);
     this.ember.frame(dt);
@@ -1691,7 +1798,9 @@ export class BattleView {
     const me = this.units.get(this.followId);
     // BEACON: 등불 새를 조종하는 동안 화면은 새를 따라간다
     const bird = me?.unit.type === 'fighter' && me.unit.birdId !== undefined ? this.shots.get(me.unit.birdId) : undefined;
-    const focus = bird ? new THREE.Vector3(bird.obj.position.x, 0, bird.obj.position.z) : me ? me.model.root.position : new THREE.Vector3(this.grid.width / 2, 0, this.grid.height / 2);
+    const focus = bird ? new THREE.Vector3(bird.obj.position.x, 0, bird.obj.position.z) : me ? me.model.root.position.clone() : new THREE.Vector3(this.grid.width / 2, 0, this.grid.height / 2);
+    // MASQUE 궁극기: 쏘는 쪽이 멀리 보이도록 화면을 민다
+    if (me?.unit.type === 'fighter' && me.unit.finale) focus.add(new THREE.Vector3(Math.cos(me.unit.finale.dir) * 5, 0, Math.sin(me.unit.finale.dir) * 4));
     this.updateAim(me);
     this.map.update(t, dt, me ? { x: focus.x, y: focus.z } : null);
     this.updateCamera(focus, dt);
@@ -1739,7 +1848,7 @@ export class BattleView {
     // 사슬 내려치기(Chainer Q)는 직선이 아니라 조준 지점의 원
     const slamRadius = which === 'attack' && !kindOverride && 'chainSlam' in d && d.chainSlam ? d.chainSlam.radius : 0;
     const kind = slamRadius ? 'lob' : (kindOverride ?? d.kind);
-    const range = rangeOverride ?? d.range;
+    const range = kindOverride === 'line' ? 1 : rangeOverride ?? d.range;
     const color = which === 'attack' ? '#ffffff' : '#ffd23f';
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide });
     const group = new THREE.Group();
@@ -2037,14 +2146,28 @@ export class BattleView {
       case 'gale':
         flat(new THREE.PlaneGeometry(range, 'gale' in d && d.gale ? d.gale.width : 4).translate(range / 2, 0, 0));
         break;
+      case 'line': {
+        // 길이 1칸짜리 띠를 updateAim이 실제 길이로 늘인다
+        const w = which === 'super' ? (sourceDef.super.projectileRadius ?? 0.25) * 2 : def.sniperKit?.width ?? (def.soulKit?.radius ?? 0.3) * 2;
+        flat(new THREE.PlaneGeometry(1, w).translate(0.5, 0, 0));
+        break;
+      }
+      case 'thrust':
+        flat(new THREE.PlaneGeometry(range, 'thrustWidth' in d ? d.thrustWidth ?? 0.9 : 0.9).translate(range / 2, 0, 0));
+        break;
+      case 'finale': {
+        const cone = THREE.MathUtils.degToRad('finale' in d && d.finale ? d.finale.coneDeg : 60);
+        flat(new THREE.CircleGeometry(range, 40, -cone / 2, cone));
+        break;
+      }
       case 'bird': {
         // BEACON 등불 새: 처음 날아갈 방향(길이는 화면 안까지만)
         flat(new THREE.PlaneGeometry(range, 0.5).translate(range / 2, 0, 0));
         break;
       }
       case 'leap': {
-        if ('upgrade' in d && d.upgrade) {
-          // COG: 내려찍는 범위 그대로
+        if (('upgrade' in d && d.upgrade) || ('sweepPath' in d && d.sweepPath)) {
+          // COG·KINGER: 내려찍는 범위 그대로
           const sr = d.aoeRadius ?? 2;
           flat(new THREE.CircleGeometry(sr, 40));
           flat(new THREE.RingGeometry(sr - 0.08, sr, 40));
@@ -2120,13 +2243,33 @@ export class BattleView {
       return;
     }
     if (this.updateBounceAim(v, a)) return;
-    const shape = this.aimShape(a.which === 'super' && a.superSourceId ? a.superSourceId : v.unit.fighterId, a.which, a.range, a.kindOverride);
+    // 변신한 KINGER의 궁극기와 스킬은 자기 것이다
+    const ownId = v.unit.morph && a.which !== 'attack' ? 'kinger' : v.unit.fighterId;
+    const shape = this.aimShape(a.which === 'super' && a.superSourceId ? a.superSourceId : ownId, a.which, a.range, a.kindOverride);
     shape.visible = true;
     // 진화 ORBIT: 강력 로켓이 장전돼 있으면 탄 폭이 1.5배(조준선도 같이 굵어진다)
     if (v.unit.fighterId === 'orbit' && a.which === 'attack') shape.scale.z = v.unit.evolved && v.unit.heavyRocketReady ? EVOLUTION_ABILITY.orbit.hitRadiusMult : 1;
     const p = v.model.root.position;
-    const dir = Math.atan2(a.aim.y, a.aim.x);
+    let dir = Math.atan2(a.aim.y, a.aim.x);
     const k = Math.min(1, Math.hypot(a.aim.x, a.aim.y));
+    if (a.kindOverride === 'line') {
+      const u = v.unit;
+      const def = getFighter(ownId);
+      let len = def.sniperKit?.range ?? 0;
+      if (a.which === 'super' && u.finale) {
+        const s = getFighter(u.finale.superSourceId ?? 'masque').super;
+        const half = THREE.MathUtils.degToRad(s.finale!.coneDeg) / 2;
+        dir = u.finale.dir + Math.max(-half, Math.min(half, angleDiff(dir, u.finale.dir)));
+        len = s.range;
+      } else if (def.soulKit) {
+        const c = u.soulCharge ? Math.min(1, (this.simTick - u.soulCharge.startTick) / (def.soulKit.chargeSec * 30)) : 0;
+        len = def.soulKit.range[0] + (def.soulKit.range[1] - def.soulKit.range[0]) * c;
+      }
+      shape.scale.x = this.reachOf({ x: p.x, y: p.z }, dir, len);
+      shape.position.set(p.x, 0.03, p.z);
+      shape.rotation.y = -dir;
+      return;
+    }
     if (shape.userData.kind === 'lob' || shape.userData.kind === 'leap') {
       const r = shape.userData.range as number;
       // 최소 거리는 sim과 같다(던지기·포격 LOB_MIN_DIST 0.2, 사슬 CHAIN_SLAM_MIN_DIST, 지대 ZONE_MIN_DIST): 스틱을 살짝만 끌어도 표시가 내 발밑에 겹치지 않는다
@@ -2948,6 +3091,7 @@ export class BattleView {
     this.mite.dispose();
     this.arcade.dispose();
     this.shop.dispose();
+    this.throne.dispose();
     this.evo.dispose();
     this.thunder.dispose();
     this.ember.dispose();

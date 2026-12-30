@@ -48,11 +48,11 @@ describe('1) VOLLEY·PRISM 탄 크기 -25%', () => {
 });
 
 describe('2) 저격수(HINAKO·ORBIT) 연발 금지', () => {
-  it('HINAKO·ORBIT는 minShotInterval 0.3초(HINAKO, ORBIT)이고 다른 파이터는 없다', () => {
+  it('HINAKO·ORBIT는 minShotInterval 0.3초(HINAKO, ORBIT)이고 다른 파이터는 MASQUE(0.5초)뿐이다', () => {
     const snipers = FIGHTERS.filter((f) => f.attack.minShotInterval !== undefined).map((f) => f.id).sort();
-    expect(snipers).toEqual(['hinako', 'orbit']);
+    expect(snipers).toEqual(['hinako', 'masque', 'orbit']);
     for (const f of FIGHTERS) {
-      if (snipers.includes(f.id)) expect(f.attack.minShotInterval).toBe(0.3);
+      if (snipers.includes(f.id)) expect(f.attack.minShotInterval).toBe(f.id === 'masque' ? 0.5 : 0.3);
       else expect(f.attack.minShotInterval).toBeUndefined();
     }
     expect(secToTicks(0.3)).toBe(9);

@@ -63,10 +63,12 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (m.attack !== undefined && !isAim(m.attack)) return null;
       if (m.super !== undefined && !isAim(m.super)) return null;
       if (m.skill !== undefined && !isAim(m.skill)) return null;
+      if (m.hold !== undefined && !isAim(m.hold)) return null;
       const out: ClientMsg = { t: 'input', seq: m.seq, move: { x: m.move.x, y: m.move.y } };
       if (m.attack !== undefined) out.attack = m.attack as WireAim;
       if (m.super !== undefined) out.super = m.super as WireAim;
       if (m.skill !== undefined) out.skill = m.skill as WireAim;
+      if (m.hold !== undefined) out.hold = m.hold as WireAim;
       return out;
     }
     case 'emoji':

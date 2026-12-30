@@ -133,6 +133,7 @@ export class Match {
       ...(msg.attack !== undefined ? { attack: fromWireAim(msg.attack) } : {}),
       ...(msg.super !== undefined ? { super: fromWireAim(msg.super) } : {}),
       ...(msg.skill !== undefined ? { skill: fromWireAim(msg.skill) } : {}),
+      ...(msg.hold !== undefined ? { hold: fromWireAim(msg.hold) } : {}),
     });
   }
 
@@ -195,6 +196,8 @@ export class Match {
         ...(sim.cages.length ? { cages: sim.cages } : {}),
         // MITE 접촉 폭탄: 양 팀 모두에게 항상 보인다(필터 없음, 없으면 필드 자체가 없다)
         ...(sim.mines.length ? { mines: sim.mines } : {}),
+        // KINGER의 영혼: 모두에게 보인다
+        ...(sim.souls.length ? { souls: sim.souls } : {}),
         ball: sim.ball ?? null,
         match: sim.match,
       };

@@ -41,6 +41,8 @@ export interface UnitBase {
   facing: number;
   /** 마지막으로 공격하거나 맞은 틱(체력 회복 판정) */
   lastCombatTick: number;
+  /** KINGER의 갈라진 표식: 누가 묻혔는가와 사라지는 틱 */
+  mark?: { by: EntityId; untilTick: number };
 }
 
 export interface Fighter extends UnitBase {
@@ -80,6 +82,16 @@ export interface Fighter extends UnitBase {
   birdUntilTick?: number;
   /** COG 태엽 단계(0~3) */
   cogStage?: number;
+  /** KINGER 변신: 모습과 평타가 id의 것이 된다. free = 게이지 없이 궁극기를 쓸 수 있음, lockSkill = 변신할 때 누르고 있던 스킬 버튼을 떼는 것은 무시 */
+  morph?: { id: FighterId; startTick: number; untilTick: number; free: boolean; lockSkill?: boolean };
+  /** KINGER: 영혼을 쳤다. 하던 행동이 끝나면 이 파이터로 변신한다 */
+  soulNext?: FighterId;
+  /** KINGER 영혼 사출 모으는 중. lastTick = 마지막으로 누르고 있던 틱, aim = 그때 조준 */
+  soulCharge?: { startTick: number; lastTick: number; aim: Aim };
+  /** MASQUE: 탄창이 한꺼번에 차는 틱(가득이면 없음) */
+  magReadyTick?: number;
+  /** MASQUE 궁극기: 부채꼴 방향, 남은 발, 끝나는 틱, 다음 발이 나갈 수 있는 틱, 미리 누른 발 */
+  finale?: { dir: number; left: number; untilTick: number; nextTick: number; queued?: { aim: Aim }; superSourceId?: FighterId };
   /** 0..maxAmmo. 소수 부분 = 다음 칸 재장전 진행도 */
   ammo: number;
   maxAmmo: number;
@@ -185,7 +197,11 @@ export type FighterAction =
   | { kind: 'hookDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; from: Vec2; locked: boolean }
   /** VELIKA R 도약: 도약 중에도 맞을 수 있다(leap과 달리 무적 아님). endTick에 도착하면 영역을 세운다 */
   | { kind: 'cageLeap'; from: Vec2; to: Vec2; startTick: number; endTick: number; targetId: EntityId; superSourceId?: FighterId }
-  | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number; superSourceId?: FighterId };
+  /** KINGER 변신 모션: 못 움직이고 지정 불가 */
+  | { kind: 'morph'; endTick: number }
+  /** MASQUE 스킬: 서서 겨누는 중(기절·넉백이면 취소). fireTick에 발사 */
+  | { kind: 'cast'; dir: number; startTick: number; fireTick: number }
+  | { kind: 'leap'; from: Vec2; to: Vec2; startTick: number; endTick: number; superSourceId?: FighterId; /** 지나는 길에 이미 맞은 적 */ hitIds?: EntityId[] };
 
 export interface Dummy extends UnitBase {
   type: 'dummy';
@@ -240,6 +256,10 @@ export interface Projectile {
   gale?: { dir: number; width: number; wallStun?: number };
   /** BOBBIN 가위: 맞은 적 현재 체력의 비율만큼 피해(damage는 최소 피해) */
   curHpRatio?: number;
+  /** MASQUE 네 번째 탄 등: 대상이 잃은 체력 비율 피해를 더한다(레벨 배율 없음) */
+  lostHpRatio?: number;
+  /** KINGER 영혼: 맞으면 stunSec 기절. k = 모은 정도(0~1, 크기 표시) */
+  soul?: { stunSec: number; k: number };
   /** COG 톱니(작은 것은 fragment) */
   gear?: true;
   id: EntityId;
@@ -389,6 +409,8 @@ export interface FighterInput {
   super?: { aim: Aim };
   /** 이번 틱에 스킬(Chainer E/W, KARIA W/E) 발동 */
   skill?: { aim: Aim };
+  /** 스킬 버튼을 누르고 있는 동안의 조준(null = 자동). 누르고 있지 않으면 없음. 모으는 스킬(KINGER)만 읽는다 */
+  hold?: Aim;
 }
 
 /** 시뮬레이션이 매 틱 내보내는 사건(렌더링·효과음·HUD용) */
@@ -404,6 +426,14 @@ export type SimEvent =
   | { type: 'wallsBuilt'; unitId: EntityId; tiles: Vec2[]; untilTick: number }
   | { type: 'wallsCleared'; tiles: { x: number; y: number; tile: number }[]; broken: boolean }
   /** TREMOR 평타 / 궁극기 시작 / 궁극기 마지막 타격 */
+  | { type: 'thrust'; unitId: EntityId; dir: number; range: number; width: number }
+  /** KINGER 표식을 터뜨렸다 */
+  | { type: 'markPop'; unitId: EntityId; targetId: EntityId; pos: Vec2 }
+  | { type: 'soulDrop'; soulId: EntityId; pos: Vec2; team: Team }
+  /** KINGER가 변신했다(fighterId가 없으면 변신이 풀렸다) */
+  | { type: 'morph'; unitId: EntityId; fighterId?: FighterId; pos: Vec2 }
+  /** MASQUE 스킬: 꿰뚫는 총알이 지나간 선 */
+  | { type: 'lineShot'; unitId: EntityId; from: Vec2; to: Vec2; width: number }
   | { type: 'quake'; unitId: EntityId; pos: Vec2; radius: number; isSuper: boolean }
   | { type: 'drumStart'; unitId: EntityId; untilTick: number; radius: number }
   /** COG가 한 단계 올랐다 */
@@ -656,6 +686,17 @@ export interface Ball {
   kickerId: EntityId | null;
 }
 
+/** 쓰러진 적이 남긴 영혼. ownerId의 KINGER가 공격하면 그 파이터로 변신한다. 모두에게 보인다 */
+export interface Soul {
+  id: EntityId;
+  type: 'soul';
+  ownerId: EntityId;
+  team: Team;
+  pos: Vec2;
+  fighterId: FighterId;
+  untilTick: number;
+}
+
 /** 크리스탈 러시: 바닥에 놓인 크리스탈 */
 export interface Crystal {
   id: EntityId;
@@ -700,6 +741,8 @@ export interface SimView {
   readonly traps: readonly Trap[];
   /** 접촉 폭탄(MITE). 없으면 빈 배열. 옵션 필드: 온라인 스냅샷 쪽이 아직 모르면 undefined일 수 있다. 양 팀 모두에게 보인다 */
   readonly mines?: readonly Mine[];
+  /** KINGER의 영혼. 없으면 비어 있다 */
+  readonly souls?: readonly Soul[];
   /** 구속 영역(VELIKA). 없으면 비어 있다. 옵션 필드: 온라인 스냅샷 쪽이 아직 모르면 undefined일 수 있다 */
   readonly cages?: readonly Cage[];
   /** 파이터 볼의 공(다른 모드는 null) */

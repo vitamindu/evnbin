@@ -3,7 +3,7 @@
  * 수치는 src/data/evolution.ts의 EVOLUTION_ABILITY. 진화하지 않은 파이터는 항상 원래 값이다.
  */
 import { EVOLUTION_ABILITY } from '../data/evolution';
-import { getFighter, type FighterId } from '../data/fighters';
+import { getFighter, type FighterDef, type FighterId } from '../data/fighters';
 
 /** 능력을 읽는 데 필요한 파이터 최소 필드 */
 export interface EvolvedLike {
@@ -25,6 +25,22 @@ export interface EvolvedLike {
   smashReady?: boolean;
   /** COG: 태엽 단계(0~3). 1단계부터 이동 속도, 2단계부터 평타 사거리 증가 */
   cogStage?: number;
+  /** KINGER: 변신 중 / 영혼 사출을 모으는 중 */
+  morph?: { id: FighterId };
+  soulCharge?: object;
+}
+
+/** 지금 평타를 정하는 파이터(KINGER가 변신했으면 빼앗은 파이터, 아니면 자신) */
+export function attackIdOf(f: { fighterId: FighterId; morph?: { id: FighterId } }): FighterId {
+  return f.morph?.id ?? f.fighterId;
+}
+export function attackDefOf(f: { fighterId: FighterId; morph?: { id: FighterId } }): FighterDef {
+  return getFighter(attackIdOf(f));
+}
+
+/** 궁극기 버튼을 쓸 수 있는가: 게이지가 찼거나, KINGER가 변신 중이거나, MASQUE가 무대 위에 있다 */
+export function superUsable(f: { superCharge: number; morph?: { free: boolean }; finale?: object }): boolean {
+  return f.superCharge >= 1 - 1e-6 || !!f.morph?.free || !!f.finale;
 }
 
 const isEv = (f: EvolvedLike, id: FighterId): boolean => f.evolved === true && f.fighterId === id;
@@ -63,6 +79,8 @@ export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number, tick?: num
   if (f.fighterId === 'slugger' && f.smashReady) v *= getFighter('slugger').attack.smash!.speedMult;
   // VOLTA 질주
   if (tick !== undefined && (f.hasteUntilTick ?? 0) > tick) v *= f.hasteMult ?? 1;
+  if (f.soulCharge) v *= getFighter('kinger').soulKit!.chargeSpeedMult;
+  if (f.morph && isEv(f, 'kinger')) v *= EVOLUTION_ABILITY.kinger.moveSpeedMult;
   // 진화한 ARCADE의 영역 안(자신·아군 모두): +25%. 곱셈으로 합친다
   if (f.arcadeSpeed) v *= EVOLUTION_ABILITY.arcade.moveSpeedMult;
   return v;

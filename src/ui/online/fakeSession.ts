@@ -34,7 +34,7 @@ export class FakeOnlineSession implements BattleLike {
   readonly kind = 'online' as const;
   readonly view: BattleView;
   readonly playerId: EntityId;
-  readonly controls: { move: Vec2 } = { move: { x: 0, y: 0 } };
+  readonly controls: { move: Vec2; hold?: Aim } = { move: { x: 0, y: 0 } };
   onFrame: (() => void) | null = null;
   onEvents: ((events: readonly SimEvent[]) => void) | null = null;
   /** 경기가 끝나면 한 번 */
@@ -98,6 +98,9 @@ export class FakeOnlineSession implements BattleLike {
       },
       get mines() {
         return sim.mines;
+      },
+      get souls() {
+        return sim.souls;
       },
       get ball() {
         return sim.ball;
@@ -181,6 +184,7 @@ export class FakeOnlineSession implements BattleLike {
     while (!this.finished && this.acc >= TICK_DT && steps < 5) {
       const inputs = new Map<EntityId, FighterInput>();
       const mine: FighterInput = { move: { ...this.controls.move } };
+      if (this.controls.hold) mine.hold = this.controls.hold;
       if (this.pendingAttack) mine.attack = this.pendingAttack;
       if (this.pendingSuper) mine.super = this.pendingSuper;
       if (this.pendingSkill) mine.skill = this.pendingSkill;

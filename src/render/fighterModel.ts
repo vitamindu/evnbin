@@ -58,6 +58,8 @@ interface Rig {
   handL: THREE.Object3D;
   handR: THREE.Object3D;
   bodyBaseY: number;
+  /** KINGER: 손에 든 검(찌를 때 팔과 함께 앞으로 뻗는다) */
+  weapon?: THREE.Group;
   /** SNARE: 등의 활과 손에 든 활(기본 공격 때 바꿔 든다) */
   bow?: BowRig;
   /** 매 프레임 호출되는 장식 애니메이션(심지 불꽃·화면 깜빡임 등, t = 초) */
@@ -2749,6 +2751,254 @@ function buildBobbin(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
   return rig;
 }
 
+const bothSides = new Map<string, THREE.MeshToonMaterial>();
+/** 앞뒤가 다 보이는 toon 재질(천·가면). 색마다 하나를 함께 쓴다 */
+function toonBoth(color: string): THREE.MeshToonMaterial {
+  let m = bothSides.get(color);
+  if (!m) {
+    m = toon(color).clone();
+    m.side = THREE.DoubleSide;
+    bothSides.set(color, m);
+  }
+  return m;
+}
+
+// ───────────────────────── KINGER: 너무 큰 왕관을 빼앗아 쓴 찬탈자 ─────────────────────────
+
+/** 빼앗은 왕관. r = 머리 반지름. 원점은 왕관 띠의 가운데 */
+function stolenCrown(r: number): THREE.Group {
+  const crown = new THREE.Group();
+  const gold = toon('#f2c230');
+  crown.add(part(new THREE.CylinderGeometry(r * 0.98, r * 0.9, r * 0.42, 24, 1, true), toonBoth('#f2c230')));
+  const rim = part(new THREE.TorusGeometry(r * 0.92, r * 0.09, 8, 28).rotateX(Math.PI / 2), gold);
+  rim.position.y = -r * 0.2;
+  crown.add(rim);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 2;
+    const spike = part(new THREE.ConeGeometry(r * 0.24, r * 0.6, 4), gold);
+    spike.position.set(Math.cos(a) * r * 0.94, r * 0.46, Math.sin(a) * r * 0.94);
+    const gem = part(new THREE.SphereGeometry(r * 0.1, 10, 8), toon(i % 2 ? '#8d5bff' : '#e0324c'));
+    gem.position.set(Math.cos(a) * r * 0.96, r * 0.8, Math.sin(a) * r * 0.96);
+    crown.add(spike, gem);
+  }
+  return crown;
+}
+
+/** 변신한 KINGER 표시: 어떤 파이터의 모습이든 비뚤어진 왕관과 보랏빛 테두리가 남는다. root 크기를 바꾸기 전에 부른다 */
+export function wearStolenCrown(root: THREE.Group) {
+  const box = new THREE.Box3().setFromObject(root);
+  const top = Number.isFinite(box.max.y) ? Math.max(1.1, Math.min(1.9, box.max.y)) : 1.5;
+  const crown = stolenCrown(0.3);
+  crown.position.set(0.04, top + 0.06, 0.02);
+  crown.rotation.set(0.1, 0, -0.28);
+  crown.name = 'stolenCrown';
+  const aura = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.62, top * 0.75, 28, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#a274ff', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.BackSide }),
+  );
+  aura.position.y = top * 0.4;
+  const rim = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.54, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#a274ff', transparent: true, opacity: 0.95, depthWrite: false }));
+  rim.position.y = 0.03;
+  root.add(crown, aura, rim);
+  root.userData.disposeCrown = () => {
+    for (const o of [crown, aura, rim]) o.traverse((m) => (m as THREE.Mesh).isMesh && (m as THREE.Mesh).geometry.dispose());
+    (aura.material as THREE.Material).dispose();
+    (rim.material as THREE.Material).dispose();
+  };
+}
+
+/** KINGER: 가만히 들고 있을 때 검을 바깥으로 눕히는 각도(얼굴을 가리지 않게) */
+const SWORD_REST_TILT = -0.75;
+
+function buildKinger(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.54, torsoH: 0.56, torsoD: 0.4, headR: 0.36, headLift: 0.86,
+    legR: 0.105, legLen: 0.25, legX: 0.14, armR: 0.095, armLen: 0.3, shoeH: 0.13,
+  };
+  const rig = buildHumanoid(root, g, p, { top: '#2b2a38', legs: c.dark, shoes: c.dark, skin: c.skin, hands: '#2b2a38' });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  addEyes(rig.head, g, r, { size: 0.19, spread: 0.33, y: -0.12 });
+  // 짧고 헝클어진 검붉은 머리
+  const hair = part(g.add(new THREE.SphereGeometry(r * 1.06, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55)), toon('#5a2030'));
+  hair.rotation.x = -0.3;
+  hair.position.z = -r * 0.05;
+  rig.head.add(hair);
+  // 비웃는 입
+  const smirk = part(g.add(new THREE.CapsuleGeometry(r * 0.04, r * 0.26, 3, 8)), toon(DARK_INK), { outline: false });
+  smirk.rotation.z = Math.PI / 2 + 0.3;
+  smirk.position.set(r * 0.12, -r * 0.45, r * 0.88);
+  rig.head.add(smirk);
+  // 머리보다 큰 왕관이 한쪽 눈까지 비뚤게 내려와 있다
+  const crown = stolenCrown(r * 1.12);
+  crown.traverse((o) => (o as THREE.Mesh).isMesh && g.add((o as THREE.Mesh).geometry));
+  crown.position.set(r * 0.1, r * 0.36, r * 0.06);
+  crown.rotation.set(0.12, 0, -0.36);
+  rig.head.add(crown);
+  // 갑옷: 가슴판의 금 세로줄, 어깨 보호대, 허리띠
+  const plate = part(g.add(new RoundedBoxGeometry(p.torsoW * 0.8, p.torsoH * 0.66, 0.08, 2, 0.03)), toon('#3b3a4e'));
+  plate.position.set(0, torsoY + 0.05, p.torsoD / 2);
+  const stripe = part(g.add(new RoundedBoxGeometry(0.07, p.torsoH * 0.62, 0.04, 1, 0.01)), toon(c.secondary), { outline: false });
+  stripe.position.set(0, torsoY + 0.05, p.torsoD / 2 + 0.05);
+  const belt = part(g.add(new RoundedBoxGeometry(p.torsoW * 1.04, 0.1, p.torsoD * 1.06, 2, 0.03)), toon(c.secondary));
+  belt.position.y = torsoY - p.torsoH * 0.36;
+  rig.body.add(plate, stripe, belt);
+  for (const s of [-1, 1]) {
+    const pad = part(g.add(new THREE.SphereGeometry(0.17, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6)), toon('#3b3a4e'));
+    pad.position.set(s * (p.torsoW / 2 + 0.05), torsoY + p.torsoH * 0.36, 0);
+    pad.rotation.z = -s * 0.35;
+    const trim = part(g.add(new THREE.TorusGeometry(0.16, 0.022, 8, 22).rotateX(Math.PI / 2)), toon(c.secondary), { outline: false });
+    trim.position.copy(pad.position);
+    trim.rotation.z = -s * 0.35;
+    rig.body.add(pad, trim);
+  }
+  // 바닥에 끌리는 붉은 망토 + 흰 털 깃·끝단
+  const cape = new THREE.Group();
+  const cloth = part(g.add(new THREE.CylinderGeometry(0.3, 0.52, 0.98, 20, 1, true, Math.PI * 0.6, Math.PI * 0.8)), toonBoth('#b3202f'));
+  cloth.position.y = -0.46;
+  cape.add(cloth);
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI * (0.66 + i * 0.136);
+    const puff = part(g.add(new THREE.SphereGeometry(0.1, 10, 8)), toon('#f4efe6'));
+    puff.position.set(Math.sin(a) * 0.53, -0.94, Math.cos(a) * 0.53);
+    cape.add(puff);
+  }
+  const collar = part(g.add(new THREE.TorusGeometry(0.25, 0.085, 10, 24).rotateX(Math.PI / 2)), toon('#f4efe6'));
+  cape.add(collar);
+  cape.position.set(0, torsoY + p.torsoH * 0.46, -0.05);
+  rig.body.add(cape);
+  // 가운데가 갈라져 보랏빛 영혼이 새는 넓은 검(날은 로컬 +y)
+  const sword = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const half = new THREE.Shape();
+    half.moveTo(s * 0.035, 0.16);
+    half.lineTo(s * 0.15, 0.2);
+    half.lineTo(s * 0.13, 0.86);
+    half.lineTo(s * 0.03, 1.12);
+    half.lineTo(s * 0.05, 0.7);
+    half.lineTo(s * 0.02, 0.45);
+    const blade = part(g.add(new THREE.ExtrudeGeometry(half, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025)), toon('#cdd3e2'));
+    sword.add(blade);
+  }
+  const leak = new THREE.Mesh(g.add(new THREE.PlaneGeometry(0.07, 0.82)), new THREE.MeshBasicMaterial({ color: c.accent, side: THREE.DoubleSide }));
+  leak.position.y = 0.58;
+  const guard = part(g.add(new RoundedBoxGeometry(0.42, 0.08, 0.1, 2, 0.03)), toon(c.secondary));
+  guard.position.y = 0.14;
+  const gem = part(g.add(new THREE.SphereGeometry(0.06, 12, 10)), toon(c.accent));
+  gem.position.set(0, 0.14, 0.05);
+  const grip = part(g.add(new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8)), toon(c.dark));
+  sword.add(leak, guard, gem, grip);
+  sword.position.copy(rig.handR.position);
+  rig.armR.rotation.set(-0.5, 0, 0.15);
+  sword.rotation.set(0.95, 0, SWORD_REST_TILT);
+  rig.armR.add(sword);
+  rig.weapon = sword;
+  rig.animate = (t) => {
+    leak.scale.x = 0.8 + 0.5 * Math.abs(Math.sin(t * 5));
+    cape.rotation.x = 0.1 + 0.05 * Math.sin(t * 2.4);
+  };
+  return rig;
+}
+
+// ───────────────────────── MASQUE: 네 막을 고집하는 가면 배우 ─────────────────────────
+function buildMasque(def: FighterDef, root: THREE.Group, g: GeoBag): Rig {
+  const c = def.palette;
+  const p: Proportions = {
+    torsoW: 0.46, torsoH: 0.6, torsoD: 0.34, headR: 0.35, headLift: 0.9,
+    legR: 0.09, legLen: 0.3, legX: 0.12, armR: 0.08, armLen: 0.32, shoeH: 0.12,
+  };
+  const rig = buildHumanoid(root, g, p, { top: c.dark, legs: '#3a2c46', shoes: c.dark, skin: '#3a2c46', hands: c.secondary });
+  const r = p.headR;
+  const torsoY = rig.torso.position.y;
+  // 반은 웃고 반은 우는 가면: 흰 반쪽과 검은 반쪽
+  for (const s of [-1, 1]) {
+    const half = part(g.add(new THREE.SphereGeometry(r * 1.05, 20, 16, s > 0 ? Math.PI * 0.5 : 0, Math.PI * 0.5, Math.PI * 0.14, Math.PI * 0.72)), toonBoth(s > 0 ? '#f7f3ea' : '#2a2030'));
+    half.position.z = r * 0.03;
+    rig.head.add(half);
+    const ink = s > 0 ? '#2a2030' : '#f7f3ea';
+    // 눈: 웃는 쪽은 위로 휜 활, 우는 쪽은 아래로 휜 활
+    const eye = part(g.add(new THREE.TorusGeometry(r * 0.2, r * 0.07, 6, 14, Math.PI)), toon(ink), { outline: false });
+    const ex = s * r * 0.4;
+    eye.position.set(ex, s > 0 ? r * 0.02 : r * 0.16, r * 0.99);
+    eye.rotation.z = s > 0 ? 0 : Math.PI;
+    const mouth = part(g.add(new THREE.TorusGeometry(r * 0.34, r * 0.065, 6, 14, Math.PI * 0.5)), toon(ink), { outline: false });
+    // 입: 한쪽 끝은 올라가고 한쪽 끝은 내려간다
+    mouth.position.set(0, s > 0 ? -r * 0.22 : -r * 0.7, r * 1.02);
+    mouth.rotation.z = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+    rig.head.add(eye, mouth);
+  }
+  const tear = part(g.add(new THREE.SphereGeometry(r * 0.08, 10, 8).scale(0.8, 1.4, 0.6)), toon(c.primary), { outline: false });
+  tear.position.set(-r * 0.4, -r * 0.16, r * 1.02);
+  rig.head.add(tear);
+  // 챙이 넓은 모자 + 금띠 + 붉은 깃털
+  const hat = new THREE.Group();
+  const brim = part(g.add(new THREE.CylinderGeometry(r * 1.35, r * 1.4, r * 0.12, 28)), toon(c.primary));
+  const top = part(g.add(new THREE.CylinderGeometry(r * 0.72, r * 0.86, r * 0.62, 24)), toon(c.primary));
+  top.position.y = r * 0.34;
+  const band = part(g.add(new THREE.CylinderGeometry(r * 0.87, r * 0.89, r * 0.16, 24)), toon(c.accent), { outline: false });
+  band.position.y = r * 0.14;
+  const feather = part(g.add(new THREE.SphereGeometry(r * 0.55, 14, 10).scale(0.22, 1, 0.42)), toon('#f7f3ea'));
+  feather.position.set(r * 0.85, r * 0.72, -r * 0.2);
+  feather.rotation.set(-0.5, 0, -0.45);
+  hat.add(brim, top, band, feather);
+  hat.position.set(0, r * 0.78, -r * 0.08);
+  hat.rotation.set(-0.14, 0, 0.12);
+  rig.head.add(hat);
+  // 주름 잡힌 목 장식
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const ruff = part(g.add(new THREE.SphereGeometry(0.085, 10, 8).scale(1, 0.6, 1)), toon('#f7f3ea'));
+    ruff.position.set(Math.cos(a) * 0.23, torsoY + p.torsoH * 0.5, Math.sin(a) * 0.2);
+    rig.body.add(ruff);
+  }
+  // 무대 막을 뜯어 만든 망토: 세로 주름 + 금 술
+  const curtain = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * (0.62 + i * 0.127);
+    const fold = part(g.add(new THREE.CapsuleGeometry(0.085, 0.62, 4, 10)), toon(i % 2 ? '#8b1c31' : c.primary));
+    fold.position.set(Math.sin(a) * 0.33, -0.36, Math.cos(a) * 0.3);
+    fold.rotation.set(-Math.cos(a) * 0.2, 0, -Math.sin(a) * -0.2);
+    const fringe = part(g.add(new THREE.SphereGeometry(0.055, 8, 6)), toon(c.accent), { outline: false });
+    fringe.position.set(Math.sin(a) * 0.41, -0.77, Math.cos(a) * 0.38);
+    curtain.add(fold, fringe);
+  }
+  curtain.position.set(0, torsoY + p.torsoH * 0.42, -0.02);
+  rig.body.add(curtain);
+  // 앞자락의 금 단추 네 개
+  for (let i = 0; i < 4; i++) {
+    const b = part(g.add(new THREE.SphereGeometry(0.035, 8, 6)), toon(c.accent), { outline: false });
+    b.position.set(0, torsoY + 0.17 - i * 0.115, p.torsoD / 2 + 0.02);
+    rig.body.add(b);
+  }
+  // 금 고리 네 개를 두른 긴 총(두 손으로 든다). 총구는 로컬 +z
+  const gun = new THREE.Group();
+  const barrel = part(g.add(new THREE.CylinderGeometry(0.04, 0.048, 0.95, 12).rotateX(Math.PI / 2)), toon('#4a4458'));
+  barrel.position.z = 0.5;
+  const stock = part(g.add(new RoundedBoxGeometry(0.09, 0.14, 0.42, 2, 0.03)), toon('#7a3b2a'));
+  stock.position.set(0, -0.04, -0.08);
+  gun.add(barrel, stock);
+  const bands: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i++) {
+    const b = part(g.add(new THREE.TorusGeometry(0.056, 0.019, 8, 18)), toon(c.accent));
+    b.position.z = 0.24 + i * 0.2;
+    bands.push(b);
+    gun.add(b);
+  }
+  gun.position.set(p.torsoW * 0.36, torsoY + 0.02, p.torsoD / 2 + 0.1);
+  gun.rotation.y = -0.12;
+  rig.body.add(gun);
+  rig.armR.rotation.set(-1.0, 0, 0.1);
+  rig.armL.rotation.set(-1.25, 0, 0.55);
+  rig.animate = (t) => {
+    // 기, 승, 전, 결: 고리가 차례로 커진다
+    const beat = Math.floor(t * 2) % 4;
+    bands.forEach((b, i) => b.scale.setScalar(i === beat ? 1.35 : 1));
+    feather.rotation.x = -0.5 + 0.1 * Math.sin(t * 2.2);
+  };
+  return rig;
+}
+
 const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g: GeoBag) => Rig>> = {
   rivet: buildRivet,
   volley: buildVolley,
@@ -2787,6 +3037,8 @@ const BUILDERS: Partial<Record<FighterId, (def: FighterDef, root: THREE.Group, g
   beacon: buildBeacon,
   cog: buildCog,
   bobbin: buildBobbin,
+  kinger: buildKinger,
+  masque: buildMasque,
 };
 
 /** 캐릭터마다 다른 대기 동작 속도 */
@@ -2997,6 +3249,21 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
           if (k >= 1) swingT = -1;
         }
       }
+      // KINGER: 검을 앞으로 곧게 찌르고 되돌린다
+      if (def.id === 'kinger' && rig.weapon) {
+        let k = preK >= 0 ? -0.25 * Math.min(1, preK / 0.8) : 0;
+        if (swingT >= 0) {
+          swingT += dt;
+          const q = Math.min(1, swingT / 0.3);
+          k = q < 0.25 ? q / 0.25 : 1 - (q - 0.25) / 0.75;
+          if (q >= 1) swingT = -1;
+        }
+        const w = Math.max(-0.25, k);
+        rig.armR.rotation.set(-0.5 - 1.0 * w, 0, 0.15 * (1 - w));
+        rig.weapon.rotation.set(0.95 + 2.1 * w, 0, SWORD_REST_TILT * (1 - Math.max(0, w)));
+        rig.body.rotation.y = 0.35 * w;
+        rig.body.rotation.x += 0.16 * Math.max(0, w);
+      }
       // TREMOR: 선딜에는 북채 두 개를 머리 위로 들고, 치는 순간 바닥으로 내리친다(궁극기 동안은 계속 오르내린다)
       if (def.id === 'tremor') {
         if (preK >= 0) {
@@ -3075,7 +3342,7 @@ export function buildFighterModel(def: FighterDef, opts: { shadow?: boolean; ski
       if (rig.bow) drawT = 0;
       else if (def.id === 'velika') return;
       else if (def.id === 'mite') throwT = 0;
-      else if (def.id === 'tremor' || def.id === 'kiln' || def.id === 'bellows') swingT = 0;
+      else if (def.id === 'tremor' || def.id === 'kiln' || def.id === 'bellows' || def.id === 'kinger') swingT = 0;
       else recoil = 1;
     },
     setWallPose(on) {

@@ -48,6 +48,8 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   beacon: '등불 새를 조종하는 동안 본체가 받는 피해 -90%.',
   cog: '한 번이라도 1단계에 오르면 쓰러져도 1단계가 유지된다.',
   bobbin: '궁극기에 맞은 적을 돌진 끝까지 밀고 가고, 적을 꿰뚫을 때마다 내 체력을 8% 회복한다.',
+  kinger: '변신 시간이 12초로 늘고, 변신한 동안 이동 속도 +15%.',
+  masque: '네 번째 평타를 쏜 뒤의 이동 속도 증가가 +40%가 된다.',
   boomer: '회전 베기를 쓰는 동안 이동 속도 +20%, 받는 피해 -20%.',
   mortar: '폭탄 포탑이 가장 가까운 적 한 명 대신 반경 10칸 안의 모든 적에게 포탄을 쏜다.',
   cask: '궁극기를 두 번 연속으로 쓸 수 있다(첫 번째 뒤 5초 안에).',
@@ -140,6 +142,10 @@ export const EVOLUTION_ABILITY = {
   cog: { keepStage: 1 },
   /** BOBBIN: 궁극기로 꿰뚫을 때마다(갈 때·올 때 각각, 소환물 제외) 내 최대 체력 비율 회복. 갈 때 맞은 적은 돌진 최대 거리까지 밀려간다 */
   bobbin: { healRatio: 0.08 },
+  /** KINGER: 변신 시간(초)과 변신 중 이동 속도 배율 */
+  kinger: { morphSec: 12, moveSpeedMult: 1.15 },
+  /** MASQUE: 네 번째 평타 뒤 이동 속도 배율(기본 1.25) */
+  masque: { fourthSpeedMult: 1.4 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

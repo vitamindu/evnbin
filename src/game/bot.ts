@@ -1,5 +1,5 @@
 import { getFighter } from '../data/fighters';
-import { effectiveAttackRange } from './evolution';
+import { attackDefOf, effectiveAttackRange, superUsable } from './evolution';
 import { nearestVisibleEnemy } from './aim';
 import { isHittable } from './status';
 import { isVisibleTo } from './visibility';
@@ -409,6 +409,9 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       const at = { x: f.pos.x + ((target.pos.x - f.pos.x) / Math.max(1e-6, d)) * CABINET_FORWARD, y: f.pos.y + ((target.pos.y - f.pos.y) / Math.max(1e-6, d)) * CABINET_FORWARD };
       return jitteredAim(sim, f.pos, at, CABINET_FORWARD / c.maxAimRange);
     }
+    case 'finale':
+      // 무대(MASQUE): 적이 달라붙지 않았고 시야가 트였을 때
+      return !retreating && los && d >= 4 && d <= s.range * 0.85 ? jitteredAim(sim, f.pos, target.pos) : undefined;
     case 'drum':
       return !retreating && s.drum && d <= s.drum.radius - 0.5 ? null : undefined;
     case 'wall':
@@ -559,6 +562,43 @@ function kariaCombat(sim: Sim, f: Fighter, def: ReturnType<typeof getFighter>, m
   return false;
 }
 
+/** KINGER 봇: 공짜 궁극기는 변신이 이만큼(틱) 남았을 때부터 쓴다(마무리할 수 있으면 바로) */
+const MORPH_SUPER_TICKS = 45;
+
+/** KINGER: 가까운 영혼을 거두고, 멀리 있는 적에게는 영혼 사출을 모아 쏜다. 이번 틱 입력을 정했으면 true */
+function kingerCombat(sim: Sim, f: Fighter, kit: NonNullable<ReturnType<typeof getFighter>['soulKit']>, target: Unit | null, d: number, los: boolean, input: FighterInput, range: number): boolean {
+  if (f.action || f.soulNext) return false;
+  if (!f.morph && !f.soulCharge) {
+    let soul: Vec2 | null = null;
+    let sd = 6;
+    for (const s of sim.souls) {
+      const q = dist(f.pos, s.pos);
+      if (s.ownerId === f.id && q < sd && hasLineOfSight(sim.grid, f.pos, s.pos)) {
+        soul = s.pos;
+        sd = q;
+      }
+    }
+    if (soul) {
+      input.move = dirTo(f.pos, soul);
+      if (sd <= range * 0.9 && f.ammo >= 1 && sim.tick >= (f.nextAttackTick ?? 0)) input.attack = { aim: aimAt(f.pos, soul) };
+      return true;
+    }
+  }
+  if (f.morph) return false;
+  if (f.soulCharge) {
+    const k = Math.min(1, (sim.tick - f.soulCharge.startTick) / (kit.chargeSec * 30));
+    const reach = kit.range[0] + (kit.range[1] - kit.range[0]) * k;
+    if (target && los && k >= 0.4 && d <= reach * 0.9) input.skill = { aim: jitteredAim(sim, f.pos, target.pos) };
+    else input.hold = target ? aimAt(f.pos, target.pos) : null;
+    return true;
+  }
+  if (target && los && d > range && d <= kit.range[1] * 0.9 && sim.tick >= (f.skillReadyTick ?? 0) && !(f.superCharge >= 1 && d <= 5)) {
+    input.hold = aimAt(f.pos, target.pos);
+    return true;
+  }
+  return false;
+}
+
 /** 봇 파이터 id가 이번 틱에 낼 입력 */
 export function botInput(sim: Sim, id: EntityId): FighterInput {
   const u = sim.getUnit(id);
@@ -566,7 +606,9 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   const f = u;
   const m = memoryOf(sim, f);
   const def = getFighter(f.fighterId);
-  const range = effectiveAttackRange(f, def.attack.range);
+  /** 평타(변신한 KINGER는 빼앗은 평타) */
+  const atk = attackDefOf(f).attack;
+  const range = effectiveAttackRange(f, atk.range);
   const tick = sim.tick;
 
   // 끼임 판정: 지난 틱에 움직이려 했는데 거의 못 움직였는가
@@ -602,6 +644,12 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     const foe = nearestVisibleEnemy(sim, f);
     if (!bird || !foe) return IDLE;
     return { move: dirTo(bird.pos, foe.pos) };
+  }
+
+  // MASQUE 궁극기: 부채꼴 안의 적을 자동 조준으로 한 발씩
+  if (f.finale) {
+    m.lastMoveLen = 0;
+    return { move: { x: 0, y: 0 }, ...(tick >= f.finale.nextTick && nearestVisibleEnemy(sim, f) ? { super: { aim: null } } : {}) };
   }
 
   // 돌진·점프·넉백 중에는 입력이 무시된다
@@ -665,7 +713,7 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   } else if (target) {
     const to = dirTo(f.pos, target.pos);
     // VELIKA 강화 평타(발차기, 0.5칸)가 켜져 있으면 붙는다(몸이 맞닿는 거리)
-    const keep = def.hookKit && strikeReady(f, sim.tick) ? f.radius + target.radius + def.hookKit.strike.kickRange * 0.5 : range * (def.attack.burstFan ? KEEP_RANGE_FAN : def.hookKit ? KEEP_RANGE_DUELIST : KEEP_RANGE);
+    const keep = def.hookKit && strikeReady(f, sim.tick) ? f.radius + target.radius + def.hookKit.strike.kickRange * 0.5 : range * (atk.burstFan ? KEEP_RANGE_FAN : def.hookKit ? KEEP_RANGE_DUELIST : KEEP_RANGE);
     let radial = 0;
     if (!los || d > keep + RANGE_BAND) radial = 1;
     else if (d < keep - RANGE_BAND) radial = -1;
@@ -693,6 +741,7 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   if ((f.hookAttachedUntilTick ?? 0) > tick) m.lastMoveLen = 0;
 
   const input: FighterInput = { move };
+  if (def.soulKit && kingerCombat(sim, f, def.soulKit, target, d, los, input, range)) return input;
   // 보이는 적이 없어도 다친 아군이 곁에 있으면 공명파로 치유한다(TUNER)
   if (!target && f.action === null && f.superCharge >= 1 && def.super.kind === 'wave') {
     const a = waveAim(sim, f);
@@ -704,7 +753,7 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   if (def.hookKit && velikaCombat(sim, f, def, m, target, d, los, input)) return input;
 
   // ── 궁극기 ──
-  if (f.superCharge >= 1) {
+  if (superUsable(f) && !(f.morph && f.morph.untilTick - tick > MORPH_SUPER_TICKS && f.superCharge < 1 && target.hp > target.maxHp * 0.35)) {
     const aim = superAim(sim, f, target, d, los, m.retreating);
     if (aim !== undefined) {
       input.super = { aim };
@@ -713,17 +762,23 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     }
   }
 
+  // MASQUE 저격: 시야가 트인 적에게 바로
+  if (def.sniperKit && los && tick >= (f.skillReadyTick ?? 0) && d - target.radius <= def.sniperKit.range * 0.9) {
+    input.skill = { aim: jitteredAim(sim, f.pos, target.pos) };
+    return input;
+  }
+
   // ── 기본 공격 ──
   const reach = m.retreating ? range * SELF_DEFENSE : range * 0.95;
   // lob은 벽을 넘으므로 시야가 없어도 되고, 조준 길이 = 거리 비율
-  const lob = def.attack.kind === 'lob' || def.attack.kind === 'roll' || def.attack.kind === 'quake';
+  const lob = atk.kind === 'lob' || atk.kind === 'roll' || atk.kind === 'quake';
   // 폭탄(MITE)은 벽 너머로 던지고, 적이 가는 쪽 앞에 놓는다
-  const mine = def.attack.kind === 'mine';
+  const mine = atk.kind === 'mine';
   if (f.ammo >= 1 && tick >= m.nextAttackTick && (los || lob || mine) && d - target.radius <= reach) {
     if (mine) {
       const at = { x: target.pos.x + Math.cos(target.facing) * MINE_LEAD, y: target.pos.y + Math.sin(target.facing) * MINE_LEAD };
       input.attack = { aim: jitteredAim(sim, f.pos, at, Math.min(1, dist(f.pos, at) / range)) };
-    } else input.attack = { aim: jitteredAim(sim, f.pos, target.pos, lob || def.attack.kind === 'converge' ? Math.min(1, d / range) : 1) };
+    } else input.attack = { aim: jitteredAim(sim, f.pos, target.pos, lob || atk.kind === 'converge' ? Math.min(1, d / range) : 1) };
     m.nextAttackTick = tick + randInt(sim, ATTACK_GAP_MIN_TICKS, ATTACK_GAP_MAX_TICKS);
   }
   return input;

@@ -285,6 +285,8 @@ export function createFighterDetailScreen(ctx: AppContext) {
     );
     abilities.replaceChildren(
       abilityCard('기본 공격', a.name, a.description, 'ab-attack'),
+      ...(f.soulKit ? [abilityCard('특성', f.soulKit.passiveName, f.soulKit.passiveDescription, 'ab-attack')] : []),
+      ...(f.soulKit ?? f.sniperKit ? [abilityCard('스킬', (f.soulKit ?? f.sniperKit)!.skillName, (f.soulKit ?? f.sniperKit)!.skillDescription, 'ab-attack')] : []),
       abilityCard('궁극기', f.super.name, f.super.description, 'ab-super'),
     );
     renderSelect();

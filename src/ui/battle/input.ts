@@ -1,7 +1,7 @@
 import type { BattleLike } from '../../battle/types';
 import { getFighter, hasSkillButton } from '../../data/fighters';
 import { EVOLUTION_ABILITY } from '../../data/evolution';
-import { effectiveAttackRange, effectiveRange, effectiveSkillCooldown } from '../../game/evolution';
+import { attackDefOf, effectiveAttackRange, effectiveRange, effectiveSkillCooldown, superUsable } from '../../game/evolution';
 import type { Vec2 } from '../../game/types';
 import type { UiMetrics } from './metrics';
 import { AimStickView, MoveStickView, STICK_R } from './sticks';
@@ -144,14 +144,16 @@ export class BattleInput {
     if (!s) return;
     const p = s.player;
     // BEACON: 새를 조종하는 동안 궁극기 버튼은 '터뜨리기'(누르는 순간 폭발), 링은 남은 조종 시간
-    this.superStick.setCharge(p.superCharge);
+    this.superStick.setCharge(superUsable(p) ? 1 : p.superCharge);
+    this.syncHold();
     const skillBtn = hasSkillButton(getFighter(p.fighterId)) && s.state.ball?.carrierId !== s.playerId;
     this.skillStick.el.hidden = !skillBtn;
     const chainer = skillBtn && !!getFighter(p.fighterId).chainKit;
     const hooker = skillBtn && !!getFighter(p.fighterId).hookKit;
-    this.skillStick.setElementKit(skillBtn && !chainer && !hooker);
-    this.skillStick.setRing(chainer || hooker);
-    this.skillStick.setSkillIcon(hooker ? 'hook' : 'chain');
+    const simple = skillBtn && (!!getFighter(p.fighterId).soulKit || !!getFighter(p.fighterId).sniperKit);
+    this.skillStick.setElementKit(skillBtn && !chainer && !hooker && !simple);
+    this.skillStick.setRing(chainer || hooker || simple);
+    this.skillStick.setSkillIcon(hooker ? 'hook' : simple ? (getFighter(p.fighterId).soulKit ? 'soul' : 'scope') : 'chain');
     this.skillStick.el.classList.toggle('is-hook', hooker);
     // VELIKA 강화 평타 표시(평타 버튼 둘레): 남은 시간 링 + 남은 횟수 점 + Q1/Q2. R 직후 Q2는 점등
     {
@@ -188,8 +190,10 @@ export class BattleInput {
       const hot = p.fighterId === 'flint' && !!p.charged && p.alive;
       // COG 단계: 세 칸 링
       const stage = p.fighterId === 'cog' && p.alive ? p.cogStage ?? 0 : 0;
-      this.attackStick.el.classList.toggle('is-cog', stage > 0);
-      this.attackStick.setHeavy(heavy || smash || hot || stage > 0, stage > 0 ? stage / getFighter('cog').super.upgrade!.max : hot ? 1 : smash ? sk : k, hot || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
+      // MASQUE(와 그 모습을 빼앗은 KINGER): 네 칸 링, 다음이 네 번째 탄이면 READY
+      const act = attackDefOf(p).attack.fourth && p.alive ? (p.ammo < 1 ? 0 : p.maxAmmo - Math.floor(p.ammo) + 1) : 0;
+      this.attackStick.el.classList.toggle('is-cog', stage > 0 || act > 0);
+      this.attackStick.setHeavy(heavy || smash || hot || stage > 0 || act > 0, act > 0 ? act / 4 : stage > 0 ? stage / getFighter('cog').super.upgrade!.max : hot ? 1 : smash ? sk : k, act === 4 || hot || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
     }
     if (hooker) {
       // VELIKA E: 쿨다운 링 + 단계 태그(E1 준비 / 벽에 붙음 E2 남은 초 / 쿨다운 남은 초)
@@ -204,7 +208,19 @@ export class BattleInput {
       this.skillStick.el.classList.toggle('is-cooldown', attached <= 0 && !flying && remaining > 0);
       this.skillStick.setWReady(attached > 0);
     }
-    if (skillBtn && !chainer && !hooker) {
+    if (simple) {
+      // KINGER 영혼 사출(모으는 동안은 링이 차오른다)·MASQUE 저격: 쿨타임 링 + 남은 초
+      const kit = getFighter(p.fighterId).soulKit;
+      const tick = s.state.tick;
+      const remaining = Math.max(0, (p.skillReadyTick ?? 0) - tick);
+      const total = Math.max(1, (kit ?? getFighter(p.fighterId).sniperKit!).skillCooldown * 30);
+      const charging = kit && p.soulCharge ? Math.min(1, (tick - p.soulCharge.startTick) / (kit.chargeSec * 30)) : null;
+      this.skillStick.setCooldownProgress(charging ?? (p.morph || p.finale ? 1 : 1 - Math.min(1, remaining / total)));
+      this.skillStick.setTag(p.morph ? '변신 풀기' : p.finale ? '끝내기' : charging !== null ? (charging >= 1 ? '최대' : `${Math.round(charging * 100)}%`) : remaining > 0 ? `${(remaining / 30).toFixed(1)}` : '');
+      this.skillStick.el.classList.toggle('is-cooldown', !p.morph && !p.finale && charging === null && remaining > 0);
+      this.skillStick.setWReady(charging !== null && charging >= 1);
+    }
+    if (skillBtn && !chainer && !hooker && !simple) {
       // KARIA: 가운데 원소 아이콘 + 쿨타임 링(남은 초는 숫자 태그). W를 쓰면 5초 동안 "E n"(E만 가능), 못 쓰고 지나면 2초 쿨타임
       const kit = getFighter(p.fighterId).elementKit;
       const total = Math.max(1, effectiveSkillCooldown(p, kit?.skillCooldown ?? 7) * 30);
@@ -233,6 +249,8 @@ export class BattleInput {
     this.superStick.el.classList.toggle('is-headless', headless);
     if (headless) this.superStick.setTag('머리 없음');
     else if (p.copiedSuperId && p.copiedSuperExpiresTick) this.superStick.setTag(`${Math.max(0, (p.copiedSuperExpiresTick - s.state.tick) / 30).toFixed(0)}s`);
+    else if (p.finale) this.superStick.setTag(`${p.finale.left}발 남음`);
+    else if (p.morph) this.superStick.setTag(`변신 ${Math.max(0, Math.ceil((p.morph.untilTick - s.state.tick) / 30))}초`);
     else this.superStick.setTag('');
     const t = this.aimTrack;
     if (t && !t.dead && !p.alive) {
@@ -283,7 +301,7 @@ export class BattleInput {
     const ctl = mouse && e.button === 2 ? null : this.hitControl(x, y);
     if (ctl) {
       if (this.aimTrack) return; // 조준은 한 번에 하나
-      if (ctl === 'super' && (s.player.superCharge < 1 || s.player.birdId !== undefined)) {
+      if (ctl === 'super' && (!superUsable(s.player) || s.player.birdId !== undefined)) {
         this.superStick.shake();
         this.feedback.denied();
         return;
@@ -385,6 +403,7 @@ export class BattleInput {
     const a = this.aimTrack;
     if (a && a.id === id) {
       this.aimTrack = null;
+      this.syncHold();
       if (release && !a.dead && !a.cancel) this.fire(a.which, a.aimed ? a.aim : null, a.touch);
       this.showAim(null, a.which);
     }
@@ -409,6 +428,17 @@ export class BattleInput {
     this.keyMove = { x: 0, y: 0 };
     this.syncMove();
   };
+
+  /** 모으는 스킬(KINGER): 버튼(또는 F)을 누르고 있는 동안 조준을 계속 알린다 */
+  private syncHold() {
+    const s = this.session;
+    if (!s) return;
+    const t = this.aimTrack;
+    const kinger = !!getFighter(s.player.fighterId).soulKit;
+    if (kinger && t?.which === 'skill' && !t.dead && !t.cancel) s.controls.hold = t.aimed ? s.view.screenToWorld(t.aim) : null;
+    else if (kinger && this.keys.has('KeyF')) s.controls.hold = null;
+    else delete s.controls.hold;
+  }
 
   // ───────────── 조준 표시 ─────────────
 
@@ -435,14 +465,17 @@ export class BattleInput {
       // Chainer 패시브 중첩이 있으면 평타 조준은 내 주변 원(Q 내리치기가 아니라 회오리)
       const passiveAim = t.which === 'attack' && s.player.fighterId === 'chainer' && (s.player.passiveStacks ?? 0) > 0;
       // 진화 VOLLEY는 평타·궁극기 사거리 +1칸(effectiveRange). 바뀌지 않으면 undefined로 두어 기존 조준 모양을 그대로 쓴다
-      const baseRange = t.which === 'attack' ? getFighter(s.player.fighterId).attack.range : !sourceId && t.which === 'super' ? getFighter(s.player.fighterId).super.range : undefined;
+      const baseRange = t.which === 'attack' ? attackDefOf(s.player).attack.range : !sourceId && t.which === 'super' ? getFighter(s.player.fighterId).super.range : undefined;
       const evo = baseRange === undefined ? undefined : t.which === 'attack' ? effectiveAttackRange(s.player, baseRange) : effectiveRange(s.player, baseRange);
       const evoRange = evo !== baseRange && !passiveAim ? evo : undefined;
       const range = passiveAim ? skillKit?.passiveRadius : t.which === 'skill' ? (skillPhase === 'w' ? skillKit?.wRange : skillPhase === 'chain' ? skillKit?.chainRange : skillKit?.dashRange) : evoRange;
       const kindOverride = passiveAim ? 'melee' : t.which === 'skill' ? (skillPhase === 'w' ? 'melee' : skillPhase === 'chain' ? 'chain' : 'dash') : undefined;
       // KARIA 스킬(W·E 한 버튼)은 전용 조준 표시(7타일 원 + ±10° 선 / E 대상 강조)를 쓴다
+      // KINGER 영혼 사출·MASQUE 저격과 궁극기 한 발: 일자 조준선(길이는 battleView가 정한다)
+      const def = getFighter(s.player.fighterId);
+      const line = t.which === 'skill' ? !!def.soulKit || !!def.sniperKit : t.which === 'super' && !!s.player.finale;
       const queenSkill = t.which === 'skill' && (!!getFighter(s.player.fighterId).elementKit || !!getFighter(s.player.fighterId).hookKit);
-      s.view.setAim((manual || ballCarrier) && !t.cancel && !t.dead ? { unitId: s.playerId, which: queenSkill ? 'skill' : t.which === 'super' ? 'super' : 'attack', aim: s.view.screenToWorld(t.aim), ...(sourceId ? { superSourceId: sourceId } : {}), ...(range ? { range } : {}), ...(kindOverride ? { kindOverride } : {}) } : null);
+      s.view.setAim((manual || ballCarrier) && !t.cancel && !t.dead ? { unitId: s.playerId, which: queenSkill ? 'skill' : t.which === 'super' ? 'super' : 'attack', aim: s.view.screenToWorld(t.aim), ...(sourceId ? { superSourceId: sourceId } : {}), ...(range && !line ? { range } : {}), ...(line ? { kindOverride: 'line' as const } : kindOverride ? { kindOverride } : {}) } : null);
     }
   }
 
@@ -461,7 +494,7 @@ export class BattleInput {
     } else if (which === 'skill') {
       s.queueSkill(aim);
     } else {
-      if (p.superCharge < 1 || p.birdId !== undefined) {
+      if (!superUsable(p) || p.birdId !== undefined) {
         this.superStick.shake();
         this.feedback.denied();
         return;
@@ -484,7 +517,7 @@ export class BattleInput {
     if (!g) return;
     const p = s.player;
     const def = getFighter(p.fighterId);
-    const range = which === 'attack' ? effectiveAttackRange(p, def.attack.range) : which === 'skill' ? (p.chainSkillPhase === 'w' ? def.chainKit?.wRange ?? 1 : p.chainSkillPhase === 'chain' ? def.chainKit?.chainRange ?? 1 : def.chainKit?.dashRange ?? 1) : (p.copiedSuperId ? getFighter(p.copiedSuperId).super.range : effectiveRange(p, def.super.range));
+    const range = which === 'attack' ? effectiveAttackRange(p, attackDefOf(p).attack.range) : which === 'skill' ? (p.chainSkillPhase === 'w' ? def.chainKit?.wRange ?? 1 : p.chainSkillPhase === 'chain' ? def.chainKit?.chainRange ?? 1 : def.chainKit?.dashRange ?? 1) : (p.copiedSuperId ? getFighter(p.copiedSuperId).super.range : effectiveRange(p, def.super.range));
     const dx = (g.x - p.pos.x) / range;
     const dy = (g.y - p.pos.y) / range;
     const l = Math.hypot(dx, dy);
@@ -500,14 +533,22 @@ export class BattleInput {
     this.keys.add(e.code);
     if (e.code === 'Space') this.fire('attack', null, false);
     if (e.code === 'KeyE') this.fire('super', null, false);
-    if (e.code === 'KeyF') this.fire('skill', null, false);
+    if (e.code === 'KeyF') {
+      // KINGER는 누르고 있는 동안 모으고 떼면 쏜다
+      if (this.session && getFighter(this.session.player.fighterId).soulKit) this.syncHold();
+      else this.fire('skill', null, false);
+    }
     this.updateKeyMove();
   };
 
   private readonly onKeyUp = (e: KeyboardEvent) => {
     if (!GAME_KEYS.has(e.code)) return;
     e.preventDefault();
-    this.keys.delete(e.code);
+    const held = this.keys.delete(e.code);
+    if (e.code === 'KeyF' && held && this.session && getFighter(this.session.player.fighterId).soulKit) {
+      this.syncHold();
+      this.fire('skill', null, false);
+    }
     this.updateKeyMove();
   };
 

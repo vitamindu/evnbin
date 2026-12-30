@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog' | 'bobbin';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog' | 'bobbin' | 'kinger' | 'masque';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -18,7 +18,7 @@ export function hasMobilitySkill(def: FighterDef): boolean {
 
 /** 기본 공격·궁극기 말고 스킬(E/W) 버튼이 따로 있는가(Chainer, KARIA, VELIKA) */
 export function hasSkillButton(def: FighterDef): boolean {
-  return !!def.chainKit || !!def.elementKit || !!def.hookKit;
+  return !!def.chainKit || !!def.elementKit || !!def.hookKit || !!def.soulKit || !!def.sniperKit;
 }
 
 /** KARIA가 흡수하는 원소. 코드는 grass(수풀)로 Tile.Bush와 맞춘다 */
@@ -37,6 +37,7 @@ export type AttackKind =
   | 'lob' // 지점 조준, 벽을 넘는 포물선
   | 'radial' // 자기 주변 360도로 발사
   | 'chain' // 직선 사슬과 지연 폭발
+  | 'thrust' // 앞으로 곧게 찌르기: 길이 range, 폭 thrustWidth 안의 적 모두 즉시(KINGER)
   | 'quake' // 내 주위 원형 범위를 한 번에 친다. 벽 너머도 맞는다(TREMOR)
   | 'roll' // 지점에 던져 벽을 넘고, 떨어진 뒤 굴러가다 닿거나 시간이 되면 터진다(KILN)
   | 'converge' // 여러 줄기가 벌어졌다가 조준한 거리에서 한 점으로 모인다(BEACON)
@@ -44,6 +45,7 @@ export type AttackKind =
 
 export type SuperKind =
   | AttackKind
+  | 'finale' // 멈춰 서서 부채꼴 안으로 한 발씩 조준 사격(MASQUE)
   | 'rush' // 자신과 주변 아군의 이동 속도 증가(VOLTA)
   | 'drum' // 주위 적을 끌어당기다가 마지막에 한 번 친다(TREMOR)
   | 'wall' // 조준 지점에 잠시 남는 흙벽을 세운다(KILN)
@@ -70,6 +72,12 @@ export type SuperKind =
   | 'spin'; // 몸을 돌리며 이동: 둘레 반경 안 적을 주기적으로 벤다(BOOMER)
 
 export interface AttackDef {
+  /** thrust: 찌르는 폭(타일) */
+  thrustWidth?: number;
+  /** MASQUE: 탄창을 한 칸씩이 아니라 한꺼번에 채운다. 다 쏘면 reloadSec 뒤, 남았어도 idleSec 동안 안 쏘면 가득 */
+  mag?: { reloadSec: number; idleSec: number };
+  /** MASQUE: 탄창의 마지막 발. 대상이 잃은 체력 비율 피해를 더하고, 쏘면 sec초 동안 이동 속도 ×speedMult */
+  fourth?: { lostHpRatio: number; speedMult: number; sec: number };
   name: string;
   description: string;
   kind: AttackKind;
@@ -313,6 +321,12 @@ export interface SuperDef {
   leapTime?: number;
   /** leap: 폭탄이 떨어져 터지기까지의 시간(초). lob: 땅에 떨어진 뒤 터지기까지(초, 없으면 바로) */
   fuse?: number;
+  /** leap+slam: 대상이 잃은 체력의 이 비율만큼 피해를 더한다(레벨·진화 배율 없음) */
+  lostHpRatio?: number;
+  /** leap+slam: 날아가는 길 둘레(aoeRadius)의 적도 한 번씩 맞는다(KINGER) */
+  sweepPath?: boolean;
+  /** finale(MASQUE): 쏠 수 있는 부채꼴(도), 최대 시간·첫 발까지·발사 간격(초), 마지막 발의 잃은 체력 비례 */
+  finale?: { coneDeg: number; sec: number; delaySec: number; intervalSec: number; lostHpRatio: number };
   /** shockwave(KARIA): 폭 / 속도(타일/초) / 기절(초) / 폭발 띠 두께(타일) / 최대 체력 비례 피해 비율(레벨 배율 없음). damage·range와 함께 쓴다 */
   shockwave?: { width: number; speed: number; stunSec: number; bandThickness: number; maxHpDamage: number };
 }
@@ -454,6 +468,40 @@ export interface FighterDef {
     water: { rootSec: number; slowSec: number; slow: number };
     grass: { stealthSec: number };
     earth: { hpBelow: number; bonus: number };
+  };
+  /** KINGER 고유 동작. 피해는 1레벨 기본값 */
+  soulKit?: {
+    skillName: string;
+    skillDescription: string;
+    passiveName: string;
+    passiveDescription: string;
+    skillCooldown: number;
+    /** 차징이 다 차는 시간(초), 다 찬 뒤 저절로 나가기까지(초), 차징 중 이동 속도 배율 */
+    chargeSec: number;
+    holdSec: number;
+    chargeSpeedMult: number;
+    /** [바로 뗌, 다 모음] */
+    range: readonly [number, number];
+    damage: readonly [number, number];
+    stunSec: readonly [number, number];
+    speed: number;
+    radius: number;
+    mark: { sec: number; bonus: number; slow: number; slowSec: number; heal: number };
+    /** 영혼: 피해를 입고 creditSec 안에 쓰러지면 soulSec 동안 남는다 */
+    soul: { creditSec: number; soulSec: number; radius: number; castSec: number; morphSec: number; healRatio: number };
+  };
+  /** MASQUE 스킬(일자 저격). 피해는 1레벨 기본값 */
+  sniperKit?: {
+    skillName: string;
+    skillDescription: string;
+    skillCooldown: number;
+    range: number;
+    width: number;
+    windupSec: number;
+    damage: number;
+    /** 이 시간(초) 안에 우리 팀에게 피해를 입은 적이면 rootSec 속박 */
+    recentSec: number;
+    rootSec: number;
   };
   /** 시간이 지나면 궁극기가 저절로 차는 양(초당, 0~1). FISTER */
   superChargePerSec?: number;
@@ -2030,6 +2078,122 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 6,
       breaksWalls: false,
       knockback: 0,
+    },
+  },
+  {
+    id: 'kinger',
+    model: { type: 'primitive' },
+    name: 'KINGER',
+    group: 'assassin',
+    tagline: '왕관은 물려받는 게 아니야. 빼앗는 거지.',
+    palette: { primary: '#6d57b5', secondary: '#e8b93c', accent: '#8d5bff', skin: '#d9a988', dark: '#17151f' },
+    hp: 3600, // 11레벨 7200
+    moveSpeed: 2.55,
+    attack: {
+      name: 'Soul Thrust',
+      description: '검을 앞으로 곧게 찔러요. 찔린 적에게는 갈라진 표식이 남아요.',
+      kind: 'thrust',
+      thrustWidth: 0.9,
+      damage: 750, // 11레벨 1500
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 2.8,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1.3,
+      superChargePerHit: 0.1667,
+      windupSec: 0.1,
+    },
+    super: {
+      name: 'Throne Fall',
+      description: '검과 함께 몸을 내리꽂아 지나는 길과 떨어진 자리의 적을 쳐요. 체력을 많이 잃은 적일수록 아파요.',
+      kind: 'leap',
+      slam: true,
+      sweepPath: true,
+      lostHpRatio: 0.25,
+      damage: 800, // 11레벨 1600
+      count: 1,
+      spreadDeg: 360,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 5,
+      aoeRadius: 1.6,
+      leapTime: 0.4,
+      breaksWalls: false,
+      knockback: 0,
+    },
+    soulKit: {
+      skillName: 'Soul Cast',
+      skillDescription: '누르고 있으면 모으고, 떼면 영혼을 쏴요. 오래 모을수록 멀리 가고 더 아프고 오래 기절시켜요.',
+      passiveName: 'Usurper',
+      passiveDescription: '표식이 있는 적을 공격하면 추가 피해와 감속을 주고 체력을 회복해요. 내가 공격한 적이 쓰러지면 영혼이 남고, 그 영혼을 공격하면 그 파이터로 변신해요.',
+      skillCooldown: 9,
+      chargeSec: 1.5,
+      holdSec: 1,
+      chargeSpeedMult: 0.9,
+      range: [3, 8],
+      damage: [300, 700], // 11레벨 600 → 1400
+      stunSec: [0.4, 1.25],
+      speed: 7,
+      radius: 0.35,
+      mark: { sec: 4, bonus: 200, slow: 0.2, slowSec: 1, heal: 0.5 }, // 추가 피해 11레벨 400
+      soul: { creditSec: 3, soulSec: 5, radius: 0.5, castSec: 0.6, morphSec: 8, healRatio: 0.15 },
+    },
+  },
+  {
+    id: 'masque',
+    model: { type: 'primitive' },
+    name: 'MASQUE',
+    group: 'dealer',
+    tagline: '기, 승, 전… 그리고 결. 네 번째가 진짜야.',
+    palette: { primary: '#a3243b', secondary: '#f4efe6', accent: '#e8b93c', skin: '#f4efe6', dark: '#241a2b' },
+    hp: 2600, // 11레벨 5200
+    moveSpeed: 2.35,
+    attack: {
+      name: 'Four Acts',
+      description: '네 발을 한 발씩 쏴요. 네 번째 탄은 체력을 많이 잃은 적일수록 아프고, 쏘고 나면 잠깐 빨라져요. 다 쏘면 한꺼번에 재장전해요.',
+      kind: 'spread',
+      damage: 1100, // 11레벨 2200
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 8,
+      projectileSpeed: 14,
+      projectileRadius: 0.2,
+      ammo: 4,
+      reload: 2.5,
+      superChargePerHit: 0.1667,
+      minShotInterval: 0.5,
+      mag: { reloadSec: 2.5, idleSec: 3 },
+      fourth: { lostHpRatio: 0.2, speedMult: 1.25, sec: 2 },
+    },
+    super: {
+      name: 'Curtain Call',
+      description: '멈춰 서서 조준한 쪽으로 아주 멀리 네 발을 쏴요. 맞은 적은 느려지고, 네 번째 탄은 잃은 체력만큼 더 아파요.',
+      kind: 'finale',
+      finale: { coneDeg: 60, sec: 8, delaySec: 0.5, intervalSec: 0.7, lostHpRatio: 0.2 },
+      damage: 1100, // 11레벨 2200(평타와 같다)
+      count: 4,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 18,
+      projectileRadius: 0.28,
+      range: 14,
+      breaksWalls: false,
+      knockback: 0,
+      slow: { amount: 0.4, sec: 0.5 },
+    },
+    sniperKit: {
+      skillName: 'Spotlight',
+      skillDescription: '잠깐 겨눈 뒤 일자로 꿰뚫는 총을 쏴요. 방금 우리 팀에게 맞은 적이면 그 자리에 묶여요.',
+      skillCooldown: 8,
+      range: 9,
+      width: 0.6,
+      windupSec: 0.4,
+      damage: 400, // 11레벨 800
+      recentSec: 3,
+      rootSec: 1.2,
     },
   },
 ];

@@ -17,7 +17,7 @@ export interface BattleLike extends View {
   readonly player: Fighter;
   readonly match: MatchState;
   /** 이동 입력(길이 0~1). UI가 매 프레임 쓴다 */
-  readonly controls: { move: Vec2 };
+  readonly controls: { move: Vec2; /** 스킬 버튼을 누르고 있는 동안의 조준(세계 방향, null = 자동). KINGER 영혼 사출 */ hold?: Aim };
   /** 유닛 머리 위에 보일 이름(닉네임). 더미 등 이름이 없으면 undefined */
   nameOf(id: EntityId): string | undefined;
   queueAttack(aim: Aim): void;

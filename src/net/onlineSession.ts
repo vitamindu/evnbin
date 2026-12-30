@@ -80,7 +80,7 @@ export class OnlineSession implements BattleLike {
   readonly kind = 'online' as const;
   readonly view: BattleView;
   readonly playerId: EntityId;
-  readonly controls: { move: Vec2 } = { move: { x: 0, y: 0 } };
+  readonly controls: { move: Vec2; hold?: Aim } = { move: { x: 0, y: 0 } };
   readonly info: MatchStartInfo;
   /** 클라이언트 쪽 맵(벽 파괴를 반영). 예측 충돌과 맵 렌더러가 쓴다 */
   readonly grid: Grid;
@@ -233,6 +233,7 @@ export class OnlineSession implements BattleLike {
       traps: snap.traps ?? [],
       cages: snap.cages ?? [],
       mines: snap.mines ?? [],
+      souls: snap.souls ?? [],
       ball: snap.ball ?? null,
       match: snap.match,
       events: snap.events,
@@ -341,6 +342,7 @@ export class OnlineSession implements BattleLike {
       if (attack) msg.attack = toWireAim(attack.aim);
       if (sup) msg.super = toWireAim(sup.aim);
       if (skill) msg.skill = toWireAim(skill.aim);
+      else if (this.controls.hold !== undefined) msg.hold = toWireAim(this.controls.hold);
       this.transport.send(msg);
       this.predictor?.applyLocal(this.seq, move);
     }

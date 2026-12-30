@@ -6,7 +6,7 @@
  *       → 클라이언트 input(매 틱) / 서버 snap(일정 간격) → end → 다시 room
  */
 import type { FighterId } from '../data/fighters';
-import type { Ball, Cage, Crystal, Zone, Lob, Mine, MatchMode, MatchState, Projectile, Shockwave, SimEvent, Team, Trap, Unit, Vec2 } from '../game/types';
+import type { Ball, Cage, Crystal, Zone, Lob, Mine, Soul, MatchMode, MatchState, Projectile, Shockwave, SimEvent, Team, Trap, Unit, Vec2 } from '../game/types';
 
 export const PROTOCOL_VERSION = 2;
 
@@ -83,6 +83,8 @@ export interface Snapshot {
   cages?: Cage[];
   /** MITE 접촉 폭탄(양 팀 모두에게 보인다. 없으면 빈 배열로 본다) */
   mines?: Mine[];
+  /** KINGER의 영혼(모두에게 보인다. 없으면 빈 배열로 본다) */
+  souls?: Soul[];
   /** 파이터 볼의 공(없으면 null) */
   ball?: Ball | null;
   match: MatchState;
@@ -129,7 +131,7 @@ export type ClientMsg =
   | { t: 'setMap'; mapId: string }
   | { t: 'ready'; ready: boolean }
   | { t: 'start' }
-  | { t: 'input'; seq: number; move: Vec2; attack?: WireAim; super?: WireAim; skill?: WireAim }
+  | { t: 'input'; seq: number; move: Vec2; attack?: WireAim; super?: WireAim; skill?: WireAim; /** 스킬 버튼을 누르고 있는 동안의 조준(없으면 안 누름) */ hold?: WireAim }
   /** 이모지 쓰기(기본 'b0'~ 또는 올린 이모지 id). 서버가 쓸 수 있는지 확인하고 방 사람들에게 알린다 */
   | { t: 'emoji'; id: string }
   | { t: 'ping'; at: number };

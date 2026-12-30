@@ -12,7 +12,7 @@
  *   move = clampLen(input.move, 1); len > 0.05 이면 moveCircle(grid, pos, r, move × moveSpeed × TICK_DT)
  */
 import { getFighter, type FighterId } from '../data/fighters';
-import { effectiveMoveSpeed } from '../game/evolution';
+import { attackDefOf, effectiveMoveSpeed } from '../game/evolution';
 import { knockMove, shotSpec } from '../game/sim';
 import { TICK_DT, type Fighter, type FighterAction, type Vec2 } from '../game/types';
 import { angleOf, clampLen, len } from '../game/vec';
@@ -40,6 +40,7 @@ export function isPredictable(f: Fighter | undefined, predictDash = true, tick?:
   if (!f || !f.alive) return false;
   const attached = tick !== undefined && ((f.hookAttachedUntilTick ?? 0) > tick || (f.birdUntilTick ?? 0) > tick);
   if (isHookAction(f.action) || attached) return predictDash;
+  if (f.finale || f.action?.kind === 'morph' || f.action?.kind === 'cast') return true;
   return f.action === null || f.action.kind === 'burst' || f.action.kind === 'knockback' || (predictDash && isDashAction(f.action));
 }
 
@@ -64,6 +65,10 @@ export function hookMoveOf(f: Fighter, tick: number | undefined, fighterId: Figh
   if (a?.kind === 'hookDash') return { kind: 'hookDash', dir: a.dir, remaining: a.remaining, speed: a.speed };
   if (a?.kind === 'cageLeap') return { kind: 'leap', from: { ...a.from }, to: { ...a.to }, startTick: a.startTick, endTick: a.endTick };
   if (!a && tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick) return { kind: 'lock', until: f.hookAttachedUntilTick! };
+  // KINGER 변신 모션·MASQUE 겨누기와 궁극기: 제자리에 서 있는다
+  if (a?.kind === 'morph') return { kind: 'lock', until: a.endTick + 1 };
+  if (a?.kind === 'cast') return { kind: 'lock', until: a.fireTick + 1 };
+  if (f.finale && a?.kind !== 'knockback') return { kind: 'lock', until: f.finale.untilTick + 1 };
   // BEACON: 새를 조종하는 동안 본체는 가만히 선다(이동 입력은 새에게 간다)
   if (tick !== undefined && (f.birdUntilTick ?? 0) > tick && a?.kind !== 'knockback') return { kind: 'lock', until: f.birdUntilTick! };
   return null;
@@ -127,7 +132,7 @@ export function dashStateOf(f: Fighter): DashState | null {
   if (!isDashAction(a)) return null;
   if (a.kind === 'chainDash') return { dir: a.dir, remaining: a.remaining, speed: a.speed, waterWalk: false, breaksWalls: false, passWall: false, queen: false };
   if (a.kind === 'queenDash') return { dir: a.dir, remaining: a.remaining, speed: a.speed, waterWalk: false, breaksWalls: false, passWall: !!a.passWall, queen: true };
-  const spec = shotSpec(getFighter(f.fighterId), a.isSuper ?? true, a.superSourceId);
+  const spec = shotSpec(a.isSuper === false ? attackDefOf(f) : getFighter(f.fighterId), a.isSuper ?? true, a.superSourceId);
   return { dir: a.dir, remaining: a.remaining, speed: a.speed, waterWalk: !!spec.waterWalk, breaksWalls: !!spec.breaksWalls, passWall: false, queen: false, ...(a.home && !a.back ? { home: { ...a.home } } : {}) };
 }
 
@@ -224,6 +229,9 @@ export class Predictor {
   private cogStage = 0;
   /** 마지막 서버 상태의 VOLTA 질주 */
   private haste: { hasteUntilTick: number; hasteMult: number } | undefined;
+  /** 마지막 서버 상태의 KINGER 변신·모으기(이동 속도) */
+  private morphId: FighterId | undefined;
+  private charging = false;
   private serverTick: number | undefined;
   /** 마지막 서버 상태가 연사(burst)·돌진 중이면 방향은 서버 값을 따른다 */
   private lockFacing = false;
@@ -250,8 +258,8 @@ export class Predictor {
 
   /** 서버가 그 틱에 쓰는 이동속도(진화 반영, 둔화 제외). tick = 그 입력이 서버에서 처리될 틱 */
   private speedAt(tick: number | undefined): number {
-    if (!this.evolved && !this.arcadeSpeed && !this.smashReady && !this.cogStage && this.haste === undefined) return this.moveSpeed;
-    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: this.evolved, ...(this.smashReady ? { smashReady: true } : {}), ...(this.cogStage ? { cogStage: this.cogStage } : {}), ...(this.haste ?? {}), ...(this.arcadeSpeed ? { arcadeSpeed: true } : {}), ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
+    if (!this.evolved && !this.arcadeSpeed && !this.smashReady && !this.cogStage && this.haste === undefined && !this.charging) return this.moveSpeed;
+    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: this.evolved, ...(this.smashReady ? { smashReady: true } : {}), ...(this.cogStage ? { cogStage: this.cogStage } : {}), ...(this.haste ?? {}), ...(this.morphId ? { morph: { id: this.morphId } } : {}), ...(this.charging ? { soulCharge: {} } : {}), ...(this.arcadeSpeed ? { arcadeSpeed: true } : {}), ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
   }
 
   /** 아직 서버가 처리하지 않은 i번째 입력(0부터)이 처리될 틱 추정 */
@@ -270,6 +278,8 @@ export class Predictor {
     this.arcadeSpeed = false;
     this.smashReady = false;
     this.cogStage = 0;
+    this.morphId = undefined;
+    this.charging = false;
     this.haste = undefined;
     this.serverTick = undefined;
   }
@@ -323,6 +333,8 @@ export class Predictor {
     this.arcadeSpeed = !!server?.arcadeSpeed;
     this.smashReady = !!server?.smashReady;
     this.cogStage = server?.cogStage ?? 0;
+    this.morphId = server?.morph?.id;
+    this.charging = !!server?.soulCharge;
     this.haste = server?.hasteUntilTick !== undefined ? { hasteUntilTick: server.hasteUntilTick, hasteMult: server.hasteMult ?? 1 } : undefined;
     while (this.pending.length && this.pending[0]!.seq <= ack) this.pending.shift();
     const wasActive = this.active;

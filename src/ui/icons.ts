@@ -38,6 +38,16 @@ export const ICONS = {
     `<path d="M19 29l-5 5a8 8 0 0 1-11-11l8-8a8 8 0 0 1 11 0M29 19l5-5a8 8 0 0 1 11 11l-8 8a8 8 0 0 1-11 0M17 31l14-14" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round"/>` +
       `<path d="M19 29l-5 5a8 8 0 0 1-11-11l8-8a8 8 0 0 1 11 0M29 19l5-5a8 8 0 0 1 11 11l-8 8a8 8 0 0 1-11 0M17 31l14-14" fill="none" stroke="#e4e8f0" stroke-width="4" stroke-linecap="round"/>`,
   ),
+  /** 영혼 사출(KINGER): 꼬리 달린 보랏빛 영혼 */
+  soul: svg(
+    `<path d="M24 6c9 0 15 7 15 16 0 8-4 11-4 19l-6-5-5 6-5-6-6 5c0-8-4-11-4-19C9 13 15 6 24 6z" fill="#a274ff" ${S}/>` +
+      `<circle cx="18" cy="21" r="3.4" fill="#fff"/><circle cx="30" cy="21" r="3.4" fill="#fff"/>`,
+  ),
+  /** 일자 저격(MASQUE): 조준원 */
+  scope: svg(
+    `<circle cx="24" cy="24" r="14" fill="#fff4d8" ${S}/><path d="M24 4v12M24 32v12M4 24h12M32 24h12" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>` +
+      `<circle cx="24" cy="24" r="4.5" fill="#e0324c"/>`,
+  ),
   /** 닻 갈고리(VELIKA E): 고리 달린 하늘색 갈고리 */
   hook: svg(
     `<path d="M24 8v24M12 26c0 8 5 13 12 13s12-5 12-13M12 26l-4 5M36 26l4 5" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>` +

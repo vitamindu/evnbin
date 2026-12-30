@@ -33,7 +33,7 @@ export class BattleSession implements BattleLike {
   readonly view: BattleView;
   readonly playerId: EntityId;
   /** 이동 입력(길이 0~1). UI가 매 프레임 쓴다 */
-  readonly controls: { move: Vec2 } = { move: { x: 0, y: 0 } };
+  readonly controls: { move: Vec2; hold?: Aim } = { move: { x: 0, y: 0 } };
   /** 매 프레임 HUD 갱신용 */
   onFrame: (() => void) | null = null;
   /** 틱마다 나온 사건(피해 숫자, 효과음 등) */
@@ -111,6 +111,7 @@ export class BattleSession implements BattleLike {
       if (this.pendingAttack) input.attack = this.pendingAttack;
       if (this.pendingSuper) input.super = this.pendingSuper;
       if (this.pendingSkill) input.skill = this.pendingSkill;
+      else if (this.controls.hold !== undefined) input.hold = this.controls.hold;
       this.pendingAttack = null;
       this.pendingSuper = null;
       this.pendingSkill = null;
