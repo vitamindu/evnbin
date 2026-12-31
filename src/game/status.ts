@@ -16,10 +16,10 @@ export function isHittable(u: Unit): boolean {
 }
 
 /** 이름표에 보이는 군중 제어(하드 CC). 둔화(슬로우)는 하드 CC가 아니라 보이지 않는다. 겹치면 기절 > 넉백 > 속박 */
-export type CcKind = 'stun' | 'knockback' | 'root';
+export type CcKind = 'stun' | 'sleep' | 'knockback' | 'root';
 
 /** 화면(닉네임 칸)에 보일 CC 이름 */
-export const CC_NAME: Record<CcKind, string> = { stun: '기절', knockback: '넉백', root: '속박' };
+export const CC_NAME: Record<CcKind, string> = { stun: '기절', sleep: '수면', knockback: '넉백', root: '속박' };
 
 /**
  * 이 파이터에게 걸려 있는 군중 제어. 없으면 null.
@@ -30,7 +30,7 @@ export const CC_NAME: Record<CcKind, string> = { stun: '기절', knockback: '넉
  */
 export function ccOf(view: { readonly tick: number }, u: Unit): CcKind | null {
   if (u.type !== 'fighter' || !u.alive) return null;
-  if ((u.stunnedUntilTick ?? 0) > view.tick) return 'stun';
+  if ((u.stunnedUntilTick ?? 0) > view.tick) return (u.sleep?.untilTick ?? 0) > view.tick ? 'sleep' : 'stun';
   if (u.action?.kind === 'knockback') return 'knockback';
   if ((u.rootedUntilTick ?? 0) > view.tick) return 'root';
   return null;

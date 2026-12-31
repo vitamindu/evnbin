@@ -18,6 +18,8 @@ import { AimStickView, MoveStickView, STICK_R } from './sticks';
  */
 
 const DEAD_ZONE = 0.12;
+/** SIZZLE: 공격 스틱을 누르고 이 시간(ms)까지는 조준하는 중으로 보고 아직 안 뿜는다. 그 전에 떼면 톡 친 것 */
+const FLAME_HOLD_MS = 110;
 /** 자동 조준 ↔ 수동 조준 경계(설계 px) */
 const AIM_MIN = 20;
 /** 공격 스틱 중심: 오른쪽·아래 모서리에서 떨어진 거리(1280×800에서 (1140, 640)) */
@@ -32,7 +34,7 @@ const MOVE_IDLE_FROM_EDGE = { left: 190, bottom: 170 };
 type Which = 'attack' | 'super' | 'skill';
 
 /** 조준 없이 버튼을 누르는 순간 발동하는 궁극기 종류(BASTION 방패, MITE 시한폭탄 머리) */
-const INSTANT_SUPER = new Set(['guard', 'head', 'drum']);
+const INSTANT_SUPER = new Set(['guard', 'head', 'drum', 'cups']);
 
 interface MoveTrack {
   kind: 'move';
@@ -56,6 +58,9 @@ interface AimTrack {
   /** 플레이어가 쓰러지는 등으로 무효가 됨 */
   dead: boolean;
   touch: boolean;
+  /** 누른 시각(ms) / 누르고 있는 평타(SIZZLE)가 이미 나갔는가 */
+  since: number;
+  held?: boolean;
 }
 
 export interface InputFeedback {
@@ -85,6 +90,8 @@ export class BattleInput {
   private keyMove: Vec2 = { x: 0, y: 0 };
   private move: MoveTrack | null = null;
   private aimTrack: AimTrack | null = null;
+  /** PC: 왼쪽 버튼을 누르고 있는 화면 자리(SIZZLE 불길) */
+  private mouseHold: { id: number; x: number; y: number } | null = null;
 
   constructor(metrics: UiMetrics, feedback: InputFeedback) {
     this.metrics = metrics;
@@ -194,9 +201,16 @@ export class BattleInput {
       const stage = p.fighterId === 'cog' && p.alive ? p.cogStage ?? 0 : 0;
       // MASQUE(와 그 모습을 빼앗은 KINGER): 네 칸 링, 다음이 네 번째 탄이면 READY
       const act = attackDefOf(p).attack.fourth && p.alive ? (p.ammo < 1 ? 0 : p.maxAmmo - Math.floor(p.ammo) + 1) : 0;
+      // SIZZLE 연료·KETTLE 온도(빼앗은 KINGER도): 버튼 둘레 링
+      const basic = attackDefOf(p).attack;
+      const fuel = !!basic.flame && p.alive;
+      const heat = !!basic.heat && p.alive;
+      const hotK = (p.heat ?? 0) / 100;
+      this.attackStick.el.classList.toggle('is-fuel', fuel);
+      this.attackStick.el.classList.toggle('is-heat', heat);
       this.attackStick.el.classList.toggle('is-cog', stage > 0 || act > 0);
       this.attackStick.el.classList.toggle('is-fourth', act === 4);
-      this.attackStick.setHeavy(heavy || smash || hot || stage > 0 || act > 0, act > 0 ? act / 4 : stage > 0 ? stage / getFighter('cog').super.upgrade!.max : hot ? 1 : smash ? sk : k, act === 4 || hot || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
+      this.attackStick.setHeavy(heavy || smash || hot || stage > 0 || act > 0 || fuel || heat, fuel ? p.ammo / p.maxAmmo : heat ? hotK : act > 0 ? act / 4 : stage > 0 ? stage / getFighter('cog').super.upgrade!.max : hot ? 1 : smash ? sk : k, act === 4 || hot || (heat && hotK >= 1) || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
     }
     if (hooker) {
       // VELIKA E: 쿨다운 링 + 단계 태그(E1 준비 / 벽에 붙음 E2 남은 초 / 쿨다운 남은 초)
@@ -334,13 +348,16 @@ export class BattleInput {
         cancel: false,
         dead: !s.player.alive,
         touch: !mouse,
+        since: performance.now(),
       };
       this.showAim(this.aimTrack);
     } else if (mouse) {
       // PC: 클릭한 바닥 지점 쪽으로 바로 발사
       this.fireAtGround(x, y, e.button === 2 ? 'super' : 'attack');
       e.preventDefault();
-      return;
+      if (e.button !== 0 || !this.flameBasic()) return;
+      this.mouseHold = { id: e.pointerId, x, y };
+      this.syncHold();
     } else if (x < this.metrics.width / 2) {
       if (this.move) return;
       this.move = { kind: 'move', id: e.pointerId, cx: x, cy: y, vec: { x: 0, y: 0 } };
@@ -362,6 +379,7 @@ export class BattleInput {
   private readonly onMove = (e: PointerEvent) => {
     const m = this.move;
     const a = this.aimTrack;
+    if (this.mouseHold?.id === e.pointerId) this.mouseHold = { id: e.pointerId, ...this.metrics.toDesign(e.clientX, e.clientY) };
     if (m && m.id === e.pointerId) {
       const { x, y } = this.metrics.toDesign(e.clientX, e.clientY);
       let dx = x - m.cx;
@@ -397,6 +415,10 @@ export class BattleInput {
   private readonly onCancel = (e: PointerEvent) => this.end(e.pointerId, false);
 
   private end(id: number, release: boolean) {
+    if (this.mouseHold?.id === id) {
+      this.mouseHold = null;
+      this.syncHold();
+    }
     if (this.move && this.move.id === id) {
       this.move = null;
       this.moveStick.setActive(false);
@@ -408,7 +430,7 @@ export class BattleInput {
     if (a && a.id === id) {
       this.aimTrack = null;
       this.syncHold();
-      if (release && !a.dead && !a.cancel) this.fire(a.which, a.aimed ? a.aim : null, a.touch);
+      if (release && !a.dead && !a.cancel && !a.held) this.fire(a.which, a.aimed ? a.aim : null, a.touch);
       this.showAim(null, a.which);
     }
   }
@@ -428,16 +450,42 @@ export class BattleInput {
   private readonly releaseAll = () => {
     if (this.move) this.end(this.move.id, false);
     if (this.aimTrack) this.end(this.aimTrack.id, false);
+    if (this.mouseHold) this.end(this.mouseHold.id, false);
     this.keys.clear();
     this.keyMove = { x: 0, y: 0 };
     this.syncMove();
   };
 
-  /** 모으는 스킬(KINGER): 버튼(또는 F)을 누르고 있는 동안 조준을 계속 알린다 */
+  /** 지금 평타가 누르고 있는 동안 나가는 불길인가(SIZZLE, 그 모습을 빼앗은 KINGER). 공을 들었으면 평타는 차기라 아니다 */
+  private flameBasic(): boolean {
+    const s = this.session;
+    return !!s && s.player.alive && !!attackDefOf(s.player).attack.flame && s.state.ball?.carrierId !== s.playerId;
+  }
+
+  /** 모으는 스킬(KINGER)은 버튼(또는 F)을, 불길(SIZZLE)은 공격을 누르고 있는 동안 조준을 계속 알린다 */
   private syncHold() {
     const s = this.session;
     if (!s) return;
     const t = this.aimTrack;
+    if (this.flameBasic()) {
+      if (t?.which === 'attack' && !t.dead && !t.cancel && (t.aimed || performance.now() - t.since >= FLAME_HOLD_MS)) {
+        t.held = true;
+        s.controls.hold = t.aimed ? s.view.screenToWorld(t.aim) : null;
+        return;
+      }
+      if (this.mouseHold) {
+        const g = s.view.groundAtDesign(this.mouseHold.x, this.mouseHold.y);
+        const dx = g ? g.x - s.player.pos.x : 0;
+        const dy = g ? g.y - s.player.pos.y : 0;
+        const l = Math.hypot(dx, dy);
+        s.controls.hold = l > 1e-3 ? { x: dx / l, y: dy / l } : null;
+        return;
+      }
+      if (this.keys.has('Space')) {
+        s.controls.hold = null;
+        return;
+      }
+    }
     const kinger = !!getFighter(s.player.fighterId).soulKit;
     if (kinger && t?.which === 'skill' && !t.dead && !t.cancel) s.controls.hold = t.aimed ? s.view.screenToWorld(t.aim) : null;
     else if (kinger && this.keys.has('KeyF')) s.controls.hold = null;
@@ -507,7 +555,7 @@ export class BattleInput {
     if (this.denyLocked(which)) return;
     if (aim && !world) aim = s.view.screenToWorld(aim); // 화면 기준 조준 → 세계 방향
     if (which === 'attack') {
-      if (p.ammo < 1) this.feedback.empty();
+      if (p.ammo < (attackDefOf(p).attack.flame?.restartAmmo ?? 1)) this.feedback.empty();
       s.queueAttack(aim);
     } else if (which === 'skill') {
       s.queueSkill(aim);

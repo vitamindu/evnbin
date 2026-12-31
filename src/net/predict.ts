@@ -18,6 +18,7 @@ import { TICK_DT, type Fighter, type FighterAction, type Vec2 } from '../game/ty
 import { angleOf, clampLen, len } from '../game/vec';
 import { Tile, circleBlocked, moveCircle, resolveCircle, type Grid } from '../game/world';
 import { secToTicks } from '../game/rules';
+import { slipStep, type Slip } from '../game/slip';
 
 export interface PendingInput {
   seq: number;
@@ -227,6 +228,10 @@ export class Predictor {
   private smashReady = false;
   /** 마지막 서버 상태의 COG 단계(1단계부터 이동 속도 증가) */
   private cogStage = 0;
+  /** 마지막 서버 상태의 KETTLE 온도(이동 속도) */
+  private heat = 0;
+  /** DOZE 구름 위에서 미끄러지는 중이면 그 상태(서버 값에서 이어서 예측) */
+  private slip: Slip | undefined;
   /** 마지막 서버 상태의 VOLTA 질주 */
   private haste: { hasteUntilTick: number; hasteMult: number } | undefined;
   /** 마지막 서버 상태의 KINGER 변신·모으기(이동 속도) */
@@ -258,8 +263,8 @@ export class Predictor {
 
   /** 서버가 그 틱에 쓰는 이동속도(진화 반영, 둔화 제외). tick = 그 입력이 서버에서 처리될 틱 */
   private speedAt(tick: number | undefined): number {
-    if (!this.evolved && !this.arcadeSpeed && !this.smashReady && !this.cogStage && this.haste === undefined && !this.charging) return this.moveSpeed;
-    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: this.evolved, ...(this.smashReady ? { smashReady: true } : {}), ...(this.cogStage ? { cogStage: this.cogStage } : {}), ...(this.haste ?? {}), ...(this.morphId ? { morph: { id: this.morphId } } : {}), ...(this.charging ? { soulCharge: {} } : {}), ...(this.arcadeSpeed ? { arcadeSpeed: true } : {}), ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
+    if (!this.evolved && !this.arcadeSpeed && !this.smashReady && !this.cogStage && !this.heat && this.haste === undefined && !this.charging) return this.moveSpeed;
+    return effectiveMoveSpeed({ fighterId: this.fighterId, evolved: this.evolved, ...(this.smashReady ? { smashReady: true } : {}), ...(this.cogStage ? { cogStage: this.cogStage } : {}), ...(this.heat ? { heat: this.heat } : {}), ...(this.haste ?? {}), ...(this.morphId ? { morph: { id: this.morphId } } : {}), ...(this.charging ? { soulCharge: {} } : {}), ...(this.arcadeSpeed ? { arcadeSpeed: true } : {}), ...(this.boostUntil !== undefined ? { speedBoostUntilTick: this.boostUntil } : {}) }, this.moveSpeed, tick);
   }
 
   /** 아직 서버가 처리하지 않은 i번째 입력(0부터)이 처리될 틱 추정 */
@@ -278,6 +283,8 @@ export class Predictor {
     this.arcadeSpeed = false;
     this.smashReady = false;
     this.cogStage = 0;
+    this.heat = 0;
+    this.slip = undefined;
     this.morphId = undefined;
     this.charging = false;
     this.haste = undefined;
@@ -287,6 +294,13 @@ export class Predictor {
   /** 지금 돌진을 예측하고 있는가 */
   get dashing(): boolean {
     return this.dash !== null || this.hook !== null;
+  }
+
+  /** 구름 위면 미끄러진 이동, 아니면 입력 그대로 */
+  private slide(move: Vec2): Vec2 {
+    if (!this.slip) return move;
+    this.slip = slipStep(this.slip, clampLen(move, 1), this.slip.turn, TICK_DT);
+    return this.slip;
   }
 
   /** T틱이 넉백 중이면 밀려난 만큼 더 옮긴 위치 */
@@ -317,7 +331,7 @@ export class Predictor {
       if (r.done) this.dash = null;
       return;
     }
-    const r = stepMove(this.grid, this.pos, this.radius, this.speedAt(this.tickOf(this.pending.length - 1)), move);
+    const r = stepMove(this.grid, this.pos, this.radius, this.speedAt(this.tickOf(this.pending.length - 1)), this.slide(move));
     this.pos = this.knockStep(r.pos, this.tickOf(this.pending.length - 1));
     this.moving = r.moved;
     if (r.dir !== null && !this.lockFacing) this.facing = r.dir;
@@ -333,6 +347,8 @@ export class Predictor {
     this.arcadeSpeed = !!server?.arcadeSpeed;
     this.smashReady = !!server?.smashReady;
     this.cogStage = server?.cogStage ?? 0;
+    this.heat = server?.heat ?? 0;
+    this.slip = server?.slip;
     this.morphId = server?.morph?.id;
     this.charging = !!server?.soulCharge;
     this.haste = server?.hasteUntilTick !== undefined ? { hasteUntilTick: server.hasteUntilTick, hasteMult: server.hasteMult ?? 1 } : undefined;
@@ -349,7 +365,7 @@ export class Predictor {
     }
     let dash = dashStateOf(server);
     let hook = hookMoveOf(server, tick, this.fighterId);
-    this.lockFacing = server.action?.kind === 'burst' || dash !== null || hook !== null;
+    this.lockFacing = server.action?.kind === 'burst' || (server.flame !== undefined && tick !== undefined && tick - server.flame.lastTick <= 2) || dash !== null || hook !== null;
     let p = { ...server.pos };
     let facing = server.facing;
     let moving = server.moving;
@@ -370,7 +386,7 @@ export class Predictor {
         if (r.done) dash = null;
         continue;
       }
-      const r = stepMove(this.grid, p, this.radius, this.speedAt(this.tickOf(i)), inp.move);
+      const r = stepMove(this.grid, p, this.radius, this.speedAt(this.tickOf(i)), this.slide(inp.move));
       p = this.knockStep(r.pos, this.tickOf(i));
       moving = r.moved;
       if (r.dir !== null && !this.lockFacing) facing = r.dir;

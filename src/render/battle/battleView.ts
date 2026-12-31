@@ -26,6 +26,7 @@ import { VelikaFx, type VelikaAimState } from './velikaFx';
 import { EvolveFx } from './evolveFx';
 import { WorkshopFx } from './workshopFx';
 import { ThroneFx } from './throneFx';
+import { KitchenFx, type BottleKind } from './kitchenFx';
 import { nextPrev } from './tickInterp';
 import { Sim, absorbElement, probeHook } from '../../game/sim';
 import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, CHAIN_SLAM_MIN_DIST, LOB_MIN_DIST, PROJECTILE_RADIUS, ZONE_MIN_DIST } from '../../game/rules';
@@ -204,6 +205,8 @@ export class BattleView {
   private readonly mite: MiteFx;
   /** TREMOR·KILN·BELLOWS·BEACON·COG 투사체·이펙트·조준 도형 */
   private readonly shop: WorkshopFx;
+  /** SIZZLE·DOZE·HIVE·KETTLE·RALLY 이펙트 */
+  private readonly kitchen: KitchenFx;
   /** KINGER·MASQUE 이펙트 */
   private readonly throne: ThroneFx;
   /** 흙구슬·등불 새 투사체 id → 터질 때 이펙트 */
@@ -235,7 +238,7 @@ export class BattleView {
   /** 이끼 충격파 탄 id → 팀 색·진행 방향(끝나는 자리 이펙트에 쓴다) */
   private readonly mossShots = new Map<EntityId, { color: string; dir: number }>();
   /** ALEMBIC·ORBIT 특수 폭발(터질 때 일반 링 대신 전용 폭발을 그린다): 위치 → 종류 */
-  private readonly blastQueue: { x: number; y: number; kind: 'flask' | 'strike' | 'clay' | 'bird'; color: string; big: boolean; age: number; thunder?: boolean }[] = [];
+  private readonly blastQueue: { x: number; y: number; kind: 'flask' | 'strike' | 'clay' | 'bird' | BottleKind; color: string; big: boolean; age: number; thunder?: boolean }[] = [];
   private readonly firePools = new Map<EntityId, FirePool>();
   private readonly chainMats = new Map<string, THREE.MeshBasicMaterial>();
   private effects: Effect[] = [];
@@ -362,6 +365,7 @@ export class BattleView {
     this.mite = new MiteFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.arcade = new ArcadeFx(this.scene);
     this.shop = new WorkshopFx(this.scene, (a, d) => this.shakeCamera(a, d));
+    this.kitchen = new KitchenFx(this.scene);
     this.throne = new ThroneFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.aimRoot.add(this.velika.aimGroup);
     this.evo = new EvolveFx(this.scene, (id) => { const r = this.units.get(id)?.model.root.position; return r ? { x: r.x, y: r.z } : undefined; }, (a, d) => this.shakeCamera(a, d));
@@ -416,7 +420,7 @@ export class BattleView {
       v.curr = { ...u.pos };
       v.facingPrev = v.facingCurr;
       v.facingCurr = u.facing;
-      v.model.setMoving(u.type === 'fighter' ? u.moving : u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'drone' ? Math.hypot(u.pos.x - v.prev.x, u.pos.y - v.prev.y) > 0.01 : false);
+      v.model.setMoving(u.type === 'fighter' ? u.moving : u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'drone' || u.behavior === 'cup' ? Math.hypot(u.pos.x - v.prev.x, u.pos.y - v.prev.y) > 0.01 : false);
       v.hidden = !u.alive || this.hiddenFromViewer(sim, u);
       if (u.type === 'fighter') this.syncHaste(u, v.model.root, sim.tick);
       if (u.type === 'fighter') {
@@ -481,7 +485,7 @@ export class BattleView {
         // FLINT 평타: 날카로운 부싯돌 불똥 쐐기 탄(달궈진 탄은 과열 링 추가, 팀 색 규칙 준수)
         const isFlint = !p.isSuper && !p.wobble && owner?.type === 'fighter' && owner.fighterId === 'flint';
         const ownerFighter = owner?.type === 'fighter' ? owner.fighterId : undefined;
-        const own = this.throne.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.shop.buildShot(p, this.shotColor(owner), ownerFighter);
+        const own = this.throne.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.kitchen.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.shop.buildShot(p, this.shotColor(owner), ownerFighter);
         if (own && (p.clay || p.bird)) this.burstShots.set(p.id, { kind: p.bird ? 'bird' : 'clay', color: this.shotColor(owner) });
         const obj = own
           ? own.obj
@@ -608,6 +612,12 @@ export class BattleView {
     const myTeam = sim.getUnit(this.followId)?.team ?? 0;
     for (const z of sim.zones ?? []) {
       zoneSeen.add(z.id);
+      // SIZZLE 기름에 불이 붙으면 모습을 다시 만든다
+      const drawn = this.zones.get(z.id);
+      if (drawn && !!z.lit !== !!drawn.userData.lit) {
+        this.dropZone(drawn);
+        this.zones.delete(z.id);
+      }
       if (this.zones.has(z.id) || this.firePools.has(z.id)) continue;
       if (z.fire) {
         // Zone.fire: ALEMBIC(소유자 fighterId)은 독 웅덩이, ORBIT 로켓 구역은 불꽃 원(둘 다 테두리만 팀 색)
@@ -627,8 +637,9 @@ export class BattleView {
       }
       if (z.look) {
         const tc = z.team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!;
-        const g = z.gust ? this.buildGust(z, tc) : this.buildSpecialZone(z.look as 'aura' | 'storm', z.radius, tc);
+        const g = z.gust ? this.buildGust(z, tc) : z.look === 'oil' || z.look === 'cloud' || z.look === 'drink' ? this.kitchen.buildZone(z, tc) : this.buildSpecialZone(z.look as 'aura' | 'storm', z.radius, tc);
         g.position.set(z.pos.x, 0, z.pos.y);
+        g.userData.lit = !!z.lit;
         if (z.followOwner) g.userData.followId = z.ownerId;
         this.scene.add(g);
         this.zones.set(z.id, g);
@@ -659,11 +670,7 @@ export class BattleView {
       const follow = g.userData.followId !== undefined ? this.units.get(g.userData.followId as EntityId) : undefined;
       if (follow) g.position.set(follow.model.root.position.x, 0, follow.model.root.position.z);
       if (zoneSeen.has(id)) continue;
-      g.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh && m.geometry !== this.crystalGeo) m.geometry.dispose();
-      });
-      g.removeFromParent();
+      this.dropZone(g);
       this.zones.delete(id);
     }
     for (const [id, pool] of this.firePools) {
@@ -719,8 +726,12 @@ export class BattleView {
           continue;
         }
         const flask = !!l.puddle || !!l.battery;
+        const bottle: BottleKind | null = l.oil ? 'oil' : l.honey ? 'honey' : l.drink ? 'drink' : null;
         let shell: THREE.Mesh;
-        if (l.parcel) {
+        if (bottle) {
+          shell = this.kitchen.buildBottle(bottle, baseColor);
+          this.blastQueue.push({ x: l.to.x, y: l.to.y, kind: bottle, color: baseColor, big: false, age: 0 });
+        } else if (l.parcel) {
           shell = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.28), new THREE.MeshToonMaterial({ color: baseColor }));
         } else if (flask) {
           // ALEMBIC 병: 액체 색은 팀 색(우리 파랑 / 상대 빨강). 날아가며 빙글 돈다
@@ -746,7 +757,7 @@ export class BattleView {
         // 사슬 내려치기는 폭탄이 아니라 공격이라 경고 원도 팀 색(우리 파랑 / 상대 빨강)
         const marker = new THREE.Mesh(
           new THREE.RingGeometry(Math.max(0.1, l.aoeRadius - 0.08), l.aoeRadius, 40),
-          new THREE.MeshBasicMaterial({ color: l.slam || flask || l.parcel || l.clay ? baseColor : '#ff5a5a', transparent: true, opacity: 0.55, depthWrite: false }),
+          new THREE.MeshBasicMaterial({ color: l.slam || flask || bottle || l.parcel || l.clay ? baseColor : '#ff5a5a', transparent: true, opacity: 0.55, depthWrite: false }),
         );
         marker.rotation.x = -Math.PI / 2;
         marker.position.set(l.to.x, 0.04, l.to.y);
@@ -760,7 +771,7 @@ export class BattleView {
         this.lobs.set(l.id, {
           shell, marker, from: l.from, to: l.to, start: l.startTick, end: l.endTick, land: l.landTick,
           ...(l.slam ? { slam: true, chains, ownerId: l.ownerId, color: baseColor, radius: l.aoeRadius } : {}),
-          ...(flask ? { flask: true } : {}),
+          ...(flask || bottle ? { flask: true } : {}),
         });
       }
     }
@@ -777,6 +788,47 @@ export class BattleView {
         if (l.shell.userData.dispose) (l.shell.userData.dispose as () => void)();
         else (l.shell.material as THREE.Material).dispose();
         this.lobs.delete(id);
+      }
+    }
+  }
+
+  private dropZone(g: THREE.Group) {
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.geometry !== this.crystalGeo) m.geometry.dispose();
+    });
+    g.removeFromParent();
+  }
+
+  /** SIZZLE 불길, KETTLE 김, 잠·벌침·음료처럼 유닛에 붙어 있는 동안만 보이는 표시 */
+  private kitchenMarks(v: UnitVisual, x: number, y: number, tickF: number, t: number) {
+    const u = v.unit;
+    if (v.hidden || !u.alive) return;
+    const pos = { x, y };
+    if (u.sleep && u.sleep.untilTick > this.simTick) this.kitchen.asleep(u.id, pos, this.camera.quaternion, t);
+    if (u.stung && u.stung.untilTick > this.simTick) {
+      const mine = u.stung.heal ? u.team === this.myTeam : u.team !== this.myTeam;
+      this.kitchen.stung(u.id, pos, !!u.stung.heal, mine ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!, t);
+    }
+    if (u.type !== 'fighter') return;
+    if (u.drink) this.kitchen.refreshed(u.id, pos, t);
+    const a = getFighter(u.fighterId).attack;
+    if (a.flame) {
+      if (u.id === this.followId) this.kitchen.gauge(u.id, pos, u.ammo / u.maxAmmo, '#ff8a2a', false, t);
+      const f = u.flame;
+      if (f && this.simTick - f.lastTick <= 2) {
+        const grown = Math.min(a.range, ((tickF - f.startTick + 1) / 30) * a.flame.speed);
+        // 몸이 돌아가는 동안에도 불길은 실제 판정 방향으로 나간다
+        const aim = u.facing;
+        const half = a.flame.width / 2;
+        this.kitchen.flame(u.id, pos, aim, this.reachOf(pos, aim, Math.max(0.05, grown - half)) + half, a.flame.width, this.shotColor(u), t);
+      }
+    }
+    if (a.heat) {
+      const k = (u.heat ?? 0) / 100;
+      if (k > 0) {
+        this.kitchen.gauge(u.id, pos, k, '#ff6a3a', k >= 1, t);
+        this.kitchen.steam(u.id, pos, k, t);
       }
     }
   }
@@ -812,7 +864,7 @@ export class BattleView {
 
   private buildUnitModel(u: Unit): UnitVisual['model'] {
     const sentry = u.type === 'dummy' && isSentry(u);
-    const delivery = u.type === 'dummy' && (u.behavior === 'depot' || u.behavior === 'drone');
+    const delivery = u.type === 'dummy' && (u.behavior === 'depot' || u.behavior === 'drone' || u.behavior === 'cup');
     const model = u.type === 'fighter' ? buildFighterModel(getFighter(u.morph?.id ?? u.fighterId), { skin: u.morph ? undefined : this.skinOf(u.id) }) : buildDummyModel(u.behavior, sentry);
     if (u.type === 'fighter' && u.morph) wearStolenCrown(model.root);
     model.root.scale.setScalar(MODEL_SCALE);
@@ -1144,6 +1196,7 @@ export class BattleView {
           if (bi >= 0) {
             const b = this.blastQueue.splice(bi, 1)[0]!;
             if (b.kind === 'clay') this.shop.clayBurst(e.pos, e.radius, b.color);
+            else if (b.kind === 'oil' || b.kind === 'honey' || b.kind === 'drink') this.kitchen.splash(e.pos, e.radius, b.color, b.kind);
             else if (b.kind === 'bird') this.shop.birdBurst(e.pos, e.radius, b.color);
             else if (b.kind === 'strike') (b.thunder ? this.thunder : this.nfx).strikeBlast(e.pos, e.radius, b.color);
             else {
@@ -1384,6 +1437,22 @@ export class BattleView {
           this.throne.markPop(e.pos, kv ? { x: kv.model.root.position.x, y: kv.model.root.position.z } : null);
           break;
         }
+        case 'ignite': {
+          const lit = this.lastSim?.zones?.find((z) => z.id === e.zoneId);
+          this.kitchen.ignite(e.pos, e.radius, lit && lit.team !== this.myTeam ? SHOT_COLOR.enemy! : SHOT_COLOR.ally!);
+          break;
+        }
+        case 'sleep': {
+          const nv = this.units.get(e.unitId);
+          if (nv && !nv.hidden) this.kitchen.dozeOff(nv.curr);
+          break;
+        }
+        case 'cupBreak':
+          this.kitchen.cupBreak(e.pos, this.shotColor(this.units.get(e.unitId)?.unit));
+          break;
+        case 'drink':
+          this.kitchen.sip(e.pos);
+          break;
         case 'soulDrop':
           this.throne.morph(e.pos, false);
           break;
@@ -1562,6 +1631,7 @@ export class BattleView {
       v.model.root.rotation.y = yawOf(lerpAngle(v.facingPrev, v.facingCurr, Math.min(1, alpha * 1.5)));
       v.model.root.visible = !v.hidden;
       this.throneMarks(v, x, y, tickF, t);
+      this.kitchenMarks(v, x, y, tickF, t);
       if (v.unit.type === 'fighter' && v.unit.fighterId === 'boomer') this.updateSpin(v, t);
       if (v.unit.type === 'fighter') {
         const act = v.unit.action;
@@ -1608,6 +1678,7 @@ export class BattleView {
     for (const s of this.shots.values()) {
       s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), s.lift ?? 0.6, lerp(s.prev.y, s.curr.y, alpha));
       if (s.shop) this.shop.animateShot(s.obj, { x: s.curr.x - s.prev.x, y: s.curr.y - s.prev.y }, Math.hypot(s.curr.x - s.prev.x, s.curr.y - s.prev.y) * 30 * dt, t, dt);
+      (s.obj.userData.anim as ((tt: number) => void) | undefined)?.(t);
       if (s.obj.userData.spin) s.obj.rotation.y += dt * (s.obj.userData.spin as number);
       if (s.obj.userData.rollObj) (s.obj.userData.rollObj as THREE.Object3D).rotation.x += dt * 11;
       if (s.fan) {
@@ -1674,7 +1745,10 @@ export class BattleView {
         l.shell.scale.setScalar(((l.shell.userData.baseScale as number | undefined) ?? 1.1) + (on ? 0.15 : 0));
       }
     }
-    for (const g of this.zones.values()) if (!g.userData.gust) g.rotation.y = t * 0.3;
+    for (const g of this.zones.values()) {
+      if (!g.userData.gust && !g.userData.still) g.rotation.y = t * 0.3;
+      (g.userData.anim as ((tt: number) => void) | undefined)?.(t);
+    }
     for (const pool of this.firePools.values()) pool.update(t, tickF);
     for (const s of this.shots.values()) {
       if (s.orb) {
@@ -1733,6 +1807,7 @@ export class BattleView {
     this.shop.frame(dt, t, tickF);
     this.throne.souls(this.lastSim?.souls ?? [], (s) => (s.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!), tickF, t);
     this.throne.frame(dt);
+    this.kitchen.frame(dt);
     this.evo.frame(dt, t);
     this.thunder.frame(dt);
     this.ember.frame(dt);
@@ -2034,11 +2109,18 @@ export class BattleView {
         spot.position.x = at;
         break;
       }
+      case 'flame': {
+        // SIZZLE 불길: 판정 폭 그대로의 띠
+        const w = 'flame' in d && d.flame ? d.flame.width : 1;
+        flat(new THREE.PlaneGeometry(range, w).translate(range / 2, 0, 0));
+        break;
+      }
+      case 'cups':
       case 'guard':
       case 'drum':
       case 'spin':
       case 'head':
-        // BASTION 방패·MITE 머리: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
+        // BASTION 방패·MITE 머리·KETTLE 찻잔: 이동·조준 없는 즉시 발동이라 조준 표시를 그리지 않는다
         break;
       case 'mine': {
         // MITE 폭탄: 던지는 지점(스틱 비율 × 사거리, 최소 LOB_MIN_DIST 0.2칸) 중심의 정n각형 꼭짓점에 접촉 원(반지름 = 데이터 mine.radius) + 폭탄 자리 점.
@@ -2188,7 +2270,7 @@ export class BattleView {
       }
     }
     // 방어선: 새 종류를 데이터에 추가하고 위 switch에 넣는 것을 잊으면 아무것도 안 보이는 조각이 되므로, 사거리 직선이라도 그린다
-    if (kind !== 'guard' && kind !== 'head' && kind !== 'drum' && !group.children.length) {
+    if (kind !== 'guard' && kind !== 'head' && kind !== 'drum' && kind !== 'cups' && !group.children.length) {
       const geo = new THREE.PlaneGeometry(range, 0.5);
       geo.translate(range / 2, 0, 0);
       flat(geo);
@@ -2346,45 +2428,57 @@ export class BattleView {
     const wallR = bounceWallRadius('projectileRadius' in d ? d.projectileRadius : undefined, isSuper);
     const width = 'projectileRadius' in d && d.projectileRadius ? d.projectileRadius * 2 : 0.35;
     const maxDisplayRange = range > 12 ? 12 : undefined;
-    const pts = traceBouncePath(this.grid, { x: p.x, y: p.z }, dir, {
+    // RALLY: 나란히 나가는 공마다 한 줄(출발 자리는 sim의 fireParallel과 같다)
+    const band = 'parallelWidth' in d ? d.parallelWidth ?? 0 : 0;
+    const lanes = band ? d.count : 1;
+    const lane = (i: number): Vec2 => {
+      if (lanes < 2) return { x: p.x, y: p.z };
+      const off = ((i - (lanes - 1) / 2) * band) / lanes;
+      return sweepCircle(this.grid, { x: p.x, y: p.z }, { x: p.x - Math.sin(dir) * off, y: p.z + Math.cos(dir) * off }, wallR, {}).point;
+    };
+    const paths = Array.from({ length: lanes }, (_, i) => traceBouncePath(this.grid, lane(i), dir, {
       range,
       radius: wallR,
       bounces,
       ...('bounceRange' in d && d.bounceRange ? { bounceRange: d.bounceRange } : {}),
       ...('bounceRangeMax' in d && d.bounceRangeMax !== undefined ? { bounceRangeMax: d.bounceRangeMax } : {}),
       ...(maxDisplayRange !== undefined ? { maxDisplayRange } : {}),
-    });
+    }));
     const color = isSuper ? '#ffd23f' : '#ffffff';
     this.bounceSegMat.color.set(color);
     this.bounceDotMat.color.set(color);
     for (const s of this.bounceSegs) s.visible = false;
     for (const j of this.bounceJoints) j.visible = false;
     for (const dt of this.bounceDots) dt.visible = false;
-    const segCount = Math.min(this.bounceSegs.length, Math.max(0, pts.length - 1));
-    for (let i = 0; i < segCount; i++) {
-      const a0 = pts[i]!;
-      const b0 = pts[i + 1]!;
-      const dx = b0.x - a0.x;
-      const dy = b0.y - a0.y;
-      const segLen = Math.hypot(dx, dy);
-      if (segLen < 1e-4) continue;
-      const seg = this.bounceSegs[i]!;
-      seg.position.set(a0.x, 0.03, a0.y);
-      seg.rotation.y = -Math.atan2(dy, dx);
-      seg.scale.set(segLen, 1, width);
-      seg.visible = true;
-    }
-    const jointCount = Math.min(this.bounceJoints.length, Math.max(0, pts.length - 2));
-    for (let i = 0; i < jointCount; i++) {
-      const pt = pts[i + 1]!;
-      const j = this.bounceJoints[i]!;
-      j.position.set(pt.x, 0.031, pt.y);
-      j.scale.setScalar(width);
-      j.visible = true;
-      const dt = this.bounceDots[i]!;
-      dt.position.set(pt.x, 0.036, pt.y);
-      dt.scale.setScalar(Math.max(0.45, width * 0.95));
-      dt.visible = true;
+    let segAt = 0;
+    let jointAt = 0;
+    for (const pts of paths) {
+      const segCount = Math.min(this.bounceSegs.length - segAt, Math.max(0, pts.length - 1));
+      for (let i = 0; i < segCount; i++) {
+        const a0 = pts[i]!;
+        const b0 = pts[i + 1]!;
+        const dx = b0.x - a0.x;
+        const dy = b0.y - a0.y;
+        const segLen = Math.hypot(dx, dy);
+        if (segLen < 1e-4) continue;
+        const seg = this.bounceSegs[segAt++]!;
+        seg.position.set(a0.x, 0.03, a0.y);
+        seg.rotation.y = -Math.atan2(dy, dx);
+        seg.scale.set(segLen, 1, width);
+        seg.visible = true;
+      }
+      const jointCount = Math.min(this.bounceJoints.length - jointAt, Math.max(0, pts.length - 2));
+      for (let i = 0; i < jointCount; i++) {
+        const pt = pts[i + 1]!;
+        const j = this.bounceJoints[jointAt]!;
+        j.position.set(pt.x, 0.031, pt.y);
+        j.scale.setScalar(width);
+        j.visible = true;
+        const dt = this.bounceDots[jointAt++]!;
+        dt.position.set(pt.x, 0.036, pt.y);
+        dt.scale.setScalar(Math.max(0.45, width * 0.95));
+        dt.visible = true;
+      }
     }
     this.bounceAimGroup.visible = true;
     return true;
@@ -3093,6 +3187,7 @@ export class BattleView {
     this.arcade.dispose();
     this.shop.dispose();
     this.throne.dispose();
+    this.kitchen.dispose();
     this.evo.dispose();
     this.thunder.dispose();
     this.ember.dispose();

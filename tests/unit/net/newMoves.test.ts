@@ -114,4 +114,27 @@ describe.each([40, 100])('단방향 지연 %ims', (latencyMs) => {
     expect(wrong).toBe(0);
     expect(maxStep(r.frames.filter((f) => f.ms > 300))).toBeLessThan(0.6);
   });
+
+  it('KETTLE이 끓어 빨라져도, DOZE 구름 위에서 미끄러져도 화면이 튀지 않는다', () => {
+    const { spot, dir } = openRun(8);
+    const vec = { x: Math.cos(dir), y: Math.sin(dir) };
+    for (const slippery of [false, true]) {
+      const r = runOnline({
+        fighter: 'kettle', latencyMs, durationMs: 2600, script: [],
+        hold: { fromMs: 300, toMs: 2600, vec },
+        setup: (_m, me) => void (me.pos = { ...spot }),
+        beforeServerTick: (m, me) => {
+          me.heat = 100;
+          me.lastCombatTick = m.sim.tick;
+          if (slippery && m.sim.tick === 1) m.sim.zones.push({ id: 9999, type: 'zone', ownerId: -1, team: me.team === 0 ? 1 : 0, pos: { ...spot }, radius: 20, untilTick: 9999, slow: 0, dps: 0, look: 'cloud', bornTick: 0, cloud: { every: 9999, turn: 2.2 } });
+        },
+      });
+      const walk = r.frames.filter((f) => f.ms > 1200);
+      const steps = walk.slice(1).map((f, i) => (f.shown.x - walk[i]!.shown.x) * vec.x + (f.shown.y - walk[i]!.shown.y) * vec.y);
+      expect(Math.min(...steps), String(slippery)).toBeGreaterThan(-0.01);
+      expect(maxStep(walk)).toBeLessThan(0.12);
+      const last = r.frames.at(-1)!;
+      expect((last.shown.x - spot.x) * vec.x + (last.shown.y - spot.y) * vec.y).toBeGreaterThan(4.5);
+    }
+  });
 });

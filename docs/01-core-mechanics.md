@@ -135,10 +135,10 @@
 
 | 분류 | 파이터 |
 |---|---|
-| 탱커 | BOULDER, GRIZZLE, BASTION |
-| 딜러 | VOLLEY, HINAKO, FUSE, SHARD, PRISM, TOTEM, ORBIT, ALEMBIC, SPARK, SNARE, MITE, ARCADE, BOBBIN(`docs/26`), MASQUE(`docs/28`) |
+| 탱커 | BOULDER, GRIZZLE, BASTION, KETTLE(`docs/29`) |
+| 딜러 | VOLLEY, HINAKO, FUSE, SHARD, PRISM, TOTEM, ORBIT, ALEMBIC, SPARK, SNARE, MITE, ARCADE, BOBBIN(`docs/26`), MASQUE(`docs/28`), SIZZLE(`docs/29`) |
 | 인파이터 | RIVET, CHAINER, VELIKA |
-| 서포터 | TUNER |
+| 서포터 | TUNER, DUNE(`docs/23`), VOLTA(`docs/24`), BELLOWS(`docs/25`), DOZE·HIVE·RALLY(`docs/29`) |
 | 암살자 | REAPER, FISTER, KARIA, KINGER(`docs/27`) |
 
 애매한 파이터: **RIVET**(근거리 산탄이 한 번에 몰아 맞으면 폭딜이지만 이동기가 없어 인파이터), **HINAKO**(점프 이동기와 단발 폭딜이 있지만 원거리 저격이라 딜러), SHARD는 얼음 장판 둔화·견제가 있지만 딜러로 확정. CHAINER는 사슬 돌진·날아가기로 붙지만 붙은 뒤 W·원형 타격으로 **난투를 이어 가는** 스타일이라 **인파이터**(사용자 결정, 세부 역할 BRAWLER는 그대로). VELIKA(결투사형)는 벽 갈고리로 붙고 바깥 고리 평타·강화 평타로 맞서 싸우는 인파이터. KARIA는 스킬 돌진(`elementKit`)으로 붙어 처형으로 처치하므로 암살자(`hasMobilitySkill`은 `elementKit`도 이동기로 본다). BASTION은 이동기 없는 방패 격투 탱커(11레벨 체력 11000)이고, TUNER는 치유만 있는 서포터, SPARK는 이동기 없는 딜러(연쇄·포탑), SNARE는 이동기 없는 딜러(부채꼴 순차 사격·숨은 덫)다. TOTEM(소환형)·ORBIT(저격형)·ALEMBIC(투척형)은 이동기가 없는 딜러다(`docs/13-new-fighters-spec.md`). 추가 계획 파이터의 분류는 `docs/10-fighter-roadmap.md`.

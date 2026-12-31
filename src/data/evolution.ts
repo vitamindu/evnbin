@@ -50,6 +50,11 @@ export const EVOLUTION_TEXT: Record<FighterId, string> = {
   bobbin: '궁극기에 맞은 적을 돌진 끝까지 밀고 가고, 적을 꿰뚫을 때마다 내 체력을 8% 회복한다.',
   kinger: '변신 시간이 12초로 늘고, 변신한 동안 이동 속도 +15%.',
   masque: '네 번째 평타를 쏜 뒤의 이동 속도 증가가 +40%가 된다.',
+  sizzle: '기름 웅덩이를 2개까지 깔아 둘 수 있고, 서로 닿아 있으면 불이 옮겨붙는다.',
+  doze: '잠든 적이 처음 받는 피해가 1000 늘어난다.',
+  hive: '벌침이 첫 대상을 꿰뚫고 한 명 더 맞힌다(적·아군 모두).',
+  kettle: '온도가 가득 찬 동안 받는 피해 -20%.',
+  rally: '보급 음료가 2병 떨어진다.',
   boomer: '회전 베기를 쓰는 동안 이동 속도 +20%, 받는 피해 -20%.',
   mortar: '폭탄 포탑이 가장 가까운 적 한 명 대신 반경 10칸 안의 모든 적에게 포탄을 쏜다.',
   cask: '궁극기를 두 번 연속으로 쓸 수 있다(첫 번째 뒤 5초 안에).',
@@ -146,6 +151,16 @@ export const EVOLUTION_ABILITY = {
   kinger: { morphSec: 12, moveSpeedMult: 1.15 },
   /** MASQUE: 네 번째 평타 뒤 이동 속도 배율(기본 1.25) */
   masque: { fourthSpeedMult: 1.4 },
+  /** SIZZLE: 깔아 둘 수 있는 기름 웅덩이 수 */
+  sizzle: { pools: 2 },
+  /** DOZE: 잠든 적의 첫 피해에 붙는 추가 피해(1레벨 기본값, 11레벨 1000). 궁극기를 채우지 않는다 */
+  doze: { sleepBonus: 500 },
+  /** HIVE: 벌침이 첫 대상 뒤로 더 맞힐 수 있는 수 */
+  hive: { extraTargets: 1 },
+  /** KETTLE: 온도가 가득 찼을 때 받는 피해 감소 */
+  kettle: { damageReduce: 0.2 },
+  /** RALLY: 떨어지는 음료 수와 병 사이 거리(타일) */
+  rally: { drinks: 2, gap: 1.1 },
 } as const;
 
 /** 이 파이터 id를 진화시킬 수 있는가(알려진 파이터) */

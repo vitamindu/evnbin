@@ -20,7 +20,7 @@ export interface DummyModel {
   dispose(): void;
 }
 
-const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0', golem: '#6f9a3c', head: '#e8b73a', cabinet: '#8a4dff', depot: '#2f9e8f', drone: '#2f9e8f' };
+const COLORS: Record<DummyBehavior, string> = { idle: '#e84a4a', patrol: '#ff9a2a', turret: '#9b5cf0', golem: '#6f9a3c', head: '#e8b73a', cabinet: '#8a4dff', depot: '#2f9e8f', drone: '#2f9e8f', cup: '#fbf4e6' };
 
 /** sentry: SPARK가 세운 자동 포탑(turret 더미 중 ownerId가 있는 것). 연습장 turret 더미는 false */
 export function buildDummyModel(behavior: DummyBehavior, sentry = false): DummyModel {
@@ -28,6 +28,7 @@ export function buildDummyModel(behavior: DummyBehavior, sentry = false): DummyM
   if (behavior === 'turret' && sentry) return buildSentryModel();
   if (behavior === 'depot') return buildDepotModel();
   if (behavior === 'drone') return buildDroneModel();
+  if (behavior === 'cup') return buildCupModel();
   if (behavior === 'head') return buildHeadModel();
   if (behavior === 'cabinet') return buildCabinetModel();
   const root = new THREE.Group();
@@ -693,6 +694,33 @@ function buildDepotModel(): DummyModel {
     },
     0.66,
     0.06,
+  );
+}
+
+/** KETTLE 찻잔 병정: 짧은 다리로 뛰는 찻잔(손잡이 = 팔, 안에 찰랑이는 차) */
+function buildCupModel(): DummyModel {
+  return parcelModel(
+    (add, body) => {
+      const cup = add(new THREE.CylinderGeometry(0.25, 0.16, 0.32, 18), '#fbf4e6');
+      cup.position.y = 0.34;
+      add(new THREE.TorusGeometry(0.255, 0.028, 8, 22).rotateX(Math.PI / 2), '#3f6fb0', false).position.y = 0.5;
+      add(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 18), '#b8662e', false).position.y = 0.49;
+      const ear = add(new THREE.TorusGeometry(0.1, 0.032, 8, 16).rotateY(Math.PI / 2), '#fbf4e6');
+      ear.position.set(0, 0.36, -0.26);
+      for (const x of [-0.08, 0.08]) add(new THREE.SphereGeometry(0.032, 8, 6), '#27303c', false).position.set(x, 0.38, 0.205);
+      const legs = [-0.09, 0.09].map((x) => {
+        const l = add(new THREE.CapsuleGeometry(0.035, 0.12, 4, 8), '#3f6fb0');
+        l.position.set(x, 0.1, 0);
+        return l;
+      });
+      return (t) => {
+        legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 22 + i * Math.PI) * 0.9));
+        body.position.y = Math.abs(Math.sin(t * 22)) * 0.06;
+        body.rotation.z = Math.sin(t * 22) * 0.12;
+      };
+    },
+    0.32,
+    0.05,
   );
 }
 

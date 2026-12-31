@@ -228,6 +228,11 @@ function fakeModule(): AccountModule {
         bobbin: { trophies: 0, power: 1 },
         kinger: { trophies: 0, power: 1 },
         masque: { trophies: 0, power: 1 },
+        sizzle: { trophies: 0, power: 1 },
+        doze: { trophies: 0, power: 1 },
+        hive: { trophies: 0, power: 1 },
+        kettle: { trophies: 0, power: 1 },
+        rally: { trophies: 0, power: 1 },
       },
     };
   };

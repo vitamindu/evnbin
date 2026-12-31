@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog' | 'bobbin' | 'kinger' | 'masque';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog' | 'bobbin' | 'kinger' | 'masque' | 'sizzle' | 'doze' | 'hive' | 'kettle' | 'rally';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -41,10 +41,12 @@ export type AttackKind =
   | 'quake' // 내 주위 원형 범위를 한 번에 친다. 벽 너머도 맞는다(TREMOR)
   | 'roll' // 지점에 던져 벽을 넘고, 떨어진 뒤 굴러가다 닿거나 시간이 되면 터진다(KILN)
   | 'converge' // 여러 줄기가 벌어졌다가 조준한 거리에서 한 점으로 모인다(BEACON)
+  | 'flame' // 누르고 있는 동안 앞으로 계속 뿜는 불길. 탄창 = 연료(SIZZLE)
   | 'mine'; // 삼각형 꼭짓점 3곳에 접촉 지뢰를 던진다(MITE)
 
 export type SuperKind =
   | AttackKind
+  | 'cups' // 적을 쫓아가 부딪히는 찻잔들을 풀어놓는다(KETTLE)
   | 'finale' // 멈춰 서서 부채꼴 안으로 한 발씩 조준 사격(MASQUE)
   | 'rush' // 자신과 주변 아군의 이동 속도 증가(VOLTA)
   | 'drum' // 주위 적을 끌어당기다가 마지막에 한 번 친다(TREMOR)
@@ -72,6 +74,20 @@ export type SuperKind =
   | 'spin'; // 몸을 돌리며 이동: 둘레 반경 안 적을 주기적으로 벤다(BOOMER)
 
 export interface AttackDef {
+  /**
+   * flame(SIZZLE): 폭 width 불길이 speed(타일/초)로 뻗어 hitSec마다 닿은 적 모두에게 damage. 쏘는 동안 연료(탄창)가 초당 1칸 줄고,
+   * 멈춘 뒤 refillDelaySec부터 reload초마다 1칸 찬다. 바닥나면 restartAmmo칸은 차야 다시 나온다. 톡 치면 tapSec 동안 뿜는다
+   */
+  flame?: { width: number; speed: number; hitSec: number; refillDelaySec: number; restartAmmo: number; tapSec: number };
+  /** DOZE: 한 발마다 졸음 1칸. max칸이면 sleepSec 잠들고, fadeSec 동안 안 맞으면 사라진다. 깬 뒤 immuneSec 동안은 안 쌓인다 */
+  drowsy?: { max: number; sleepSec: number; fadeSec: number; immuneSec: number };
+  /** HIVE: 맞은 순간부터 sec초에 걸쳐 ticks번 피해(damage), 아군이면 heal(고정 수치)만큼 회복 */
+  sting?: { ticks: number; sec: number; heal: number };
+  /**
+   * KETTLE 온도(0~100): 주고받은 피해 합이 full(1레벨 기본값, 레벨 배율을 받음)이면 가득. 가득이면 이동 속도 ×speedMult, 평타 피해 ×damageMult(비례).
+   * coolDelaySec 동안 싸우지 않으면 초당 coolPerSec씩 식는다
+   */
+  heat?: { full: number; speedMult: number; damageMult: number; coolDelaySec: number; coolPerSec: number };
   /** thrust: 찌르는 폭(타일) */
   thrustWidth?: number;
   /** MASQUE: 탄창을 한 칸씩이 아니라 한꺼번에 채운다. 다 쏘면 reloadSec 뒤, 남았어도 idleSec 동안 안 쏘면 가득 */
@@ -201,6 +217,16 @@ export interface AttackDef {
 }
 
 export interface SuperDef {
+  /** lob(SIZZLE): 떨어진 자리에 남는 기름. 내 불길이 닿으면 burnSec 동안 초당 dps(1레벨 기본값) */
+  oil?: { radius: number; duration: number; slow: number; burnSec: number; dps: number };
+  /** zone(DOZE): 안의 적에게 everySec마다 졸음 1칸, 바닥이 미끄러워 방향이 초당 turn만큼만 바뀐다(1 = 전속력 한 방향) */
+  cloud?: { everySec: number; turn: number };
+  /** lob(HIVE): 터진 범위 안의 나와 아군 회복(고정 수치) */
+  honey?: { heal: number };
+  /** cups(KETTLE): 찻잔 병정. hp·damage는 1레벨 기본값, charge = 부딪힐 때 차는 궁극기 */
+  cups?: { count: number; hp: number; radius: number; speed: number; damage: number; lifeSec: number; charge: number };
+  /** lob(RALLY): 떨어진 자리에 남는 음료. 먼저 밟은 아군은 쓰러질 때까지 피해 +damageBonus, 최대 체력 +hp(1레벨 기본값) */
+  drink?: { sec: number; radius: number; damageBonus: number; hp: number };
   /** TREMOR: pullSec초 동안 radius 안 적을 speed(타일/초)로 끌어당긴 뒤 damage */
   drum?: { radius: number; pullSec: number; speed: number };
   /** KILN: 가로 tiles칸 흙벽이 durationSec초 남는다 */
@@ -2200,6 +2226,211 @@ export const FIGHTERS: readonly FighterDef[] = [
       damage: 400, // 11레벨 800
       recentSec: 3,
       rootSec: 1.2,
+    },
+  },
+  {
+    id: 'sizzle',
+    model: { type: 'primitive' },
+    name: 'SIZZLE',
+    group: 'dealer',
+    tagline: '불맛은 거리가 생명이야. 물러서!',
+    palette: { primary: '#f7f3ea', secondary: '#d8402f', accent: '#ffb02e', skin: '#f0b98f', dark: '#2b2430' },
+    hp: 3000, // 11레벨 6000
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Wok Fire',
+      description: '누르고 있는 동안 앞으로 불길을 계속 뿜어요. 적을 꿰뚫고, 뿜으면서 움직일 수 있어요. 멈추면 연료가 다시 차요.',
+      kind: 'flame',
+      damage: 130, // 11레벨 0.1초마다 260
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 6,
+      projectileSpeed: 0,
+      ammo: 3, // 연료 3초 분량
+      reload: 1.5, // 빈 통이 4.5초에 가득
+      superChargePerHit: 0.04, // 11레벨 피해 6500
+      flame: { width: 1, speed: 16, hitSec: 0.1, refillDelaySec: 0.5, restartAmmo: 0.3, tapSec: 0.3 },
+    },
+    super: {
+      name: 'Oil Bottle',
+      description: '벽 너머로 기름병을 던져 웅덩이를 만들어요. 안의 적은 느려지고, 내 불길이 닿으면 활활 타올라요.',
+      kind: 'lob',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 11,
+      range: 6,
+      breaksWalls: false,
+      knockback: 0,
+      aoeRadius: 2.2,
+      oil: { radius: 2.2, duration: 8, slow: 0.2, burnSec: 3, dps: 600 }, // 11레벨 초당 1200
+    },
+  },
+  {
+    id: 'doze',
+    model: { type: 'primitive' },
+    name: 'DOZE',
+    group: 'support',
+    tagline: '하나… 둘… 세 마리만 세면 끝이야. 잘 자.',
+    palette: { primary: '#fbf7ff', secondary: '#7d8fe0', accent: '#ffd98a', skin: '#5a4a5e', dark: '#332c42' },
+    hp: 3200, // 11레벨 6400
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Cotton Balls',
+      description: '솜뭉치 세 개를 차례로 던져요. 맞을 때마다 졸음이 쌓이고, 여섯 칸이 차면 잠들어요.',
+      kind: 'burst',
+      damage: 350, // 11레벨 700
+      count: 3,
+      spreadDeg: 0,
+      burstInterval: 0.13,
+      range: 7,
+      projectileSpeed: 11,
+      projectileRadius: 0.25,
+      ammo: 3,
+      reload: 1.7,
+      superChargePerHit: 0.1112, // 솜뭉치 9발
+      drowsy: { max: 6, sleepSec: 1.2, fadeSec: 3, immuneSec: 3 },
+    },
+    super: {
+      name: 'Cloud Blanket',
+      description: '폭신한 구름을 깔아요. 안의 적은 계속 졸리고, 바닥이 미끄러워 방향을 바로 못 바꿔요.',
+      kind: 'zone',
+      damage: 0,
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 6,
+      breaksWalls: false,
+      knockback: 0,
+      zone: { radius: 2.5, duration: 6, slow: 0, dps: 0 },
+      cloud: { everySec: 0.6, turn: 2.2 },
+    },
+  },
+  {
+    id: 'hive',
+    model: { type: 'primitive' },
+    name: 'HIVE',
+    group: 'support',
+    tagline: '따끔하면 약이고, 달콤하면 밥이란다.',
+    palette: { primary: '#f6d35b', secondary: '#7a9a5a', accent: '#e08a1e', skin: '#f1cda8', dark: '#4a3322' },
+    hp: 2500, // 11레벨 5000
+    moveSpeed: 2.35,
+    attack: {
+      name: 'Bee Sting',
+      description: '벌 한 마리를 곧게 날려요. 적은 한동안 따끔거리고, 다친 아군은 같은 만큼 천천히 회복해요.',
+      kind: 'spread',
+      damage: 350, // 11레벨 700씩 3번
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 8.5,
+      projectileSpeed: 12,
+      projectileRadius: 0.22,
+      ammo: 3,
+      reload: 1.8,
+      superChargePerHit: 0.0667, // 적을 맞힌 벌침 5번(한 번에 3회)
+      sting: { ticks: 3, sec: 2, heal: 600 },
+    },
+    super: {
+      name: 'Honey Jar',
+      description: '벽 너머로 꿀단지를 던져요. 적은 다치고, 나와 아군은 회복해요.',
+      kind: 'lob',
+      damage: 800, // 11레벨 1600
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 11,
+      range: 5.5,
+      breaksWalls: false,
+      knockback: 0,
+      aoeRadius: 2,
+      honey: { heal: 2000 },
+    },
+  },
+  {
+    id: 'kettle',
+    model: { type: 'primitive' },
+    name: 'KETTLE',
+    group: 'tank',
+    tagline: '아직 미지근하군. 더 덤벼 보시게!',
+    palette: { primary: '#c9d3dc', secondary: '#3f6fb0', accent: '#ff7b4a', skin: '#e9eef2', dark: '#27303c' },
+    hp: 5400, // 11레벨 10800
+    moveSpeed: 2.15,
+    attack: {
+      name: 'Boiling Wave',
+      description: '뜨거운 물결이 바닥을 타고 나가며 적을 꿰뚫어요. 피해를 주고받을수록 끓어올라 더 빠르고 세져요.',
+      kind: 'spread',
+      damage: 900, // 11레벨 1800, 끓으면 2700
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 4.6,
+      projectileSpeed: 9,
+      projectileRadius: 0.6,
+      pierce: true,
+      ammo: 3,
+      reload: 1.6,
+      superChargePerHit: 0.1667,
+      heat: { full: 2000, speedMult: 2.7 / 2.15, damageMult: 1.5, coolDelaySec: 3, coolPerSec: 15 },
+    },
+    super: {
+      name: 'Teacup Guards',
+      description: '찻잔 병정 다섯이 튀어나와 가까운 적을 쫓아가 부딪혀요. 부딪히기 전에 깨질 수도 있어요.',
+      kind: 'cups',
+      damage: 550, // 11레벨 1100
+      count: 5,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 0,
+      range: 7,
+      breaksWalls: false,
+      knockback: 0,
+      cups: { count: 5, hp: 400, radius: 0.28, speed: 4.2, damage: 550, lifeSec: 5, charge: 0.05 },
+    },
+  },
+  {
+    id: 'rally',
+    model: { type: 'primitive' },
+    name: 'RALLY',
+    group: 'support',
+    tagline: '자, 한 점씩! 우리 팀 파이팅!',
+    palette: { primary: '#2fa36b', secondary: '#f7f7f2', accent: '#ff5a4f', skin: '#d99a6c', dark: '#24332d' },
+    hp: 2900, // 11레벨 5800
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Double Serve',
+      description: '탁구공 두 개를 나란히 쳐요. 벽에 튕겨 남은 거리만큼 더 날아가요.',
+      kind: 'spread',
+      damage: 550, // 11레벨 1100
+      count: 2,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 7.5,
+      projectileSpeed: 12,
+      projectileRadius: 0.18,
+      parallelWidth: 0.9,
+      bounces: 6,
+      ammo: 3,
+      reload: 1.6,
+      superChargePerHit: 0.1, // 탁구공 10개
+    },
+    super: {
+      name: 'Sports Drink',
+      description: '보급 음료를 떨어뜨려 적을 밀쳐 내요. 음료를 먼저 밟은 아군은 쓰러질 때까지 더 세고 튼튼해져요.',
+      kind: 'lob',
+      damage: 900, // 11레벨 1800
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 11,
+      range: 6,
+      breaksWalls: false,
+      knockback: 1.5,
+      aoeRadius: 1.3,
+      drink: { sec: 10, radius: 0.45, damageBonus: 0.15, hp: 600 }, // 11레벨 최대 체력 +1200
     },
   },
 ];

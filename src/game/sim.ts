@@ -79,6 +79,7 @@ import {
   fighterRadius,
   secToTicks,
 } from './rules';
+import { slipStep } from './slip';
 import { isHittable, isUnstoppable } from './status';
 import {
   type Ball,
@@ -175,6 +176,13 @@ export interface ShotSpec {
   /** 데이터에 탄속이 있었는가(lob은 0이면 고정 비행 시간) */
   speedGiven: boolean;
   parallelWidth?: number;
+  drowsy?: boolean;
+  sting?: NonNullable<AttackDef['sting']>;
+  oil?: NonNullable<SuperDef['oil']>;
+  cloud?: NonNullable<SuperDef['cloud']>;
+  honey?: NonNullable<SuperDef['honey']>;
+  cups?: NonNullable<SuperDef['cups']>;
+  drink?: NonNullable<SuperDef['drink']>;
   roll?: NonNullable<AttackDef['roll']>;
   converge?: NonNullable<AttackDef['converge']>;
   gears?: NonNullable<AttackDef['gears']>;
@@ -307,6 +315,11 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
       lobFuse: s.kind === 'lob' ? (s.fuse ?? 0) : 0,
       ...(s.projectileRadius ? { projectileRadius: s.projectileRadius } : {}),
       ...(s.shockwave ? { shockwave: s.shockwave } : {}),
+      ...(s.oil ? { oil: s.oil } : {}),
+      ...(s.cloud ? { cloud: s.cloud } : {}),
+      ...(s.honey ? { honey: s.honey } : {}),
+      ...(s.cups ? { cups: s.cups } : {}),
+      ...(s.drink ? { drink: s.drink } : {}),
       ...(s.puddle ? { puddle: s.puddle } : {}),
       ...(s.summon ? { summon: s.summon } : {}),
       ...(s.barrage ? { barrage: s.barrage } : {}),
@@ -363,6 +376,8 @@ export function shotSpec(def: FighterDef, isSuper: boolean, superSourceId?: Figh
     split: a.split,
     ...(a.bundle ? { bundle: a.bundle } : {}),
     ...(a.boomerang ? { boomerang: a.boomerang } : {}),
+    ...(a.drowsy ? { drowsy: true } : {}),
+    ...(a.sting ? { sting: a.sting } : {}),
     ...(a.gust ? { gust: a.gust } : {}),
     ...(a.smash ? { smash: a.smash } : {}),
     ...(a.charge ? { charge: a.charge } : {}),
@@ -620,6 +635,7 @@ export class Sim implements SimView {
     if (this.souls.length) this.stepSouls();
     this.stepShockwaves();
     this.stepProjectiles();
+    if (this.stings.length) this.stepStings();
     this.stepLobs();
     if (!over) this.stepZones();
     if (!over && this.match.mode === 'crystal') this.stepCrystals();
@@ -945,6 +961,7 @@ export class Sim implements SimView {
     this.shockwaves = [];
     this.zones = [];
     this.souls = [];
+    this.stings = [];
     this.splitters.clear();
     this.bundlers.clear();
     this.lobKnock.clear();
@@ -983,11 +1000,12 @@ export class Sim implements SimView {
     /** 평타를 정하는 파이터(변신 중이면 빼앗은 파이터) */
     const atk = attackDefOf(f);
     if (atk.attack.mag) this.stepMagazine(f, atk.attack.mag);
-    else if (f.ammo < f.maxAmmo && !this.pickOut(f)) {
+    else if (f.ammo < f.maxAmmo && !this.pickOut(f) && !this.fuelHeld(f, atk)) {
       f.ammo = Math.min(f.maxAmmo, f.ammo + (TICK_DT * reloadSpeedMult(f)) / atk.attack.reload);
       if (f.ammo > f.maxAmmo - EPS) f.ammo = f.maxAmmo;
     }
     f.moving = false;
+    if (f.heat) this.coolHeat(f, atk);
     if (f.spinUntilTick !== undefined) this.stepSpin(f);
     // 진화 ORBIT: 15초마다 강력 로켓 장전(장전돼 있는 동안은 기다린다)
     if (f.smashAtTick !== undefined && !f.smashReady && this.tick >= f.smashAtTick) f.smashReady = true;
@@ -1056,6 +1074,7 @@ export class Sim implements SimView {
         return;
       } else if (f.action?.kind === 'hookFlight' || f.action?.kind === 'hookDash' || f.action?.kind === 'cageLeap') this.breakAction(f);
       f.moving = false;
+      f.slip = undefined;
       f.inBush = isInBush(this.grid, f.pos);
       return;
     }
@@ -1145,12 +1164,17 @@ export class Sim implements SimView {
     // 속박: 이동 입력을 무시한다(제자리 공격·스킬은 가능)
     // VELIKA: 벽에 붙어 있는 동안은 이동할 수 없다(평타·스킬은 가능)
     const attached = (f.hookAttachedUntilTick ?? 0) > this.tick;
-    if (len(move) > 0.05 && !this.isRooted(f) && !attached) {
+    const still = this.isRooted(f) || attached;
+    // DOZE 구름 위: 이동 방향이 바로 바뀌지 않는다
+    const turn = still ? 0 : this.slipAt(f);
+    f.slip = turn ? slipStep(f.slip, move, turn, TICK_DT) : undefined;
+    const go = f.slip ?? move;
+    if (len(go) > 0.05 && !still) {
       const speed = effectiveMoveSpeed(f, def.moveSpeed, this.tick) * TICK_DT * (1 - this.slowAt(f));
-      const next = moveCircle(this.grid, f.pos, f.radius, move.x * speed, move.y * speed);
+      const next = moveCircle(this.grid, f.pos, f.radius, go.x * speed, go.y * speed);
       f.moving = dist(next, f.pos) > 1e-4;
       f.pos = next;
-      f.facing = angleOf(move);
+      if (len(move) > 0.05) f.facing = angleOf(move);
     }
     f.inBush = isInBush(this.grid, f.pos);
 
@@ -1181,6 +1205,7 @@ export class Sim implements SimView {
         this.tryBasicAttack(f, atk, input.attack.aim);
       }
     }
+    if (atk.attack.flame) this.stepFlame(f, atk, input);
 
     if (f.action?.kind === 'burst') this.continueBurst(f, f.action);
   }
@@ -1192,6 +1217,12 @@ export class Sim implements SimView {
   private tryBasicAttack(f: Fighter, def: FighterDef, aim: Aim) {
     if ((f.spinUntilTick ?? 0) > this.tick) return; // 회전 베기 중에는 평타를 쓸 수 없다
     if ((f.nextAttackTick ?? 0) > this.tick) return;
+    if (def.attack.flame) {
+      // SIZZLE: 톡 치면 잠깐 뿜는다(누르고 있는 동안은 input.hold로 이어진다)
+      if (f.ammo < def.attack.flame.restartAmmo) this.events.push({ type: 'noAmmo', unitId: f.id });
+      else f.flame = { ...(f.flame ?? { startTick: NEVER, lastTick: NEVER, dir: f.facing }), aim, tapUntil: this.tick + secToTicks(def.attack.flame.tapSec) };
+      return;
+    }
     if (def.hookKit) {
       const stage = this.strikeStage(f);
       if (stage) {
@@ -1306,6 +1337,8 @@ export class Sim implements SimView {
         f.smashReady = false;
         f.smashAtTick = this.tick + secToTicks(spec.smash.loadSec);
       }
+      const heat = def.attack.heat;
+      if (heat && f.heat) spec.damage = Math.round(spec.damage * (1 + ((heat.damageMult - 1) * f.heat) / 100));
       if (spec.charge && f.charged) {
         spec.damage = spec.charge.damage;
         spec.charged = true;
@@ -1371,7 +1404,11 @@ export class Sim implements SimView {
     }
     switch (spec.kind) {
       case 'spread':
-        this.fireSpread(f, spec, dir);
+        if (spec.parallelWidth) this.fireParallel(f, spec, dir);
+        else this.fireSpread(f, spec, dir);
+        break;
+      case 'cups':
+        this.castCups(f, spec, dir);
         break;
       case 'radial':
         this.fireRadial(f, spec, dir);
@@ -1803,7 +1840,7 @@ export class Sim implements SimView {
 
   /** 소환물인가(골렘, 또는 ownerId가 있는 포탑). 연습장 turret 더미는 ownerId가 없어 소환물이 아니다 */
   private isSummon(u: Unit): boolean {
-    return u.type === 'dummy' && (u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || u.behavior === 'depot' || u.behavior === 'drone' || (u.behavior === 'turret' && u.ownerId !== undefined));
+    return u.type === 'dummy' && (u.behavior === 'golem' || u.behavior === 'head' || u.behavior === 'cabinet' || u.behavior === 'depot' || u.behavior === 'drone' || u.behavior === 'cup' || (u.behavior === 'turret' && u.ownerId !== undefined));
   }
 
   /** SPARK 포탑(ownerId가 있는 turret 더미)인가 */
@@ -1956,7 +1993,7 @@ export class Sim implements SimView {
     }
   }
 
-  private makeSummon(behavior: 'depot' | 'drone', f: Fighter, pos: Vec2, radius: number, hp: number, reuse: SimDummy | undefined): SimDummy {
+  private makeSummon(behavior: 'depot' | 'drone' | 'cup', f: Fighter, pos: Vec2, radius: number, hp: number, reuse: SimDummy | undefined): SimDummy {
     const d: SimDummy = reuse ?? {
       id: this.nextId++,
       type: 'dummy',
@@ -2024,7 +2061,7 @@ export class Sim implements SimView {
   /** 다른 드론과 겹치면 겹친 만큼 밀려난다(벽 안으로는 안 간다) */
   private separateDrone(d: SimDummy) {
     for (const u of this.units) {
-      if (u === d || u.type !== 'dummy' || u.behavior !== 'drone' || !u.alive) continue;
+      if (u === d || u.type !== 'dummy' || u.behavior !== d.behavior || !u.alive) continue;
       const gap = dist(d.pos, u.pos);
       const overlap = d.radius + u.radius - gap;
       if (overlap <= 1e-6) continue;
@@ -3049,6 +3086,8 @@ export class Sim implements SimView {
 
   private endMorph(f: Fighter, silent = false) {
     f.morph = undefined;
+    f.heat = undefined;
+    f.flame = undefined;
     f.maxAmmo = f.ammo = getFighter(f.fighterId).attack.ammo;
     f.sweep = undefined;
     f.heldBurst = undefined;
@@ -3533,6 +3572,228 @@ export class Sim implements SimView {
     u.slowedUntilTick = Math.max(u.slowedUntilTick ?? 0, untilTick);
     u.slowAmount = Math.max(prev, amount);
     this.events.push({ type: 'slow', unitId: u.id, untilTick: u.slowedUntilTick, amount: u.slowAmount });
+  }
+
+  // ───────────── SIZZLE ─────────────
+
+  /** 불길을 뿜는 중이거나 막 멈췄으면 연료가 안 찬다 */
+  private fuelHeld(f: Fighter, def: FighterDef): boolean {
+    return !!def.attack.flame && !!f.flame && this.tick - f.flame.lastTick <= secToTicks(def.attack.flame.refillDelaySec);
+  }
+
+  private stepFlame(f: Fighter, def: FighterDef, input: FighterInput | undefined) {
+    const fl = def.attack.flame!;
+    const tapped = (f.flame?.tapUntil ?? 0) > this.tick;
+    if (f.action || (input?.hold === undefined && !tapped)) return;
+    const running = !!f.flame && this.tick - f.flame.lastTick <= 2;
+    if (f.ammo < (running ? 1e-6 : fl.restartAmmo)) return;
+    const aim = input?.hold !== undefined ? input.hold : f.flame!.aim;
+    const { dir } = resolveAim(this, f, aim, def.attack.range);
+    const startTick = running ? f.flame!.startTick : this.tick;
+    f.flame = { startTick, lastTick: this.tick, dir, aim, ...(tapped ? { tapUntil: f.flame!.tapUntil } : {}) };
+    f.ammo = f.ammo - TICK_DT < EPS ? 0 : f.ammo - TICK_DT;
+    f.facing = dir;
+    this.markCombat(f);
+    if (!running) this.events.push({ type: 'attack', unitId: f.id, isSuper: false, dir });
+    if ((this.tick - startTick) % Math.max(1, secToTicks(fl.hitSec)) !== 0) return;
+    // 불길은 앞으로 뻗어 나가고, 벽에 막힌 곳까지만 닿는다. 끝이 둥글어서 반폭만큼 짧게 잡는다
+    const half = fl.width / 2;
+    const reach = Math.max(0.05, Math.min(def.attack.range, (this.tick - startTick + 1) * TICK_DT * fl.speed) - half);
+    const end = sweepCircle(this.grid, f.pos, { x: f.pos.x + Math.cos(dir) * reach, y: f.pos.y + Math.sin(dir) * reach }, PROJECTILE_RADIUS, {}).point;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === f.team || !segmentCircle(f.pos, end, u.pos, half + u.radius) || !hasLineOfSight(this.grid, f.pos, u.pos)) continue;
+      this.damage(u, def.attack.damage, f.id, false);
+    }
+    for (const z of this.zones) if (z.look === 'oil' && !z.lit && z.ownerId === f.id && segmentCircle(f.pos, end, z.pos, half + z.radius)) this.ignite(z);
+  }
+
+  /** 기름에 불이 붙는다. 닿아 있는 내 다른 기름에도 옮겨붙는다 */
+  private ignite(z: Zone) {
+    if (z.lit || !z.burn) return;
+    z.lit = true;
+    z.dps = z.burn.dps;
+    z.untilTick = this.tick + secToTicks(z.burn.sec);
+    this.events.push({ type: 'ignite', zoneId: z.id, pos: { ...z.pos }, radius: z.radius });
+    for (const o of this.zones) if (o.look === 'oil' && !o.lit && o.ownerId === z.ownerId && dist(o.pos, z.pos) <= o.radius + z.radius) this.ignite(o);
+  }
+
+  /** 던진 병이 떨어졌다: 기름 웅덩이(SIZZLE) / 회복(HIVE) / 음료(RALLY) */
+  private landBottle(l: Lob) {
+    const owner = this.getUnit(l.ownerId);
+    if (l.honey) {
+      for (const u of this.units) if (u.type === 'fighter' && u.alive && u.team === l.team && dist(u.pos, l.to) <= l.aoeRadius + u.radius) this.heal(u, l.honey.heal, l.ownerId);
+    }
+    const add = (pos: Vec2, radius: number, sec: number, slow: number, extra: Partial<Zone>): Zone => {
+      const z: Zone = { id: this.nextId++, type: 'zone', ownerId: l.ownerId, team: l.team, pos, radius, untilTick: this.tick + secToTicks(sec), slow, dps: 0, isSuper: true, bornTick: this.tick, ...(l.superSourceId ? { superSourceId: l.superSourceId } : {}), ...extra };
+      this.zones.push(z);
+      return z;
+    };
+    if (l.oil) {
+      const max = owner?.type === 'fighter' && owner.evolved && owner.fighterId === 'sizzle' ? EVOLUTION_ABILITY.sizzle.pools : 1;
+      const mine = this.zones.filter((z) => z.look === 'oil' && z.ownerId === l.ownerId && z.untilTick > this.tick);
+      const drop = new Set(mine.slice(0, Math.max(0, mine.length - max + 1)));
+      if (drop.size) this.zones = this.zones.filter((z) => !drop.has(z));
+      const z = add({ ...l.to }, l.oil.radius, l.oil.duration, l.oil.slow, { look: 'oil', burn: { sec: l.oil.burnSec, dps: l.oil.dps } });
+      // CHAINER가 복사한 기름은 붙일 불이 없으니 떨어지자마자 탄다. 이미 타는 내 기름과 닿아도 바로 붙는다
+      if (l.superSourceId || this.zones.some((o) => o !== z && o.lit && o.ownerId === z.ownerId && dist(o.pos, z.pos) <= o.radius + z.radius)) this.ignite(z);
+    }
+    if (l.drink) {
+      const n = owner?.type === 'fighter' && owner.evolved && owner.fighterId === 'rally' ? EVOLUTION_ABILITY.rally.drinks : 1;
+      const side = angleOf({ x: l.to.x - l.from.x, y: l.to.y - l.from.y }) + Math.PI / 2;
+      const hp = Math.round(l.drink.hp * powerMult(owner?.type === 'fighter' ? owner.power : 1));
+      for (let i = 0; i < n; i++) {
+        const off = (i - (n - 1) / 2) * EVOLUTION_ABILITY.rally.gap;
+        const want = this.clampToMap({ x: l.to.x + Math.cos(side) * off, y: l.to.y + Math.sin(side) * off });
+        add(this.findLanding(l.from, want, l.drink.radius), l.drink.radius, l.drink.sec, 0, { look: 'drink', gives: { bonus: l.drink.damageBonus, hp } });
+      }
+    }
+  }
+
+  // ───────────── RALLY ─────────────
+
+  /** 음료: 아직 안 마신 우리 팀 파이터가 처음 밟으면 마신다 */
+  private serveDrink(z: Zone) {
+    if (z.untilTick <= this.tick) return;
+    const u = this.units.find((x): x is Fighter => x.type === 'fighter' && isHittable(x) && x.team === z.team && !x.drink && dist(x.pos, z.pos) <= z.radius + x.radius);
+    if (!u) return;
+    u.drink = { ...z.gives! };
+    u.maxHp += u.drink.hp;
+    u.hp += u.drink.hp;
+    z.untilTick = this.tick;
+    this.events.push({ type: 'drink', unitId: u.id, pos: { ...u.pos } });
+  }
+
+  /** 쓰러지거나 다시 시작할 때: 음료·졸음·벌침을 지운다 */
+  private clearTreats(u: Unit) {
+    if (u.type === 'fighter' && u.drink) {
+      u.maxHp -= u.drink.hp;
+      u.drink = undefined;
+    }
+    u.drowsy = undefined;
+    u.sleep = undefined;
+    u.noDrowsyUntil = undefined;
+    u.stung = undefined;
+    if (this.stings.length) this.stings = this.stings.filter((s) => s.targetId !== u.id);
+  }
+
+  // ───────────── DOZE ─────────────
+
+  private addDrowsy(u: Unit, sourceId: EntityId) {
+    const c = getFighter('doze').attack.drowsy!;
+    if (this.over || !isHittable(u) || this.isSummon(u) || isUnstoppable(u) || this.tick < (u.noDrowsyUntil ?? 0)) return;
+    const n = (u.drowsy && u.drowsy.untilTick > this.tick ? u.drowsy.n : 0) + 1;
+    if (n < c.max) {
+      u.drowsy = { n, untilTick: this.tick + secToTicks(c.fadeSec) };
+      return;
+    }
+    const src = this.getUnit(sourceId);
+    const untilTick = this.tick + secToTicks(c.sleepSec);
+    u.drowsy = undefined;
+    u.sleep = { untilTick, ...(src?.type === 'fighter' && src.evolved && src.fighterId === 'doze' ? { bonusBy: src.id } : {}) };
+    u.noDrowsyUntil = untilTick + secToTicks(c.immuneSec);
+    this.stunUnit(u, c.sleepSec);
+    this.events.push({ type: 'sleep', unitId: u.id, untilTick });
+  }
+
+  /** 적 구름 위면 미끄러운 정도, 아니면 0 */
+  private slipAt(f: Fighter): number {
+    for (const z of this.zones) if (z.cloud && z.team !== f.team && z.untilTick > this.tick && dist(f.pos, z.pos) <= z.radius) return z.cloud.turn;
+    return 0;
+  }
+
+  // ───────────── HIVE ─────────────
+
+  private stings: { targetId: EntityId; sourceId: EntityId; damage: number; heal: number; left: number; every: number; nextTick: number }[] = [];
+
+  /** 벌침은 다친 아군(자신 제외)에게도 닿는다. 체력이 가득한 아군은 지나간다 */
+  private stingHeals(p: Projectile, u: Unit): boolean {
+    return !!p.sting && u.type === 'fighter' && u.id !== p.ownerId && u.hp < u.maxHp;
+  }
+
+  private addSting(p: Projectile, s: NonNullable<Projectile['sting']>, u: Unit, sourceId: EntityId) {
+    const ally = u.team === p.team;
+    const left = this.isSummon(u) ? 1 : s.ticks;
+    this.stings.push({ targetId: u.id, sourceId, damage: ally ? 0 : p.damage, heal: ally ? s.heal : 0, left, every: s.every, nextTick: this.tick });
+    if (left > 1) u.stung = { untilTick: this.tick + s.every * (left - 1), heal: ally };
+  }
+
+  private stepStings() {
+    for (const s of [...this.stings]) {
+      if (this.tick < s.nextTick) continue;
+      s.left--;
+      s.nextTick = this.tick + s.every;
+      const u = this.getUnit(s.targetId);
+      if (!u?.alive) s.left = 0;
+      else if (s.heal) this.heal(u as Fighter, s.heal, s.sourceId);
+      else this.damage(u, s.damage, s.sourceId, false);
+    }
+    this.stings = this.stings.filter((s) => s.left > 0);
+  }
+
+  // ───────────── KETTLE ─────────────
+
+  private addHeat(f: Fighter, amount: number) {
+    const h = attackDefOf(f).attack.heat;
+    if (h && f.hp > 0) f.heat = Math.min(100, (f.heat ?? 0) + (amount / (h.full * powerMult(f.power))) * 100);
+  }
+
+  private coolHeat(f: Fighter, def: FighterDef) {
+    const h = def.attack.heat;
+    if (h && this.tick - f.lastCombatTick >= secToTicks(h.coolDelaySec)) f.heat = Math.max(0, f.heat! - h.coolPerSec * TICK_DT);
+  }
+
+  /** 이 피해의 궁극기 충전량을 평타 충전량 대신 쓴다(찻잔) */
+  private hitCharge: number | undefined;
+
+  private castCups(f: Fighter, spec: ShotSpec, dir: number) {
+    const c = spec.cups;
+    if (!c) return;
+    const old = this.units.filter((u): u is SimDummy => u.type === 'dummy' && u.behavior === 'cup' && u.ownerId === f.id && !u.alive);
+    for (let i = 0; i < c.count; i++) {
+      const a = dir + ((i - (c.count - 1) / 2) * Math.PI * 2) / c.count;
+      const want = this.clampToMap({ x: f.pos.x + Math.cos(a) * 0.9, y: f.pos.y + Math.sin(a) * 0.9 });
+      const pos = hasLineOfSight(this.grid, f.pos, want) ? this.findLanding(f.pos, want, c.radius) : { ...f.pos };
+      const cup = this.makeSummon('cup', f, pos, c.radius, Math.round(c.hp * powerMult(f.power)), old[i]);
+      cup.facing = a;
+      cup.expireTick = this.tick + secToTicks(c.lifeSec);
+      cup.superSourceId = spec.superSourceId;
+    }
+  }
+
+  /** 찻잔: 가장 가까운 보이는 적에게 달려가 부딪히면 깨진다 */
+  private stepCup(d: SimDummy) {
+    const gone = (type: 'death' | 'cupBreak') => {
+      d.alive = false;
+      d.hp = 0;
+      this.events.push({ type, unitId: d.id, pos: { ...d.pos } });
+    };
+    if (this.tick >= (d.expireTick ?? 0)) return gone('death');
+    if (d.knock || (d.stunnedUntilTick ?? 0) > this.tick) return;
+    const c = getFighter('kettle').super.cups!;
+    let target: Unit | null = null;
+    let best = Infinity;
+    for (const u of this.units) {
+      if (!isHittable(u) || u.team === d.team || !isVisibleTo(this, u, d.team)) continue;
+      const dd = dist(d.pos, u.pos);
+      if (dd < best) {
+        best = dd;
+        target = u;
+      }
+    }
+    if (!target) return;
+    const goal = this.headWaypoint(d, target.pos);
+    const a = angleOf({ x: goal.x - d.pos.x, y: goal.y - d.pos.y });
+    const step = Math.min(c.speed * TICK_DT, dist(d.pos, goal));
+    d.facing = a;
+    d.pos = moveCircle(this.grid, d.pos, d.radius, Math.cos(a) * step, Math.sin(a) * step);
+    this.separateDrone(d);
+    if (dist(d.pos, target.pos) > d.radius + target.radius + 0.1) return;
+    this.hitCharge = c.charge;
+    this.damageOrigin = d;
+    this.damage(target, c.damage, d.ownerId ?? d.id, true, d.superSourceId);
+    this.damageOrigin = null;
+    this.hitCharge = undefined;
+    gone('cupBreak');
   }
 
   /** 기절을 건다(진행 중인 행동은 끊긴다. 끌려가기는 예외) */
@@ -4044,6 +4305,8 @@ export class Sim implements SimView {
       ...(spec.wobble ? { wobble: { base: dir, amp: (spec.wobble.amp * Math.PI) / 180, freq: spec.wobble.freq, age: 0 } } : {}),
       ...(spec.slow ? { slow: spec.slow } : {}),
       ...(spec.hop ? { hop: spec.hop } : {}),
+      ...(spec.drowsy ? { drowsy: true as const } : {}),
+      ...(spec.sting ? { sting: { ticks: spec.sting.ticks, every: Math.max(1, secToTicks(spec.sting.sec / Math.max(1, spec.sting.ticks - 1))), heal: spec.sting.heal, extra: owner.type === 'fighter' && owner.evolved && owner.fighterId === 'hive' ? EVOLUTION_ABILITY.hive.extraTargets : 0 } } : {}),
       ...(spec.curHpRatio ? { curHpRatio: spec.curHpRatio } : {}),
       ...(spec.lostHpRatio ? { lostHpRatio: spec.lostHpRatio } : {}),
       hitIds: [],
@@ -4156,6 +4419,9 @@ export class Sim implements SimView {
         ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}),
         breaksWalls: spec.breaksWalls,
         ...(spec.puddle ? { puddle: spec.puddle } : {}),
+        ...(spec.oil ? { oil: spec.oil } : {}),
+        ...(spec.honey ? { honey: spec.honey } : {}),
+        ...(spec.drink ? { drink: spec.drink } : {}),
       });
       if (spec.knockback > 0) this.lobKnock.set(id, spec.knockback);
     }
@@ -4452,6 +4718,10 @@ export class Sim implements SimView {
       this.stepDrone(d as SimDummy);
       return;
     }
+    if (d.behavior === 'cup') {
+      this.stepCup(d as SimDummy);
+      return;
+    }
     if (d.behavior === 'cabinet') return; // 기계는 가만히 서 있다(영역은 stepArcade·damage가 읽는다)
     if ((d as SimDummy).knock) return; // 밀려나는 중에는 아무것도 하지 않는다
     if ((d.stunnedUntilTick ?? 0) > this.tick) return; // 기절 중에도
@@ -4656,6 +4926,7 @@ export class Sim implements SimView {
       untilTick: this.tick + Math.max(1, secToTicks(z.duration)),
       slow: z.slow,
       dps: z.dps,
+      ...(spec.cloud ? { look: 'cloud' as const, bornTick: this.tick, cloud: { every: Math.max(1, secToTicks(spec.cloud.everySec)), turn: spec.cloud.turn } } : {}),
       ...(spec.superSourceId ? { superSourceId: spec.superSourceId } : {}),
     });
   }
@@ -4735,6 +5006,10 @@ export class Sim implements SimView {
 
   /** 따라다니기·주기 피해·폭풍 은신 */
   private stepSpecialZone(z: Zone): void {
+    if (z.cloud && this.tick > (z.bornTick ?? 0) && (this.tick - (z.bornTick ?? 0)) % z.cloud.every === 0) {
+      for (const u of this.units) if (isHittable(u) && u.team !== z.team && dist(u.pos, z.pos) <= z.radius + u.radius) this.addDrowsy(u, z.ownerId);
+    }
+    if (z.gives) this.serveDrink(z);
     if (z.gust) this.stepGust(z);
     if (z.followOwner) {
       const o = this.getUnit(z.ownerId);
@@ -4774,7 +5049,7 @@ export class Sim implements SimView {
     for (const z of this.zones) {
       if (z.look) {
         this.stepSpecialZone(z);
-        continue;
+        if (!z.lit) continue;
       }
       for (const u of this.units) {
         if (!isHittable(u) || u.team === z.team) continue;
@@ -4843,7 +5118,7 @@ export class Sim implements SimView {
       for (const u of this.units) {
         // 점프 중인 유닛은 투사체가 그대로 지나간다
         if (!isHittable(u) || p.hitIds.includes(u.id)) continue;
-        if (u.team === p.team && !this.isOwnSentryTarget(p, u)) continue;
+        if (u.team === p.team && !this.isOwnSentryTarget(p, u) && !this.stingHeals(p, u)) continue;
         if (p.stealsSuper && u.type !== 'fighter') continue;
         const t = segmentCircleT(p.pos, to, u.pos, u.radius + p.radius);
         if (t >= 0) hits.push({ u, t });
@@ -4867,6 +5142,15 @@ export class Sim implements SimView {
         const hitAt = flown + dist(p.pos, reach);
         p.pos = at;
         this.projectileHit(p, first.u, hitAt);
+        if (p.sting && p.sting.extra > 0) {
+          // 진화 HIVE: 꿰뚫고 한 명 더
+          p.sting = { ...p.sting, extra: p.sting.extra - 1 };
+          p.hitIds.push(first.u.id);
+          p.remaining -= traveled;
+          budget -= traveled;
+          if (budget <= 1e-9) return true;
+          continue;
+        }
         this.events.push({ type: 'projectileEnd', id: p.id, pos: at, reason: 'hit' });
         return false;
       }
@@ -4932,6 +5216,10 @@ export class Sim implements SimView {
       if (p.chain) this.chainFrom(p, u, sourceId);
       return;
     }
+    if (p.sting) {
+      this.addSting(p, p.sting, u, sourceId);
+      return;
+    }
     let amount = distanceDamage(p, traveled);
     if (p.element === 'earth' && owner?.type === 'fighter') {
       const kit = getFighter(owner.fighterId).elementKit;
@@ -4956,6 +5244,7 @@ export class Sim implements SimView {
     else if (p.lostHpRatio) this.damageLost(u, amount, p.lostHpRatio, sourceId, p.isSuper, p.superSourceId);
     else this.damage(u, amount, sourceId, p.isSuper, p.superSourceId);
     if (p.soul && u.alive) this.stunUnit(u, p.soul.stunSec);
+    if (p.drowsy) this.addDrowsy(u, sourceId);
     this.suppressCharge = false;
     this.damageOrigin = null;
     this.nextHitCrit = false;
@@ -5146,6 +5435,7 @@ export class Sim implements SimView {
       }
       this.lobKnock.delete(l.id);
       this.alembicHeal(l);
+      if ((l.oil || l.honey || l.drink) && !this.over) this.landBottle(l);
       if (l.puddle && !this.over) this.spawnFireZone(l.ownerId, l.team, l.to, l.puddle, l.isSuper, l.superSourceId);
     }
     this.lobs = keep;
@@ -5683,12 +5973,13 @@ export class Sim implements SimView {
     }
     if (scaleByPower && src?.type === 'fighter' && src.power && src.power > 1) amount = Math.round(amount * powerMult(src.power));
     // 진화: 레벨 배율 뒤에 모든 피해 ×1.1(대상 최대 체력 비례분 포함. 비례분의 대상 체력은 진화 후 u.maxHp 그대로)
-    amount = Math.round(amount * this.evolveMult(src) * this.cageBonusMult(src, u) * this.arcadeMult(this.damageOrigin ?? src));
+    amount = Math.round(amount * this.evolveMult(src) * this.cageBonusMult(src, u) * this.arcadeMult(this.damageOrigin ?? src) * (src?.type === 'fighter' && src.drink ? 1 + src.drink.bonus : 1));
     // BASTION 방패: 받는 피해 감소(레벨 배율을 먼저 곱한 뒤 줄인다. 화면의 피해 숫자도 줄어든 값)
     if (u.type === 'fighter' && (u.damageReduceUntilTick ?? 0) > this.tick) amount = Math.round(amount * (1 - (u.damageReduceAmount ?? 0)));
     if (u.type === 'fighter' && u.evolved) {
       // 진화 TREMOR 큰북 / 진화 BEACON 새 조종 중: 받는 피해 감소
       if (u.fighterId === 'tremor' && u.drumUntilTick !== undefined) amount = Math.round(amount * (1 - EVOLUTION_ABILITY.tremor.damageReduce));
+      if (u.fighterId === 'kettle' && (u.heat ?? 0) >= 100) amount = Math.round(amount * (1 - EVOLUTION_ABILITY.kettle.damageReduce));
       if (u.fighterId === 'beacon' && u.birdId !== undefined) amount = Math.round(amount * (1 - EVOLUTION_ABILITY.beacon.damageReduce));
     }
     if (amount <= 0) return 0;
@@ -5697,6 +5988,8 @@ export class Sim implements SimView {
     u.lastCombatTick = this.tick;
     if (dealt > 0 && src && src.team !== u.team) {
       this.hurtTick.set(u.id, this.tick);
+      if (src.type === 'fighter') this.addHeat(src, dealt);
+      if (u.type === 'fighter') this.addHeat(u, dealt);
       if (src.type === 'fighter' && src.fighterId === 'kinger') this.soulCredit.set(`${src.id}:${u.id}`, this.tick);
     }
     if (pop) {
@@ -5706,7 +5999,10 @@ export class Sim implements SimView {
       this.heal(src as Fighter, Math.round(dealt * mk.heal));
     }
     // 소환물(골렘·포탑)을 때려서는 궁극기가 차지 않고, 소환물이 때려서도 차지 않는다
-    if (dealt > 0 && src?.type === 'fighter' && !this.suppressCharge && !this.isSummon(u)) this.chargeFromHit(src);
+    if (dealt > 0 && src?.type === 'fighter' && !this.suppressCharge && !this.isSummon(u)) {
+      if (this.hitCharge !== undefined) this.addSuperCharge(src, this.hitCharge);
+      else this.chargeFromHit(src);
+    }
     // 패치 1.0.1: 탱커(11레벨 기준 체력 10000 이상)는 피해를 입을 때마다 궁극기 게이지가 조금 찬다(자기 평타 적중 충전의 30%)
     if (dealt > 0 && u.type === 'fighter' && u.hp > 0 && isTankByHp(u.fighterId)) this.addSuperCharge(u, getFighter(u.fighterId).attack.superChargePerHit * TANK_SUPER_RATIO);
     // 흡혈: 실제로 깎은 체력의 비율만큼 공격한 파이터 회복
@@ -5720,6 +6016,16 @@ export class Sim implements SimView {
     this.nextHitCrit = false;
     this.events.push({ type: 'hit', targetId: u.id, sourceId, damage: amount, pos: { ...u.pos }, isSuper, killed, ...(crit ? { crit: true as const } : {}) });
     if (killed) this.kill(u, sourceId);
+    // 진화 DOZE: 잠든 적이 처음 받는 피해에 덧붙는다(부가 피해라 궁극기는 안 찬다)
+    const by = u.sleep?.bonusBy;
+    if (by !== undefined && dealt > 0 && u.hp > 0 && u.sleep!.untilTick > this.tick && src && src.team !== u.team) {
+      u.sleep = { untilTick: u.sleep!.untilTick };
+      const kept = this.suppressCharge;
+      this.suppressCharge = true;
+      this.nextHitCrit = true;
+      this.damage(u, EVOLUTION_ABILITY.doze.sleepBonus, by, false);
+      this.suppressCharge = kept;
+    }
     return dealt;
   }
 
@@ -5770,6 +6076,9 @@ export class Sim implements SimView {
     u.soulCharge = undefined;
     u.finale = undefined;
     u.magReadyTick = undefined;
+    u.flame = undefined;
+    u.heat = undefined;
+    u.slip = undefined;
     // BEACON: 본체가 쓰러지면 새는 터지지 않고 사라진다
     const bird = this.birdOf(u);
     if (bird) {
@@ -5805,6 +6114,7 @@ export class Sim implements SimView {
   private kill(u: Unit, sourceId: EntityId) {
     u.alive = false;
     u.mark = undefined;
+    this.clearTreats(u);
     const fighterId = u.type === 'fighter' ? u.fighterId : undefined;
     u.respawnTick = this.isSummon(u) ? GOLEM_NEVER : this.tick + (u.type === 'fighter' ? FIGHTER_RESPAWN_TICKS : DUMMY_RESPAWN_TICKS);
     if (u.type === 'fighter') {
@@ -5909,6 +6219,7 @@ export class Sim implements SimView {
   }
 
   private respawn(u: Unit) {
+    this.clearTreats(u);
     u.alive = true;
     u.hp = u.maxHp;
     u.pos = { ...u.spawn };

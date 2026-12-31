@@ -1,3 +1,4 @@
+import { getFighter } from '../../data/fighters';
 import { attackDefOf } from '../../game/evolution';
 import type { BattleLike } from '../../battle/types';
 import { CC_NAME, ccOf, type CcKind } from '../../game/status';
@@ -25,14 +26,17 @@ const HEAD_SENTRY = 1.55;
 /** PARCEL 거점·드론 */
 const HEAD_DEPOT = 1.6;
 const HEAD_DRONE = 1.25;
+/** KETTLE 찻잔 병정 */
+const HEAD_CUP = 0.95;
 /** MITE 시한폭탄 머리(작고 둥근 소환물)·ARCADE 오락실 기계(키 큰 소환물) */
 const HEAD_BOMB = 1.0;
 const HEAD_CABINET = 1.95;
 const headOf = (u: Unit) =>
-  u.type === 'fighter' ? HEAD_FIGHTER : u.behavior === 'golem' ? HEAD_GOLEM : u.behavior === 'head' ? HEAD_BOMB : u.behavior === 'cabinet' ? HEAD_CABINET : u.behavior === 'depot' ? HEAD_DEPOT : u.behavior === 'drone' ? HEAD_DRONE : isSentry(u) ? HEAD_SENTRY : HEAD_DUMMY;
+  u.type === 'fighter' ? HEAD_FIGHTER : u.behavior === 'golem' ? HEAD_GOLEM : u.behavior === 'head' ? HEAD_BOMB : u.behavior === 'cabinet' ? HEAD_CABINET : u.behavior === 'depot' ? HEAD_DEPOT : u.behavior === 'drone' ? HEAD_DRONE : u.behavior === 'cup' ? HEAD_CUP : isSentry(u) ? HEAD_SENTRY : HEAD_DUMMY;
 /** 소환물 이름표(골렘·포탑·머리·기계). 연습장 허수아비는 이름이 없다 */
 const summonName = (u: Unit): string | undefined =>
   u.type !== 'dummy' ? undefined : u.behavior === 'golem' ? '골렘' : u.behavior === 'head' ? '머리' : u.behavior === 'cabinet' ? '기계' : u.behavior === 'depot' ? '거점' : u.behavior === 'drone' ? '드론' : isSentry(u) ? '포탑' : undefined;
+const DROWSY_MAX = getFighter('doze').attack.drowsy!.max;
 /** 피해 숫자: 수명(초), 합치는 시간(초), 떠오르는 거리(px), 동시에 보일 수 있는 개수 */
 const POP_LIFE = 0.85;
 const POP_MERGE = 0.3;
@@ -55,6 +59,9 @@ interface UnitBar {
   /** BASTION 방패 상태 아이콘(체력 막대 옆) */
   guard: HTMLElement;
   guardOn: boolean;
+  /** DOZE 졸음 칸(머리 위) */
+  drowsy: HTMLElement;
+  drowsyN: number;
   /** 닉네임 칸(CC가 걸리면 CC 이름으로 바뀐다) */
   nameEl: HTMLElement;
   nameText: string;
@@ -239,7 +246,9 @@ export class BattleHud {
     const gems = el('div', 'ub-gems', [iconEl('rushGem', 'ico ub-gem'), gemNum]);
     gems.hidden = true;
     // 위에서부터: 크리스탈 → 닉네임 → 체력 막대(체력 숫자는 막대 안)
-    const children: HTMLElement[] = [gems];
+    const drowsy = el('div', 'ub-drowsy', Array.from({ length: DROWSY_MAX }, () => el('i')));
+    drowsy.hidden = true;
+    const children: HTMLElement[] = [gems, drowsy];
     const nameEl = txt(name ?? '', 'ub-name');
     nameEl.hidden = !name;
     children.push(nameEl);
@@ -251,11 +260,11 @@ export class BattleHud {
       ammo = { box: el('div', 'ub-ammo'), segs: [], vals: [], fourth: false };
       children.push(ammo.box);
     }
-    const cls = `ub ${isMe ? 'is-me' : ally ? 'is-ally' : 'is-enemy'} is-${u.type}`;
+    const cls = `ub ${isMe ? 'is-me' : ally ? 'is-ally' : 'is-enemy'} is-${u.type}${u.type === 'dummy' && u.behavior === 'cup' ? ' is-cup' : ''}`;
     const root = el('div', cls, [el('div', 'ub-in', children)]);
     root.hidden = true;
     this.barLayer.append(root);
-    return { id: u.id, root, fill, lag, num, ammo, gems, gemNum, gemCount: 0, guard, guardOn: false, nameEl, nameText: name ?? '', cc: null, hp: -1, maxHp: -1, x: NaN, y: NaN, shown: false, seen: 0 };
+    return { id: u.id, root, fill, lag, num, ammo, gems, gemNum, gemCount: 0, guard, guardOn: false, drowsy, drowsyN: 0, nameEl, nameText: name ?? '', cc: null, hp: -1, maxHp: -1, x: NaN, y: NaN, shown: false, seen: 0 };
   }
 
   private updateBar(s: BattleLike, u: Unit, ally: boolean) {
@@ -313,6 +322,13 @@ export class BattleHud {
         b.nameEl.replaceChildren(document.createTextNode(b.nameText));
         b.nameEl.hidden = !b.nameText;
       }
+    }
+
+    const sleepy = u.drowsy && u.drowsy.untilTick > s.state.tick ? u.drowsy.n : 0;
+    if (sleepy !== b.drowsyN) {
+      b.drowsyN = sleepy;
+      b.drowsy.hidden = !sleepy;
+      [...b.drowsy.children].forEach((c, i) => c.classList.toggle('is-on', i < sleepy));
     }
 
     const guarded = u.type === 'fighter' && u.alive && (u.damageReduceUntilTick ?? 0) > s.state.tick;

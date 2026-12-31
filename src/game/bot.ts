@@ -381,6 +381,11 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
     case 'lob':
     case 'zone':
     case 'barrage':
+      // 꿀단지(HIVE): 나나 곁의 아군이 많이 다쳤으면 그쪽에 던진다
+      if (s.honey) {
+        const hurt = hurtAlly(sim, f, s.range, 0.5, true);
+        if (hurt) return hurt.id === f.id ? jitteredAim(sim, f.pos, target.pos, 0.05) : jitteredAim(sim, f.pos, hurt.pos, dist(f.pos, hurt.pos) / s.range);
+      }
       // 상공 포격(ORBIT)·큰 플라스크(ALEMBIC)는 지점 조준: 사거리 안의 표적 위로
       return d <= s.range ? jitteredAim(sim, f.pos, target.pos, d / s.range) : undefined;
     case 'wave': {
@@ -421,6 +426,9 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       return d <= s.range * 0.85 ? jitteredAim(sim, f.pos, target.pos) : undefined;
     case 'bird':
       return d <= s.range ? jitteredAim(sim, f.pos, target.pos) : undefined;
+    case 'cups':
+      // 찻잔 병정(KETTLE): 알아서 쫓아가므로 적이 사거리 안이면 바로
+      return d <= s.range ? null : undefined;
     case 'rush':
       // 질주(VOLTA): 교전 거리거나 물러날 때
       return retreating || d <= def.attack.range ? null : undefined;
@@ -447,6 +455,16 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
     default:
       return d - target.radius <= s.range * 0.85 && (los || s.breaksWalls) ? jitteredAim(sim, f.pos, target.pos) : undefined;
   }
+}
+
+/** 사거리 안에서 체력이 ratio 미만인 우리 팀 파이터 중 가장 다친 사람 */
+function hurtAlly(sim: Sim, f: Fighter, range: number, ratio: number, self: boolean): Fighter | null {
+  let best: Fighter | null = null;
+  for (const u of sim.units) {
+    if (u.type !== 'fighter' || !u.alive || u.team !== f.team || (u.id === f.id && !self) || u.hp / u.maxHp >= ratio || dist(f.pos, u.pos) > range) continue;
+    if (!best || u.hp / u.maxHp < best.hp / best.maxHp) best = u;
+  }
+  return best;
 }
 
 const aimAt = (from: Vec2, to: Vec2): Aim => dirTo(from, to);
@@ -746,6 +764,14 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     const a = waveAim(sim, f);
     if (a !== undefined) return { move, super: { aim: a === null ? null : jitteredAim(sim, f.pos, { x: f.pos.x + a.x, y: f.pos.y + a.y }) } };
   }
+  // HIVE: 급한 적이 없으면 다친 아군에게 벌침을 쏜다
+  if (atk.sting && f.action === null && f.ammo >= 1 && tick >= m.nextAttackTick && (!target || d > range * 0.5)) {
+    const ally = hurtAlly(sim, f, range * 0.95, 0.6, false);
+    if (ally && !ally.stung && hasLineOfSight(sim.grid, f.pos, ally.pos)) {
+      m.nextAttackTick = tick + randInt(sim, ATTACK_GAP_MIN_TICKS, ATTACK_GAP_MAX_TICKS);
+      return { move, attack: { aim: jitteredAim(sim, f.pos, ally.pos) } };
+    }
+  }
   if (!target || f.action !== null || tick < m.reactTick) return input;
 
   if (def.elementKit && kariaCombat(sim, f, def, m, target, d, los, input)) return input;
@@ -773,6 +799,11 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
   const lob = atk.kind === 'lob' || atk.kind === 'roll' || atk.kind === 'quake';
   // 폭탄(MITE)은 벽 너머로 던지고, 적이 가는 쪽 앞에 놓는다
   const mine = atk.kind === 'mine';
+  // 불길(SIZZLE): 사거리 안이고 시야가 트인 동안 계속 누르고 있는다
+  if (atk.flame) {
+    if (los && d - target.radius <= reach) input.hold = jitteredAim(sim, f.pos, target.pos);
+    return input;
+  }
   if (f.ammo >= 1 && tick >= m.nextAttackTick && (los || lob || mine) && d - target.radius <= reach) {
     if (mine) {
       const at = { x: target.pos.x + Math.cos(target.facing) * MINE_LEAD, y: target.pos.y + Math.sin(target.facing) * MINE_LEAD };

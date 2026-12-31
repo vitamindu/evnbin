@@ -22,7 +22,7 @@ export type EntityId = number;
 export type ControllerKind = 'player' | 'bot';
 
 /** 연습용 더미의 행동 */
-export type DummyBehavior = 'idle' | 'patrol' | 'turret' | 'golem' | 'head' | 'cabinet' | 'depot' | 'drone';
+export type DummyBehavior = 'idle' | 'patrol' | 'turret' | 'golem' | 'head' | 'cabinet' | 'depot' | 'drone' | 'cup';
 
 /** 피해를 받을 수 있는 개체의 공통 필드 */
 export interface UnitBase {
@@ -43,6 +43,13 @@ export interface UnitBase {
   lastCombatTick: number;
   /** KINGER의 갈라진 표식: 누가 묻혔는가와 사라지는 틱 */
   mark?: { by: EntityId; untilTick: number };
+  /** DOZE 졸음: 쌓인 칸과 사라지는 틱 */
+  drowsy?: { n: number; untilTick: number };
+  /** DOZE: 잠든 끝 틱(기절도 함께 걸려 있다), bonusBy = 첫 피해를 키워 줄 진화 DOZE. noDrowsyUntil 전에는 졸음이 안 쌓인다 */
+  sleep?: { untilTick: number; bonusBy?: EntityId };
+  noDrowsyUntil?: number;
+  /** HIVE 벌침이 붙어 있다(표시용). heal = 회복시키는 벌 */
+  stung?: { untilTick: number; heal: boolean };
 }
 
 export interface Fighter extends UnitBase {
@@ -82,6 +89,14 @@ export interface Fighter extends UnitBase {
   birdUntilTick?: number;
   /** COG 태엽 단계(0~3) */
   cogStage?: number;
+  /** SIZZLE 불길: 뿜기 시작한 틱, 마지막으로 뿜은 틱, 방향. tapUntil = 톡 쳤을 때 이 틱까지 저절로 뿜는다 */
+  flame?: { startTick: number; lastTick: number; dir: number; aim: Aim; tapUntil?: number };
+  /** KETTLE 온도 0~100 */
+  heat?: number;
+  /** DOZE 구름 위에서 미끄러지는 이동(길이 0~1)과 초당 바뀔 수 있는 양 */
+  slip?: { x: number; y: number; turn: number };
+  /** RALLY 음료를 마셨다(쓰러질 때까지): 주는 피해 +bonus, 늘어난 최대 체력 hp */
+  drink?: { bonus: number; hp: number };
   /** KINGER 변신: 모습과 평타가 id의 것이 된다. free = 게이지 없이 궁극기를 쓸 수 있음 */
   morph?: { id: FighterId; startTick: number; untilTick: number; free: boolean };
   /** KINGER: 영혼을 쳤다. 하던 행동이 끝나면 이 파이터로 변신한다 */
@@ -260,6 +275,9 @@ export interface Projectile {
   lostHpRatio?: number;
   /** KINGER 영혼: 맞으면 stunSec 기절. k = 모은 정도(0~1, 크기 표시) */
   soul?: { stunSec: number; k: number };
+  /** DOZE 솜뭉치 / HIVE 벌침(extra = 더 꿰뚫을 수 있는 수) */
+  drowsy?: true;
+  sting?: { ticks: number; every: number; heal: number; extra: number };
   /** COG 톱니(작은 것은 fragment) */
   gear?: true;
   id: EntityId;
@@ -349,6 +367,10 @@ export interface Lob {
   endTick: number;
   /** KILN 흙구슬: 떨어지면 터지지 않고 굴러간다. budget = 굴러갈 수 있는 거리, max = 튕김까지 합친 상한 */
   clay?: { speed: number; budget: number; max: number; bounceBonus: number; fuseTicks: number; radius: number };
+  /** SIZZLE 기름병 / HIVE 꿀단지 / RALLY 보급 음료 */
+  oil?: { radius: number; duration: number; slow: number; burnSec: number; dps: number };
+  honey?: { heal: number };
+  drink?: { sec: number; radius: number; damageBonus: number; hp: number };
   /** PARCEL: 튀어 넘어가는 짐가방(렌더용) */
   parcel?: true;
   /** 땅에 떨어지는 틱(있으면 그때부터 endTick까지 바닥에서 깜빡인다). 없으면 endTick에 떨어지자마자 터진다 */
@@ -409,7 +431,7 @@ export interface FighterInput {
   super?: { aim: Aim };
   /** 이번 틱에 스킬(Chainer E/W, KARIA W/E) 발동 */
   skill?: { aim: Aim };
-  /** 스킬 버튼을 누르고 있는 동안의 조준(null = 자동). 누르고 있지 않으면 없음. 모으는 스킬(KINGER)만 읽는다 */
+  /** 스킬 버튼을 누르고 있는 동안의 조준(null = 자동). 누르고 있지 않으면 없음. 모으는 스킬(KINGER)과 누르고 있는 평타(SIZZLE)가 읽는다 */
   hold?: Aim;
 }
 
@@ -434,6 +456,14 @@ export type SimEvent =
   | { type: 'morph'; unitId: EntityId; fighterId?: FighterId; pos: Vec2 }
   /** MASQUE 스킬: 꿰뚫는 총알이 지나간 선 */
   | { type: 'lineShot'; unitId: EntityId; from: Vec2; to: Vec2; width: number }
+  /** SIZZLE 기름에 불이 붙었다 */
+  | { type: 'ignite'; zoneId: EntityId; pos: Vec2; radius: number }
+  /** DOZE: 잠들었다 */
+  | { type: 'sleep'; unitId: EntityId; untilTick: number }
+  /** KETTLE 찻잔이 부딪혀 깨졌다 */
+  | { type: 'cupBreak'; unitId: EntityId; pos: Vec2 }
+  /** RALLY 음료를 마셨다 */
+  | { type: 'drink'; unitId: EntityId; pos: Vec2 }
   | { type: 'quake'; unitId: EntityId; pos: Vec2; radius: number; isSuper: boolean }
   | { type: 'drumStart'; unitId: EntityId; untilTick: number; radius: number }
   /** COG가 한 단계 올랐다 */
@@ -570,7 +600,14 @@ export type MatchMode = 'training' | 'teamfight' | 'crystal' | 'ball';
 /** 바닥에 일정 시간 남는 지대(SHARD 궁극기 등): 안의 적을 느리게 하고 초당 피해 */
 export interface Zone {
   /** 특수 지대(MIST 구름·장막, DUNE 모래폭풍). 없으면 일반 지대 */
-  look?: 'sand' | 'mist' | 'aura' | 'storm';
+  look?: 'sand' | 'mist' | 'aura' | 'storm' | 'oil' | 'cloud' | 'drink';
+  /** oil: 불이 붙었는가 / 붙으면 타는 시간과 초당 피해 */
+  lit?: boolean;
+  burn?: { sec: number; dps: number };
+  /** cloud: 졸음 주기(틱)와 미끄러운 정도 */
+  cloud?: { every: number; turn: number };
+  /** drink: 마시면 얻는 효과 */
+  gives?: { bonus: number; hp: number };
   /** DUNE·MIST 평타: pos에서 dir 방향 arc도 부채꼴이 speed로 radius까지 퍼진다(띠 두께 depth) */
   gust?: { dir: number; arc: number; speed: number; crawl?: { dist: number; speed: number }; near?: { dist: number; maxHits: number }; depth: number; damage: number; every: number; maxHits: number };
   bornTick?: number;

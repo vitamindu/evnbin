@@ -11,7 +11,7 @@ describe('군중 제어(CC) 표시 판정', () => {
   it('걸린 게 없으면 null, CC 이름은 한국어', () => {
     const [me] = fighters(sim());
     expect(ccOf(view(0), me!)).toBeNull();
-    expect(CC_NAME).toEqual({ stun: '기절', knockback: '넉백', root: '속박' });
+    expect(CC_NAME).toEqual({ stun: '기절', sleep: '수면', knockback: '넉백', root: '속박' });
   });
 
   it('기절: stunnedUntilTick이 지나기 전까지만', () => {

@@ -1617,3 +1617,48 @@
   font-size: 14px;
   white-space: nowrap;
 }
+
+/* SIZZLE 연료 / KETTLE 온도: 평타 버튼 둘레 링 */
+.stick-attack.is-fuel .heavy-ring .ring-fill {
+  stroke: #ff7a2e;
+  transition: none;
+}
+.stick-attack.is-heat .heavy-ring .ring-fill {
+  stroke: #ff9b6b;
+}
+.stick-attack.is-heat.is-heavy-ready .heavy-ring .ring-fill {
+  stroke: #ff4a2e;
+  filter: drop-shadow(0 0 8px #ff7b4a);
+}
+.stick-attack.is-heat .stick-ready {
+  display: none;
+}
+/* DOZE 졸음 칸(맞은 적 머리 위) */
+.ub-drowsy {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  margin-bottom: 2px;
+}
+.ub-drowsy[hidden] {
+  display: none;
+}
+.ub-drowsy i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: #4a4376;
+}
+.ub-drowsy i.is-on {
+  background: #fff1a8;
+}
+/* KETTLE 찻잔: 다섯이 몰려다니므로 막대만 작게 */
+.ub.is-cup .ub-num,
+.ub.is-cup .ub-name {
+  display: none;
+}
+.ub.is-cup .ub-bar {
+  width: 40px;
+  height: 9px;
+}
