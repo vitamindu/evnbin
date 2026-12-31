@@ -643,10 +643,10 @@ describe('R: End of the Realm(충격파)', () => {
     me.superCharge = 1;
     return tick(sim, { [me.id]: superIn(aim) });
   };
-  /** 충격파가 사라질 때까지 사건을 모은다 */
+  /** 충격파가 사라지고 벽 폭발이 다 퍼질 때까지 사건을 모은다 */
   const untilGone = (sim: Sim, max = 100) => {
     const all: SimEvent[] = [];
-    for (let i = 0; i < max && sim.shockwaves.length; i++) all.push(...tick(sim));
+    for (let i = 0; i < max && (sim.shockwaves.length || sim.wallBlasts.length); i++) all.push(...tick(sim));
     return all;
   };
   const hitsOn = (events: SimEvent[], id: EntityId) => ofType(events, 'hit').filter((h) => h.targetId === id);
@@ -654,7 +654,7 @@ describe('R: End of the Realm(충격파)', () => {
   it('수치: 폭 3.5, 속도 10, 사거리 5, 기절 1.5초, 두께 1.5, 최대 체력 22.5%', () => {
     expect(R.range).toBe(5);
     expect(R.damage).toBe(900);
-    expect(SW).toEqual({ width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.5, maxHpDamage: 0.225 });
+    expect(SW).toEqual({ width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.5, blastSpeed: 20, maxHpDamage: 0.225 });
   });
 
   it('발동: 게이지를 쓰고 충격파 개체와 이벤트가 생긴다(탄은 안 나감)', () => {
@@ -711,9 +711,9 @@ describe('R: End of the Realm(충격파)', () => {
     expect(blast).toHaveLength(1);
     // 걸을 수 있는 이웃과 맞닿은 면: 서 3 + 동 3 + 북 1 + 남 1 = 8
     expect(blast[0]!.faces).toHaveLength(8);
-    expect(blast[0]!.faces).toContainEqual({ x: 10, y: 5.5, dir: Math.PI });
-    expect(blast[0]!.faces).toContainEqual({ x: 11, y: 5.5, dir: 0 });
-    expect(blast[0]!.faces).toContainEqual({ x: 10.5, y: 4, dir: -Math.PI / 2 });
+    expect(blast[0]!.faces).toContainEqual(expect.objectContaining({ x: 10, y: 5.5, dir: Math.PI }));
+    expect(blast[0]!.faces).toContainEqual(expect.objectContaining({ x: 11, y: 5.5, dir: 0 }));
+    expect(blast[0]!.faces).toContainEqual(expect.objectContaining({ x: 10.5, y: 4, dir: -Math.PI / 2 }));
     expect(sim.shockwaves).toHaveLength(0);
     for (const f of [pushed!, behind!, corner!]) {
       const hits = hitsOn(events, f.id);
@@ -725,8 +725,7 @@ describe('R: End of the Realm(충격파)', () => {
     expect(hitsOn(events, far!.id)).toHaveLength(0);
     expect(far!.hp).toBe(far!.maxHp);
     // 기절 1.5초(45틱), 벽은 그대로
-    const blastTick = sim.tick; // untilGone이 폭발 틱에서 끝났다
-    expect(pushed!.stunnedUntilTick).toBe(blastTick + secToTicks(SW.stunSec));
+    expect(ofType(events, 'stun').find((e) => e.unitId === pushed!.id)!.untilTick).toBe(pushed!.stunnedUntilTick);
     expect(ofType(events, 'stun').filter((e) => e.unitId === pushed!.id)).toHaveLength(1);
     for (const y of [4, 5, 6]) expect(sim.grid.get(10, y)).toBe(Tile.Wall);
     expect(ofType(events, 'wallsBroken')).toHaveLength(0);
@@ -764,6 +763,28 @@ describe('R: End of the Realm(충격파)', () => {
     expect(faces.some((f) => f.dir === Math.PI / 2)).toBe(false);
     expect(hitsOn(events, foes[0]!.id)).toHaveLength(0);
     expect(hitsOn(events, foes[1]!.id)).toHaveLength(0);
+  });
+
+  it('피해는 이펙트가 퍼지는 때에 맞춰 들어간다: 앞면에 밀린 적은 바로, 먼 적은 그 면의 delay만큼 늦게', () => {
+    const marks: Array<[number, number, string]> = [[10, 1, '#'], [10, 2, '#'], [10, 3, '#'], [10, 4, '#'], [10, 5, '#'], [10, 6, '#'], [10, 7, '#'], [10, 8, '#'], [10, 9, '#']];
+    const { sim, me, foes } = arena(marks, ['rivet', 'rivet']);
+    foes[0]!.pos = { x: 8.0, y: 5.5 };
+    foes[1]!.pos = { x: 11.5, y: 1.5 }; // 벽 뒤 먼 쪽
+    const at = new Map<EntityId, number>();
+    let blastAt = -1;
+    let faces: Array<{ x: number; y: number; delay: number }> = [];
+    const see = (evs: SimEvent[]) => {
+      for (const e of evs) {
+        if (e.type === 'shockwaveBlast') [blastAt, faces] = [sim.tick, e.faces];
+        if (e.type === 'hit') at.set(e.targetId, sim.tick);
+      }
+    };
+    see(fire(sim, me));
+    for (let i = 0; i < 100 && (sim.shockwaves.length || sim.wallBlasts.length); i++) see(tick(sim));
+    expect(at.get(foes[0]!.id)! - blastAt).toBeLessThanOrEqual(1);
+    const near = Math.min(...faces.filter((f) => f.x === 11 && Math.abs(f.y - 1.5) < 0.6).map((f) => f.delay));
+    expect(near).toBeGreaterThan(0.05);
+    expect(Math.abs((at.get(foes[1]!.id)! - blastAt) / 30 - near)).toBeLessThanOrEqual(0.05);
   });
 
   it('맵 테두리(HardWall)도 벽이고, 이어진 벽 덩어리는 테두리 전체까지 번진다(상한 없음)', () => {

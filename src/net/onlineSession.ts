@@ -47,6 +47,8 @@ const SMOOTH_KEEP = Math.exp(-TICK_DT / 0.1);
  */
 const DASH_SMOOTH_MAX_DIST = 3.5;
 const DASH_SMOOTH_KEEP = Math.exp(-TICK_DT / 0.07);
+/** 기절·속박이 풀린 뒤 보정 차이를 줄이는 비율(시간 상수 0.3초): 걷는 속도보다 느리게 줄여야 뒤로 당겨져 보이지 않는다 */
+const HELD_SMOOTH_KEEP = Math.exp(-TICK_DT / 0.3);
 /** 최신 snap보다 이만큼(틱)까지만 앞질러 그린다 */
 /** 내 탄을 그려진 내 위치에 맞추는 효과가 사라지는 거리(타일) */
 const SHOT_ALIGN_DIST = 2.5;
@@ -109,6 +111,8 @@ export class OnlineSession implements BattleLike {
   private meOffset: Vec2 = { x: 0, y: 0 };
   /** meOffset이 돌진 시작 보정이라 더 멀리·더 빨리 줄이는 중 */
   private offsetDash = false;
+  /** meOffset이 기절·속박 때 멈춰 둔 거리다(풀린 뒤 천천히 줄이는 중) */
+  private offsetHeld = false;
   /** 서버에서는 이미 죽었지만 화면 시간이 아직 거기까지 오지 않았다 */
   private death: { ack: number; server: Fighter; tick: number } | null = null;
   private meShown: Vec2 | null = null;
@@ -427,10 +431,15 @@ export class OnlineSession implements BattleLike {
           : { x: 0, y: 0 };
       this.meMode = mode;
     } else {
-      const keep = this.offsetDash ? DASH_SMOOTH_KEEP : SMOOTH_KEEP;
+      // 기절·속박 중에는 그 자리에 그대로 서 있는다(차이를 줄이면 바닥에서 미끄러진다)
+      if (pred?.held && mode === 'pred') this.offsetHeld = true;
+      const keep = pred?.held && mode === 'pred' ? 1 : this.offsetDash ? DASH_SMOOTH_KEEP : this.offsetHeld ? HELD_SMOOTH_KEEP : SMOOTH_KEEP;
       this.meOffset = { x: this.meOffset.x * keep, y: this.meOffset.y * keep };
       const left = Math.hypot(this.meOffset.x, this.meOffset.y);
-      if (left < 0.02) this.offsetDash = false;
+      if (left < 0.02) {
+        this.offsetDash = false;
+        if (!pred?.held) this.offsetHeld = false;
+      }
       if (left > (this.offsetDash ? DASH_SMOOTH_MAX_DIST : SMOOTH_MAX_DIST)) this.meOffset = { x: 0, y: 0 };
     }
     const pos = { x: target.x + this.meOffset.x, y: target.y + this.meOffset.y };

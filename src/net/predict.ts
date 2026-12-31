@@ -6,6 +6,8 @@
  * - 서버에서 내가 돌진 중이면 돌진도 같은 규칙으로 예측한다: snap의 돌진 상태(방향·남은 거리·속도)에서 시작해
  *   아직 서버가 처리하지 않은 입력 수만큼 틱을 더 진행한다(돌진 중에는 이동 입력을 무시). 예측하지 않으면 돌진이 끝나는
  *   순간 서버 위치로 되감기고 보간 지연만큼 늦게 그려져서 끊겨 보인다(docs/03 §돌진이 끊기던 문제).
+ * - 기절·속박 중에는 서버처럼 이동 입력을 버린다(held). 그 순간 화면에서 앞서 있던 거리는 OnlineSession이 멈춘 채로 들고 있다가
+ *   다시 걸을 때 천천히 없앤다. 버리지 않으면 기절한 채로 달리고 돌고 미끄러진다(VELIKA 갈고리 → 평타 연속).
  * - 서버에서 내가 점프·넉백 중이거나 죽어 있으면 예측하지 않는다(active=false, 서버 상태를 그린다).
  *
  * 이동 규칙은 src/game/sim.ts stepFighter의 이동 부분과 같아야 한다:
@@ -244,6 +246,10 @@ export class Predictor {
   private dash: DashState | null = null;
   /** 넉백 중이면 그 상태 */
   private knock: Knock | null = null;
+  /** 기절·속박이 끝나는 틱(그 전 틱의 이동 입력은 서버가 버린다) */
+  private heldUntil = 0;
+  /** 가장 최근 입력이 기절·속박에 걸려 버려졌는가 */
+  held = false;
   /** VELIKA 서버 권위 이동 예측 중이면 그 상태 */
   private hook: HookMove | null = null;
 
@@ -279,6 +285,8 @@ export class Predictor {
     this.dash = null;
     this.hook = null;
     this.knock = null;
+    this.heldUntil = 0;
+    this.held = false;
     this.boostUntil = undefined;
     this.arcadeSpeed = false;
     this.smashReady = false;
@@ -303,6 +311,11 @@ export class Predictor {
     return this.slip;
   }
 
+  /** T틱에 기절·속박으로 이동 입력이 버려지는가 */
+  private heldAt(T: number | undefined): boolean {
+    return T !== undefined && T < this.heldUntil;
+  }
+
   /** T틱이 넉백 중이면 밀려난 만큼 더 옮긴 위치 */
   private knockStep(pos: Vec2, T: number | undefined): Vec2 {
     const k = this.knock;
@@ -316,6 +329,7 @@ export class Predictor {
     // 서버가 오래 답하지 않을 때 무한히 쌓이지 않게(약 4초)
     if (this.pending.length > 120) this.pending.shift();
     if (!this.active) return;
+    this.held = false;
     if (this.hook) {
       const T = this.tickOf(this.pending.length - 1);
       const r = stepHookMove(this.grid, this.pos, this.radius, this.hook, T);
@@ -329,6 +343,12 @@ export class Predictor {
       this.pos = r.pos;
       this.moving = r.moved;
       if (r.done) this.dash = null;
+      return;
+    }
+    if (this.heldAt(this.tickOf(this.pending.length - 1))) {
+      this.held = true;
+      this.pos = this.knockStep(this.pos, this.tickOf(this.pending.length - 1));
+      this.moving = false;
       return;
     }
     const r = stepMove(this.grid, this.pos, this.radius, this.speedAt(this.tickOf(this.pending.length - 1)), this.slide(move));
@@ -355,6 +375,7 @@ export class Predictor {
     while (this.pending.length && this.pending[0]!.seq <= ack) this.pending.shift();
     const wasActive = this.active;
     const before = { ...this.pos };
+    this.held = false;
     if (!isPredictable(server, this.predictDash, tick)) {
       this.active = false;
       this.moving = false;
@@ -366,6 +387,8 @@ export class Predictor {
     let dash = dashStateOf(server);
     let hook = hookMoveOf(server, tick, this.fighterId);
     this.lockFacing = server.action?.kind === 'burst' || (server.flame !== undefined && tick !== undefined && tick - server.flame.lastTick <= 2) || dash !== null || hook !== null;
+    this.heldUntil = Math.max(server.stunnedUntilTick ?? 0, server.rootedUntilTick ?? 0);
+    this.held = !dash && !hook && tick !== undefined && this.heldAt(tick + 1);
     let p = { ...server.pos };
     let facing = server.facing;
     let moving = server.moving;
@@ -384,6 +407,12 @@ export class Predictor {
         p = r.pos;
         moving = r.moved;
         if (r.done) dash = null;
+        continue;
+      }
+      this.held = this.heldAt(this.tickOf(i));
+      if (this.held) {
+        p = this.knockStep(p, this.tickOf(i));
+        moving = false;
         continue;
       }
       const r = stepMove(this.grid, p, this.radius, this.speedAt(this.tickOf(i)), this.slide(inp.move));

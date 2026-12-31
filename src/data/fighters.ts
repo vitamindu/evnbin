@@ -355,8 +355,8 @@ export interface SuperDef {
   windupSec?: number;
   /** finale(MASQUE): 쏠 수 있는 부채꼴(도), 최대 시간·첫 발까지·발사 간격(초), 마지막 발의 잃은 체력 비례 */
   finale?: { coneDeg: number; sec: number; delaySec: number; intervalSec: number; lostHpRatio: number };
-  /** shockwave(KARIA): 폭 / 속도(타일/초) / 기절(초) / 폭발 띠 두께(타일) / 최대 체력 비례 피해 비율(레벨 배율 없음). damage·range와 함께 쓴다 */
-  shockwave?: { width: number; speed: number; stunSec: number; bandThickness: number; maxHpDamage: number };
+  /** shockwave(KARIA): 폭 / 속도(타일/초) / 기절(초) / 폭발 띠 두께(타일) / 폭발이 벽을 따라 퍼지는 속도(타일/초, 이펙트와 피해가 같이 쓴다) / 최대 체력 비례 피해 비율(레벨 배율 없음). damage·range와 함께 쓴다 */
+  shockwave?: { width: number; speed: number; stunSec: number; bandThickness: number; blastSpeed: number; maxHpDamage: number };
 }
 
 export interface FighterPalette {
@@ -1043,7 +1043,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 5,
       breaksWalls: false,
       knockback: 0,
-      shockwave: { width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.5, maxHpDamage: 0.225 },
+      shockwave: { width: 3.5, speed: 10, stunSec: 1.5, bandThickness: 1.5, blastSpeed: 20, maxHpDamage: 0.225 },
     },
     elementKit: {
       skillName: 'Royal Authority',

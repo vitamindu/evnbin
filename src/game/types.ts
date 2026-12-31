@@ -481,7 +481,7 @@ export type SimEvent =
   | { type: 'execution'; unitId: EntityId; from: Vec2; to: Vec2; element?: Element }
   | { type: 'shockwaveSpawn'; id: EntityId; unitId: EntityId; pos: Vec2; dir: number; width: number; range: number }
   /** 충격파가 벽에 닿아 윤곽 폭발. faces: 폭발한 벽 면(x,y = 벽 표면 면의 중앙, dir = 바깥 방향 라디안, 띠는 바깥으로 두께 bandThickness) */
-  | { type: 'shockwaveBlast'; id: EntityId; unitId: EntityId; pos: Vec2; faces: Array<{ x: number; y: number; dir: number }> }
+  | { type: 'shockwaveBlast'; id: EntityId; unitId: EntityId; pos: Vec2; faces: Array<{ x: number; y: number; dir: number; delay: number }> }
   /** 충격파가 벽 없이 사거리 끝에서 사라짐(폭발·피해 없음) */
   | { type: 'shockwaveEnd'; id: EntityId; pos: Vec2 }
   /** TUNER 궁극기: 치유 공명파 발사(projectileId = 부채꼴 투사체, pos = 시전 지점, dir·spreadDeg·range·speed). 치유는 별도 heal 사건(sourceId = 시전자)으로 온다 */

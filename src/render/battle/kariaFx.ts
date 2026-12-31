@@ -368,19 +368,17 @@ export class KariaFx {
   }
 
   /**
-   * 벽 윤곽 폭발: 접촉 지점에서 가까운 면부터 퍼지며 두께 1.5 띠가 솟았다 사라진다 + 짧은 화면 흔들림.
+   * 벽 윤곽 폭발: 가까운 면부터 면마다 delay초 뒤에(엔진이 피해를 주는 때와 같다)  두께 1.5 띠가 솟았다 사라진다 + 짧은 화면 흔들림.
    * faces의 x,y는 벽 표면 면의 중앙, dir은 바깥 방향(라디안). 띠는 바깥으로 두께 1.5, 면 방향 길이 1.
    */
-  blast(pos: Vec2, faces: ReadonlyArray<{ x: number; y: number; dir: number }>) {
+  blast(faces: ReadonlyArray<{ x: number; y: number; dir: number; delay: number }>) {
     this.shake(0.22, 0.28);
     const n = faces.length;
     if (!n) return;
-    const SPEED = 20; // 타일/초: 접촉 지점에서 퍼지는 속도
-    const RISE = 0.14;
+    const RISE = 0.08; // 피해가 들어오는 순간 거의 다 솟아 있게 짧게
     const HOLD = 0.35;
     const FADE = 0.4;
-    const delays = faces.map((f) => Math.hypot(f.x - pos.x, f.y - pos.y) / SPEED);
-    const maxDelay = Math.min(1.4, Math.max(...delays));
+    const maxDelay = Math.max(...faces.map((f) => f.delay));
     const dur = maxDelay + RISE + HOLD + FADE;
     const bandMat = new THREE.MeshBasicMaterial({ color: PURPLE, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
     const edgeMat = new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
@@ -411,7 +409,7 @@ export class KariaFx {
       bandMat.opacity = 0.6 * (1 - fadeK);
       edgeMat.opacity = 0.95 * (1 - fadeK);
       for (let i = 0; i < n; i++) {
-        const local = time - delays[i]!;
+        const local = time - faces[i]!.delay;
         const rise = Math.min(1, Math.max(0, local / RISE));
         const ease = 1 - (1 - rise) * (1 - rise);
         const thick = ease * 1.5;

@@ -54,6 +54,8 @@ export interface RunOptions {
   setup?: (match: Match, dasher: Fighter, target: Fighter) => void;
   /** 매 서버 틱 전(쿨타임 지우기 등) */
   beforeServerTick?: (match: Match, me: Fighter) => void;
+  /** 화면 프레임마다(세션이 그리는 상태 확인용) */
+  onFrame?: (session: OnlineSession, serverTick: number) => void;
 }
 
 export interface RunResult {
@@ -209,6 +211,7 @@ export function runOnline(opts: RunOptions): RunResult {
       lastFrameMs = now;
       session.update(now / 1000, Math.min(0.1, dt));
       if (session.isStarted) {
+        opts.onFrame?.(session, match.sim.tick);
         const shown = lerpPos(shownPrev, shownCurr, alphaNow);
         const goal = shown;
         if (!camInit) {

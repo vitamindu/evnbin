@@ -211,7 +211,7 @@ export interface ShotSpec {
   /** Chainer Q: 바닥을 내리치는 사슬(반지름, 터지기까지 틱) */
   chainSlam?: { radius: number; delayTicks: number; chainDamage: number };
   /** shockwave(KARIA R) */
-  shockwave?: { width: number; speed: number; stunSec: number; bandThickness: number; maxHpDamage: number };
+  shockwave?: { width: number; speed: number; stunSec: number; bandThickness: number; blastSpeed: number; maxHpDamage: number };
   /** lob: 터진 자리에 남는 불길 웅덩이(ALEMBIC) */
   puddle?: { radius: number; duration: number; slow: number; dps: number };
   /** summon(TOTEM) */
@@ -493,6 +493,8 @@ export class Sim implements SimView {
   lobs: Lob[] = [];
   /** KARIA R 충격파 */
   shockwaves: Shockwave[] = [];
+  /** 벽을 따라 퍼지는 중인 KARIA 폭발(서버 안에서만 쓴다. 화면은 shockwaveBlast 이벤트의 delay로 그린다) */
+  wallBlasts: WallBlast[] = [];
   private nextId = 1;
   private events: SimEvent[] = [];
   /** 이번 틱에 부서진 벽(틱 끝에 wallsBroken 하나로 알린다) */
@@ -634,6 +636,7 @@ export class Sim implements SimView {
     if (!over) this.stepMines();
     if (this.souls.length) this.stepSouls();
     this.stepShockwaves();
+    this.stepWallBlasts();
     this.stepProjectiles();
     if (this.stings.length) this.stepStings();
     this.stepLobs();
@@ -959,6 +962,7 @@ export class Sim implements SimView {
     this.projectiles = [];
     this.lobs = [];
     this.shockwaves = [];
+    this.wallBlasts = [];
     this.zones = [];
     this.souls = [];
     this.stings = [];
@@ -2878,19 +2882,27 @@ export class Sim implements SimView {
 
   /**
    * 윤곽 폭발: 닿은 벽 tile이 속한 이어진 벽 덩어리(상하좌우)에서 걸을 수 있는 칸(바닥·수풀)과 맞닿은 모든 면에
-   * 두께 bandThickness짜리 띠를 만들고, 띠에 닿은 모든 적에게 한 번씩 피해(고정부는 레벨 배율, 최대 체력 비례분은 배율 없음)와 기절.
+   * 두께 bandThickness짜리 띠를 만든다. 띠는 충격파가 닿은 곳부터 blastSpeed로 퍼지며 솟고, 피해·기절은 stepWallBlasts가 그때그때 준다.
    * 지형은 부수지 않는다.
    */
   private blastAlongWall(w: Shockwave, tile: Vec2, point: Vec2) {
     const owner = this.getUnit(w.ownerId);
-    const sw = owner?.type === 'fighter' ? getFighter(owner.fighterId).super : getFighter('karia').super;
-    const params = sw.shockwave ?? getFighter('karia').super.shockwave!;
+    const own = owner?.type === 'fighter' ? getFighter(owner.fighterId).super : undefined;
+    const sw = own?.shockwave ? own : getFighter('karia').super;
+    const params = sw.shockwave!;
     const isWall = (x: number, y: number) => this.grid.blocksProjectile(x, y);
     const seen = new Set<number>();
     const key = (x: number, y: number) => y * 4096 + x;
     const queue: Vec2[] = [tile];
     seen.add(key(tile.x, tile.y));
-    const faces: Array<{ x: number; y: number; dir: number }> = [];
+    const faces: Array<{ x: number; y: number; dir: number; delay: number }> = [];
+    // 충격파 앞면(폭 전체)에서 잰 거리만큼 늦게 터진다: 앞면이 닿은 곳은 바로
+    const front = { x: w.pos.x + Math.cos(w.dir) * (SHOCKWAVE_DEPTH / 2), y: w.pos.y + Math.sin(w.dir) * (SHOCKWAVE_DEPTH / 2) };
+    const delayOf = (x: number, y: number) => {
+      const side = -(x - front.x) * Math.sin(w.dir) + (y - front.y) * Math.cos(w.dir);
+      const o = Math.max(-w.width / 2, Math.min(w.width / 2, side));
+      return Math.round((Math.hypot(x - front.x + Math.sin(w.dir) * o, y - front.y - Math.cos(w.dir) * o) / params.blastSpeed) * 100) / 100;
+    };
     const rects: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
     const T = params.bandThickness;
     const SIDES = [
@@ -2916,7 +2928,7 @@ export class Sim implements SimView {
         // 벽 표면 면(중앙 좌표)과 바깥으로 T만큼 뻗은 띠
         const sx = sd.dx > 0 ? c.x + 1 : sd.dx < 0 ? c.x : c.x + 0.5;
         const sy = sd.dy > 0 ? c.y + 1 : sd.dy < 0 ? c.y : c.y + 0.5;
-        faces.push({ x: sx, y: sy, dir: sd.dir });
+        faces.push({ x: sx, y: sy, dir: sd.dir, delay: delayOf(sx, sy) });
         rects.push(
           sd.dx !== 0
             ? { x0: Math.min(sx, sx + sd.dx * T), x1: Math.max(sx, sx + sd.dx * T), y0: c.y, y1: c.y + 1 }
@@ -2927,25 +2939,45 @@ export class Sim implements SimView {
     this.events.push({ type: 'shockwaveBlast', id: w.id, unitId: w.ownerId, pos: { ...point }, faces });
 
     const power = owner?.type === 'fighter' && owner.power && owner.power > 1 ? powerMult(owner.power) : 1;
-    const fixed = Math.round(sw.damage * power);
-    const stunUntil = this.tick + secToTicks(params.stunSec);
-    for (const u of this.units) {
-      if (!isHittable(u) || u.team === w.team) continue;
-      if (!rects.some((r) => circleOverlapsRect(u.pos, u.radius, r))) continue;
-      // 피해: 고정부(레벨 배율) + 최대 체력 비례분(배율 없음). 한 번의 피해로 합친다
-      this.damage(u, fixed + Math.round(u.maxHp * params.maxHpDamage), w.ownerId, true, undefined, false);
-      if (this.over) continue;
-      if (u.type === 'fighter') {
-        if (!u.alive || isUnstoppable(u)) continue;
+    this.wallBlasts.push({
+      ownerId: w.ownerId,
+      team: w.team,
+      fixed: Math.round(sw.damage * power),
+      maxHpDamage: params.maxHpDamage,
+      stunTicks: secToTicks(params.stunSec),
+      rects: rects.map((r, i) => ({ ...r, tick: this.tick + Math.round(faces[i]!.delay * TICK_RATE) })),
+      hit: new Set(),
+    });
+  }
+
+  /**
+   * 벽을 따라 퍼지는 폭발 한 틱: 불길이 막 솟는 띠(도착 틱부터 WALL_BLAST_TICKS)에 닿은 적이 그 순간 피해와 기절을 받는다.
+   * 화면의 띠도 같은 delay로 솟으므로 이펙트가 닿는 때와 피해가 들어오는 때가 같다. 한 폭발에 적마다 한 번.
+   */
+  private stepWallBlasts() {
+    if (this.over) this.wallBlasts = [];
+    if (!this.wallBlasts.length) return;
+    for (const b of this.wallBlasts) {
+      const live = b.rects.filter((r) => r.tick <= this.tick && this.tick < r.tick + WALL_BLAST_TICKS);
+      if (!live.length) continue;
+      const stunUntil = this.tick + b.stunTicks;
+      for (const u of this.units) {
+        if (!isHittable(u) || u.team === b.team || b.hit.has(u.id)) continue;
+        if (!live.some((r) => circleOverlapsRect(u.pos, u.radius, r))) continue;
+        b.hit.add(u.id);
+        // 피해: 고정부(레벨 배율) + 최대 체력 비례분(배율 없음). 한 번의 피해로 합친다
+        this.damage(u, b.fixed + Math.round(u.maxHp * b.maxHpDamage), b.ownerId, true, undefined, false);
+        if (this.over) return;
+        if (!u.alive || (u.type === 'fighter' && isUnstoppable(u))) continue;
         u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, stunUntil);
-        this.breakAction(u);
-        u.moving = false;
-        this.events.push({ type: 'stun', unitId: u.id, untilTick: stunUntil });
-      } else if (u.alive) {
-        u.stunnedUntilTick = Math.max(u.stunnedUntilTick ?? 0, stunUntil);
+        if (u.type === 'fighter') {
+          this.breakAction(u);
+          u.moving = false;
+        }
         this.events.push({ type: 'stun', unitId: u.id, untilTick: stunUntil });
       }
     }
+    this.wallBlasts = this.wallBlasts.filter((b) => b.rects.some((r) => this.tick < r.tick + WALL_BLAST_TICKS - 1));
   }
 
   /** 스킬 버튼: 키트에 맞는 스킬로 보낸다 */
@@ -6356,6 +6388,19 @@ export function probeHook(grid: Grid, from: Vec2, dir: number, range: number, r:
   }
   return { hit: true, point: at(hi), dest: resolveCircle(grid, at(stand), r) };
 }
+
+/** KARIA 벽 폭발: 퍼지는 중인 띠와 도착 틱 */
+interface WallBlast {
+  ownerId: EntityId;
+  team: Team;
+  fixed: number;
+  maxHpDamage: number;
+  stunTicks: number;
+  rects: Array<{ x0: number; y0: number; x1: number; y1: number; tick: number }>;
+  hit: Set<EntityId>;
+}
+/** 띠가 솟은 뒤 닿으면 맞는 시간(틱): 옆 띠로 넘어가는 틈으로 빠져나가지 못하게 조금 남긴다 */
+const WALL_BLAST_TICKS = 4;
 
 /** 충격파 몸통 두께(타일, 진행 방향) */
 const SHOCKWAVE_DEPTH = 0.5;

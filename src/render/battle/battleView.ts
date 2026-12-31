@@ -1261,7 +1261,7 @@ export class BattleView {
           this.karia.dashAfterimage(e.from, e.to, -Math.atan2(e.to.y - e.from.y, e.to.x - e.from.x));
           break;
         case 'shockwaveBlast':
-          this.karia.blast(e.pos, e.faces);
+          this.karia.blast(e.faces);
           break;
         case 'elementAbsorbed': {
           const v = this.units.get(e.unitId);
