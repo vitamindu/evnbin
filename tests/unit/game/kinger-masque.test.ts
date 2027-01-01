@@ -349,7 +349,7 @@ describe('MASQUE', () => {
     step(s, {}, 6);
     expect(s.me.ammo).toBe(4);
   });
-  it('일자 저격: 0.4초 뒤 관통, 3초 안에 우리 팀에게 맞은 적만 1.2초 속박, 벽에 막힌다', () => {
+  it('일자 저격: 0.4초 뒤 관통, 3초 안에 우리 팀에게 맞은 적만 1.2초 속박, 벽도 꿰뚫는다', () => {
     const s = scene('masque', [[7, 7.5], [10, 7.5]]);
     s.foes[1]!.hp -= 0;
     (s.sim as unknown as { hurtTick: Map<number, number> }).hurtTick.set(s.foes[1]!.id, s.sim.tick);
@@ -364,7 +364,7 @@ describe('MASQUE', () => {
     const w = scene('masque', [[7, 7.5]], { walls: [[5, 6], [5, 7], [5, 8]] });
     step(w, { skill: { aim: right } });
     step(w, {}, 20);
-    expect(lost(w.foe)).toBe(0);
+    expect(lost(w.foe)).toBe(400);
   });
   it('궁극기: 제자리에서 네 발, 마지막 발은 잃은 체력 비례, 부채꼴 밖으로는 못 쏜다', () => {
     const s = scene('masque', [[13, 7.5]]);

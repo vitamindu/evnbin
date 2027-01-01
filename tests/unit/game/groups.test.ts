@@ -37,20 +37,20 @@ describe('파이터 분류(탱커·딜러·인파이터·서포터·암살자)',
     expect(hasMobilitySkill(f('tuner'))).toBe(false);
   });
 
-  it('분류별 목록(파이터 44명: KINGER·MASQUE·BOBBIN·TREMOR·KILN·BELLOWS·BEACON·COG 추가)', () => {
+  it('분류별 목록(파이터 49명: SKID·GAVEL·BLOT·BAIT·FOLIO·KINGER·MASQUE·BOBBIN·TREMOR·KILN·BELLOWS·BEACON·COG 추가)', () => {
     const by = (g: string) => FIGHTERS.filter((f) => f.group === g).map((f) => f.id);
     expect(by('tank')).toEqual(['boulder', 'grizzle', 'bastion', 'cask', 'tremor', 'kettle']);
-    expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare', 'mite', 'arcade', 'mortar', 'boomer', 'mist', 'flint', 'parcel', 'kiln', 'beacon', 'cog', 'bobbin', 'masque', 'sizzle']);
-    expect(by('fighter')).toEqual(['rivet', 'chainer', 'velika', 'slugger']); // CHAINER는 패치로 암살자에서 인파이터로, VELIKA는 새 인파이터(결투사형)
+    expect(by('dealer')).toEqual(['volley', 'hinako', 'fuse', 'shard', 'prism', 'totem', 'orbit', 'alembic', 'spark', 'snare', 'mite', 'arcade', 'mortar', 'boomer', 'mist', 'flint', 'parcel', 'kiln', 'beacon', 'cog', 'bobbin', 'masque', 'sizzle', 'gavel', 'blot', 'folio']);
+    expect(by('fighter')).toEqual(['rivet', 'chainer', 'velika', 'slugger', 'skid']); // CHAINER는 패치로 암살자에서 인파이터로, VELIKA는 새 인파이터(결투사형)
     expect(by('support')).toEqual(['tuner', 'dune', 'volta', 'bellows', 'doze', 'hive', 'rally']);
-    expect(by('assassin')).toEqual(['reaper', 'fister', 'karia', 'kinger']);
-    expect(FIGHTERS).toHaveLength(44);
-    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(44);
+    expect(by('assassin')).toEqual(['reaper', 'fister', 'karia', 'kinger', 'bait']);
+    expect(FIGHTERS).toHaveLength(49);
+    expect(new Set(FIGHTERS.map((f) => f.id)).size).toBe(49);
   });
 
   it('암살자는 이동기가 있고, 근접으로 처치하는 파이터다(REAPER·FISTER·KARIA)', () => {
     const ids = FIGHTERS.filter((f) => f.group === 'assassin').map((f) => f.id);
-    expect(ids).toEqual(['reaper', 'fister', 'karia', 'kinger']);
+    expect(ids).toEqual(['reaper', 'fister', 'karia', 'kinger', 'bait']);
     for (const f of FIGHTERS) if (f.group === 'assassin') expect(hasMobilitySkill(f), f.id).toBe(true);
     // 돌진 궁극기가 있어도 탱커(BOULDER·BASTION)는 암살자가 아니다
   });

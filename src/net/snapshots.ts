@@ -183,7 +183,7 @@ function fromSnap(s: BufferedSnap, tick: number): NetSimView {
 
 /** VELIKA 끌려가기·E2 돌진·R 도약은 한 snap 사이에 2칸을 넘게 갈 수 있다(순간이동이 아니라 보간한다) */
 function isLongMove(a: Fighter['action'] | undefined): boolean {
-  return !!a && (a.kind === 'pull' || a.kind === 'hookDash' || a.kind === 'cageLeap');
+  return !!a && (a.kind === 'pull' || a.kind === 'hookDash' || a.kind === 'cageLeap' || a.kind === 'reel');
 }
 
 function interpolate(a: BufferedSnap, b: BufferedSnap, t: number): NetSimView {

@@ -22,18 +22,18 @@ interface Fx {
 /** 던지는 병 종류 */
 export type BottleKind = 'oil' | 'honey' | 'drink';
 
-const ring = (r0: number, r1: number, seg = 48) => new THREE.RingGeometry(r0, r1, seg).rotateX(-Math.PI / 2);
-const disc = (r: number, seg = 40) => new THREE.CircleGeometry(r, seg).rotateX(-Math.PI / 2);
-const flatMat = (color: THREE.ColorRepresentation, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
-const pale = (color: string, k: number) => new THREE.Color(color).lerp(new THREE.Color('#ffffff'), k);
+export const ring = (r0: number, r1: number, seg = 48) => new THREE.RingGeometry(r0, r1, seg).rotateX(-Math.PI / 2);
+export const disc = (r: number, seg = 40) => new THREE.CircleGeometry(r, seg).rotateX(-Math.PI / 2);
+export const flatMat = (color: THREE.ColorRepresentation, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+export const pale = (color: string, k: number) => new THREE.Color(color).lerp(new THREE.Color('#ffffff'), k);
 const RISE = new THREE.Vector3();
 /** 씨앗이 같으면 늘 같은 0~1 값(다시 그려도 모양이 바뀌지 않게) */
-const rnd = (n: number) => {
+export const rnd = (n: number) => {
   const s = Math.sin(n * 127.1 + 3.7) * 43758.5453;
   return s - Math.floor(s);
 };
 
-function drop(o: THREE.Object3D) {
+export function drop(o: THREE.Object3D) {
   o.traverse((c) => {
     const m = c as THREE.Mesh;
     if (!m.isMesh) return;
@@ -45,7 +45,7 @@ function drop(o: THREE.Object3D) {
 }
 
 /** 울퉁불퉁한 웅덩이 모양(가장자리는 판정 반지름을 넘지 않는다) */
-function blob(radius: number, seed: number): THREE.ShapeGeometry {
+export function blob(radius: number, seed: number): THREE.ShapeGeometry {
   const pts: THREE.Vector2[] = [];
   const n = 14;
   for (let i = 0; i < n; i++) {
@@ -94,7 +94,6 @@ export class KitchenFx {
     if (p.isSuper) return null;
     if (ownerId === 'doze') return { obj: this.cotton(color, p.radius), lift: 0.65 };
     if (ownerId === 'hive') return { obj: this.bee(color, p.radius), lift: 0.8 };
-    if (ownerId === 'kettle') return { obj: this.wave(color, p.radius), lift: 0.05 };
     if (ownerId === 'rally') return { obj: this.pingPong(color, p.radius), lift: 0.6 };
     return null;
   }
@@ -155,45 +154,6 @@ export class KitchenFx {
     });
   }
 
-  /** KETTLE 끓는 물결: 바닥을 타는 초승달 파도. 폭 = 맞히는 폭 */
-  private wave(color: string, r: number): THREE.Group {
-    const g = new THREE.Group();
-    const arc = (r0: number, r1: number, y: number, mat: THREE.Material) => {
-      const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 28, 1, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2), mat);
-      m.position.y = y;
-      g.add(m);
-      return m;
-    };
-    arc(r * 0.2, r, 0.03, flatMat(color, 0.5));
-    // 서 있는 물마루
-    const crest = part(new THREE.TorusGeometry(r * 0.82, r * 0.2, 10, 26, Math.PI).rotateX(Math.PI / 2).rotateY(Math.PI / 2).scale(1, 1.5, 1), toon(color));
-    crest.position.y = r * 0.22;
-    g.add(crest);
-    const foam: THREE.Mesh[] = [];
-    for (let i = 0; i < 7; i++) {
-      const a = -Math.PI / 2 + ((i + 0.5) / 7) * Math.PI;
-      const f = part(new THREE.SphereGeometry(r * 0.15, 10, 8), toon('#ffffff'), { outline: false });
-      f.position.set(Math.cos(a) * r * 0.85, r * 0.5, Math.sin(a) * r * 0.85);
-      foam.push(f);
-      g.add(f);
-    }
-    const steam: THREE.Mesh[] = [];
-    for (let i = 0; i < 4; i++) {
-      const s = new THREE.Mesh(new THREE.SphereGeometry(r * 0.3, 10, 8), flatMat('#ffffff', 0.4));
-      steam.push(s);
-      g.add(s);
-    }
-    return this.own(g, (t) => {
-      foam.forEach((f, i) => (f.position.y = r * (0.5 + 0.14 * Math.sin(t * 16 + i * 1.7))));
-      steam.forEach((s, i) => {
-        const k = (t * 1.8 + i / 4) % 1;
-        s.position.set(-r * (0.2 + k * 1.3), r * (0.5 + k * 1.1), (rnd(i) - 0.5) * r * 1.4);
-        s.scale.setScalar(0.5 + k);
-        (s.material as THREE.MeshBasicMaterial).opacity = 0.4 * (1 - k);
-      });
-    });
-  }
-
   /** RALLY 탁구공: 팀 색 공에 흰 이음매, 짧은 잔상 */
   private pingPong(color: string, r: number): THREE.Group {
     const g = new THREE.Group();
@@ -211,22 +171,30 @@ export class KitchenFx {
 
   // ───────────── SIZZLE 불길 ─────────────
 
-  /** 불길: 판정과 같은 폭·길이의 팀 색 띠 위로 불덩이가 흘러간다. reach = 지금 닿는 거리 */
-  flame(id: EntityId, pos: Vec2, dir: number, reach: number, width: number, color: string, t: number) {
-    const N = 26;
+  /**
+   * 불길: 판정과 같은 부채꼴(팀 색) 위로 불덩이가 퍼져 나간다.
+   * reaches = 왼쪽 끝에서 오른쪽 끝까지 고르게 나눈 방향마다 지금 닿는 거리(벽에서 끊긴다)
+   */
+  flame(id: EntityId, pos: Vec2, dir: number, reaches: readonly number[], arc: number, color: string, t: number) {
+    const N = 34;
+    const n = reaches.length;
     const g = this.hold(`flame:${id}`, pos, () => {
       const m = new THREE.Group();
-      const shape = new THREE.Mesh(new THREE.PlaneGeometry(1, width).rotateX(-Math.PI / 2).translate(0.5, 0, 0), flatMat(color, 0.34));
-      shape.name = 'band';
-      shape.position.y = 0.06;
-      m.add(shape);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((n + 1) * 3), 3));
+      geo.setIndex(Array.from({ length: n - 1 }, (_, i) => [0, i + 2, i + 1]).flat());
+      const fan = new THREE.Mesh(geo, flatMat(color, 0.34));
+      fan.name = 'band';
+      fan.frustumCulled = false;
+      fan.position.y = 0.06;
+      m.add(fan);
       for (let i = 0; i < N; i++) {
         const puff = new THREE.Group();
         puff.name = 'puff';
         // 팀 색 겉불 + 노란 속불
-        puff.add(new THREE.Mesh(new THREE.SphereGeometry(width * (0.4 + 0.12 * rnd(i + 5)), 12, 10), flatMat(color, 0.4)));
-        const core = new THREE.Mesh(new THREE.SphereGeometry(width * (0.18 + 0.14 * rnd(i)), 10, 8).scale(1.7, 0.8, 0.8), flatMat(i % 3 ? FIRE : EMBER, 0.85));
-        core.position.y = width * 0.12;
+        puff.add(new THREE.Mesh(new THREE.SphereGeometry(0.4 + 0.12 * rnd(i + 5), 12, 10), flatMat(color, 0.36)));
+        const core = new THREE.Mesh(new THREE.SphereGeometry(0.18 + 0.14 * rnd(i), 10, 8).scale(1.7, 0.8, 0.8), flatMat(i % 3 ? FIRE : EMBER, 0.85));
+        core.position.y = 0.12;
         core.renderOrder = 1 + (i % 3 ? 0 : 1);
         puff.add(core);
         m.add(puff);
@@ -234,21 +202,73 @@ export class KitchenFx {
       return m;
     });
     g.rotation.y = -dir;
-    g.getObjectByName('band')!.scale.x = Math.max(0.05, reach);
+    const at = (g.getObjectByName('band') as THREE.Mesh).geometry.attributes.position as THREE.BufferAttribute;
+    reaches.forEach((r, i) => {
+      const a = (i / (n - 1) - 0.5) * arc;
+      at.setXYZ(i + 1, Math.cos(a) * r, 0, Math.sin(a) * r);
+    });
+    at.needsUpdate = true;
     let i = 0;
     for (const c of g.children) {
       if (c.name !== 'puff') continue;
-      const k = (t * 2.6 + rnd(i + 40)) % 1;
-      const x = 0.35 + (Math.max(0.4, reach) - 0.35) * k;
-      const s = 0.45 + 0.55 * Math.min(1, k * 2.2);
-      c.position.set(x, 0.62 + 0.12 * Math.sin(t * 11 + i * 2.3), (rnd(i) - 0.5) * width * 0.65 * (0.3 + 0.7 * k));
+      const lane = (i * 0.618) % 1;
+      const a = (lane - 0.5) * arc * 0.86;
+      const reach = Math.max(0.4, reaches[Math.round(lane * (n - 1))]!);
+      const k = (t * 1.7 + rnd(i + 40)) % 1;
+      const r = 0.3 + (reach - 0.3) * k;
+      const s = 0.35 + 0.17 * r;
+      c.position.set(Math.cos(a) * r, 0.62 + 0.12 * Math.sin(t * 11 + i * 2.3), Math.sin(a) * r);
+      c.rotation.y = -a;
       c.scale.setScalar(s * (k > 0.85 ? 1 - (k - 0.85) * 3 : 1));
       i++;
     }
   }
 
-  /** 발밑 게이지 호(SIZZLE 연료, KETTLE 온도). k = 0~1 */
-  gauge(id: EntityId, pos: Vec2, k: number, color: string, full: boolean, t: number) {
+  /** KETTLE 끼얹기: 쏘는 순간 판정 범위 전체가 끓는 물로 덮인다. reach = 벽까지의 거리 */
+  scald(pos: Vec2, dir: number, reach: number, width: number, color: string, hot: number) {
+    const g = new THREE.Group();
+    g.position.set(pos.x, 0, pos.y);
+    g.rotation.y = -dir;
+    const fillM = flatMat(color, 0.6);
+    const edgeM = flatMat(color, 0.95);
+    const box = (w: number, d: number, x: number, z: number, m: THREE.Material, y: number) => {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m);
+      p.position.set(x, y, z);
+      g.add(p);
+    };
+    box(reach, width, reach / 2, 0, fillM, 0.06);
+    for (const s of [-1, 1]) box(reach, 0.08, reach / 2, s * (width / 2 - 0.04), edgeM, 0.07);
+    box(0.08, width, reach - 0.04, 0, edgeM, 0.07);
+    const foam: THREE.Mesh[] = [];
+    const steam: THREE.Mesh[] = [];
+    for (let i = 0; i < 16; i++) {
+      const f = part(new THREE.SphereGeometry(0.11 + 0.1 * rnd(i), 10, 8), toon(i % 3 ? color : '#ffffff'), { outline: false });
+      f.position.set(reach * ((i + 0.5) / 16), 0, (rnd(i + 3) - 0.5) * width * 0.85);
+      foam.push(f);
+      g.add(f);
+      if (i % 2) continue;
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), flatMat(hot > 0.5 && i % 4 === 0 ? '#ffd2bd' : '#ffffff', 0.5));
+      s.position.copy(f.position);
+      steam.push(s);
+      g.add(s);
+    }
+    this.add(g, 0.42, (k) => {
+      fillM.opacity = 0.6 * (1 - k);
+      edgeM.opacity = 0.95 * (1 - k);
+      foam.forEach((f, i) => {
+        f.position.y = 0.1 + (2 + rnd(i)) * k * (1 - k) * 1.6;
+        f.scale.setScalar(Math.max(0.01, 1 - k * k));
+      });
+      steam.forEach((s, i) => {
+        s.position.y = 0.3 + 1.3 * k;
+        s.scale.setScalar(0.6 + 1.2 * k + 0.2 * rnd(i));
+        (s.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - k);
+      });
+    });
+  }
+
+  /** 발밑 게이지 호(SIZZLE 연료, KETTLE 분노). k = 0~1, cells가 있으면 그만큼 칸을 나눈다 */
+  gauge(id: EntityId, pos: Vec2, k: number, color: string, full: boolean, t: number, cells = 0) {
     const q = Math.round(Math.max(0, Math.min(1, k)) * 40) / 40;
     const g = this.hold(`gauge:${id}`, pos, () => {
       const m = new THREE.Group();
@@ -259,6 +279,11 @@ export class KitchenFx {
       fill.name = 'fill';
       m.userData.q = -1;
       m.add(back, fill);
+      for (let i = 0; i < cells; i++) {
+        const gap = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.07).rotateX(-Math.PI / 2).translate(0.86, 0.045, 0), flatMat('#1a1530', 1));
+        gap.rotation.y = Math.PI / 2 + (i * Math.PI * 2) / cells;
+        m.add(gap);
+      }
       return m;
     });
     const fill = g.getObjectByName('fill') as THREE.Mesh;

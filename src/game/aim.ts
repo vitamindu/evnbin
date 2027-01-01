@@ -67,13 +67,13 @@ export function resolveAim(sim: AimWorld, shooter: Unit, aim: Aim, range: number
 }
 
 /** shooter 팀에게 보이는(수풀 규칙) 맞힐 수 있는 적 중 가장 가까운 유닛. 거리 제한·시야 조건 없음 */
-export function nearestVisibleEnemy(sim: SimView, shooter: Unit): Unit | null {
+export function nearestVisibleEnemy(sim: SimView, shooter: Unit, ok: (u: Unit) => boolean = () => true): Unit | null {
   let best: Unit | null = null;
   let bestD = Infinity;
   for (const u of sim.units) {
     if (!isHittable(u) || u.team === shooter.team) continue;
     const d = Math.hypot(u.pos.x - shooter.pos.x, u.pos.y - shooter.pos.y);
-    if (d >= bestD || !isVisibleTo(sim, u, shooter.team)) continue;
+    if (d >= bestD || !isVisibleTo(sim, u, shooter.team) || !ok(u)) continue;
     best = u;
     bestD = d;
   }

@@ -65,6 +65,27 @@ describe.each([40, 100])('단방향 지연 %ims', (latencyMs) => {
     expect(maxStep(r.frames.filter((f) => f.ms > 1300))).toBeLessThan(0.12);
   });
 
+  it('BAIT: 바늘이 걸린 적 앞까지 날아가는 동안 튀지 않고 서버와 같은 곳에 선다', () => {
+    const { spot, dir } = openRun(8);
+    const r = runOnline({
+      fighter: 'bait', latencyMs, durationMs: 2600,
+      script: [{ atMs: 800, type: 'super', aim: { x: Math.cos(dir), y: Math.sin(dir) } }],
+      setup: (_m, me) => {
+        me.pos = { ...spot };
+        me.superCharge = 1;
+      },
+      beforeServerTick: (m, _me) => {
+        const foe = m.sim.units.find((u: any) => u.type === 'fighter' && u.team !== m.sim.units[0]!.team)!;
+        foe.pos = { x: spot.x + Math.cos(dir) * 5.5, y: spot.y + Math.sin(dir) * 5.5 };
+      },
+    });
+    const me = r.match.sim.units[0]!;
+    const last = r.frames.at(-1)!;
+    expect(Math.hypot(me.pos.x - spot.x, me.pos.y - spot.y)).toBeGreaterThan(4);
+    expect(Math.hypot(last.shown.x - me.pos.x, last.shown.y - me.pos.y)).toBeLessThan(0.05);
+    expect(maxStep(r.frames.filter((f) => f.ms > 300))).toBeLessThan(0.7);
+  });
+
   it('도약은 뒤로 튀지 않고 도착한 곳에 선다', () => {
     const { spot, dir } = openRun(5);
     const c = Math.cos(dir);

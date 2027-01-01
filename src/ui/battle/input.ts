@@ -1,7 +1,7 @@
 import type { BattleLike } from '../../battle/types';
 import { getFighter, hasSkillButton } from '../../data/fighters';
 import { EVOLUTION_ABILITY } from '../../data/evolution';
-import { attackDefOf, effectiveAttackRange, effectiveRange, effectiveSkillCooldown, superUsable } from '../../game/evolution';
+import { rageStacks, attackDefOf, effectiveAttackRange, effectiveRange, effectiveSkillCooldown, superUsable } from '../../game/evolution';
 import type { Vec2 } from '../../game/types';
 import type { UiMetrics } from './metrics';
 import { AimStickView, MoveStickView, STICK_R } from './sticks';
@@ -152,6 +152,7 @@ export class BattleInput {
     const p = s.player;
     // BEACON: 새를 조종하는 동안 궁극기 버튼은 '터뜨리기'(누르는 순간 폭발), 링은 남은 조종 시간
     this.superStick.setCharge(superUsable(p) ? 1 : p.superCharge);
+    this.superStick.setStock(p.fighterId === 'skid' && p.evolved && !p.copiedSuperId ? [p.superCharge, p.superStock ?? 0] : null);
     this.syncHold();
     const skillBtn = hasSkillButton(getFighter(p.fighterId)) && s.state.ball?.carrierId !== s.playerId;
     this.skillStick.el.hidden = !skillBtn;
@@ -201,14 +202,14 @@ export class BattleInput {
       const stage = p.fighterId === 'cog' && p.alive ? p.cogStage ?? 0 : 0;
       // MASQUE(와 그 모습을 빼앗은 KINGER): 네 칸 링, 다음이 네 번째 탄이면 READY
       const act = attackDefOf(p).attack.fourth && p.alive ? (p.ammo < 1 ? 0 : p.maxAmmo - Math.floor(p.ammo) + 1) : 0;
-      // SIZZLE 연료·KETTLE 온도(빼앗은 KINGER도): 버튼 둘레 링
+      // SIZZLE 연료·KETTLE 분노 다섯 칸(빼앗은 KINGER도): 버튼 둘레 링
       const basic = attackDefOf(p).attack;
       const fuel = !!basic.flame && p.alive;
       const heat = !!basic.heat && p.alive;
-      const hotK = (p.heat ?? 0) / 100;
+      const hotK = rageStacks(p.heat) / (basic.heat?.stages ?? 5);
       this.attackStick.el.classList.toggle('is-fuel', fuel);
       this.attackStick.el.classList.toggle('is-heat', heat);
-      this.attackStick.el.classList.toggle('is-cog', stage > 0 || act > 0);
+      this.attackStick.setCells(heat ? basic.heat!.stages : act > 0 ? 4 : stage > 0 ? 3 : 0);
       this.attackStick.el.classList.toggle('is-fourth', act === 4);
       this.attackStick.setHeavy(heavy || smash || hot || stage > 0 || act > 0 || fuel || heat, fuel ? p.ammo / p.maxAmmo : heat ? hotK : act > 0 ? act / 4 : stage > 0 ? stage / getFighter('cog').super.upgrade!.max : hot ? 1 : smash ? sk : k, act === 4 || hot || (heat && hotK >= 1) || (smash ? !!p.smashReady : heavy && !!p.heavyRocketReady));
     }

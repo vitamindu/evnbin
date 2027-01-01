@@ -27,6 +27,8 @@ import { EvolveFx } from './evolveFx';
 import { WorkshopFx } from './workshopFx';
 import { ThroneFx } from './throneFx';
 import { KitchenFx, type BottleKind } from './kitchenFx';
+import { attackDefOf, rageStacks } from '../../game/evolution';
+import { TroupeFx } from './troupeFx';
 import { nextPrev } from './tickInterp';
 import { Sim, absorbElement, probeHook } from '../../game/sim';
 import { BALL_FRICTION, BALL_KICK_SPEED, BALL_POWER_KICK_SPEED, BALL_STOP_SPEED, CHAIN_HAND_SPREAD, CHAIN_SLAM_MIN_DIST, LOB_MIN_DIST, PROJECTILE_RADIUS, ZONE_MIN_DIST } from '../../game/rules';
@@ -59,10 +61,15 @@ interface UnitVisual {
 
 /** BOULDER 물 위 이동 연출 시간(초) */
 const GLIDE_SEC = 0.25;
+/** SIZZLE 불길 부채꼴을 나누는 방향 수(벽에서 끊기는 모양) */
+const FLAME_RAYS = 13;
 
 interface ShotVisual {
   /** WorkshopFx가 만든 투사체(매 프레임 animateShot) */
   shop?: true;
+  /** BAIT 낚싯바늘: 쏜 사람 손에서 바늘까지 줄을 그린다 */
+  ropeOf?: EntityId;
+  ropeColor?: string;
   obj: THREE.Group;
   prev: Vec2;
   curr: Vec2;
@@ -193,7 +200,7 @@ export class BattleView {
   private readonly map: MapRenderer;
   private readonly units = new Map<EntityId, UnitVisual>();
   private readonly shots = new Map<EntityId, ShotVisual>();
-  private readonly lobs = new Map<EntityId, { shell: THREE.Mesh; marker: THREE.Mesh; from: Vec2; to: Vec2; start: number; end: number; land?: number; slam?: boolean; chains?: ChainPath[]; ownerId?: EntityId; color?: string; radius?: number; flask?: boolean; fx?: LobFx }>();
+  private readonly lobs = new Map<EntityId, { shell: THREE.Mesh; marker: THREE.Mesh; from: Vec2; to: Vec2; start: number; end: number; land?: number; slam?: boolean; chains?: ChainPath[]; ownerId?: EntityId; color?: string; radius?: number; flask?: boolean; /** BLOT 잉크: 붙은 적(stuck)을 따라다닌다 */ ink?: { color: string; radius: number }; stuck?: EntityId; fx?: LobFx }>();
   private readonly nfx: NewFighterFx;
   /** TUNER·BASTION·SPARK 이펙트 */
   private readonly nfx3: NewFighterFx3;
@@ -207,6 +214,8 @@ export class BattleView {
   private readonly shop: WorkshopFx;
   /** SIZZLE·DOZE·HIVE·KETTLE·RALLY 이펙트 */
   private readonly kitchen: KitchenFx;
+  /** SKID·GAVEL·BLOT·BAIT·FOLIO 이펙트 */
+  private readonly troupe: TroupeFx;
   /** KINGER·MASQUE 이펙트 */
   private readonly throne: ThroneFx;
   /** 흙구슬·등불 새 투사체 id → 터질 때 이펙트 */
@@ -238,7 +247,7 @@ export class BattleView {
   /** 이끼 충격파 탄 id → 팀 색·진행 방향(끝나는 자리 이펙트에 쓴다) */
   private readonly mossShots = new Map<EntityId, { color: string; dir: number }>();
   /** ALEMBIC·ORBIT 특수 폭발(터질 때 일반 링 대신 전용 폭발을 그린다): 위치 → 종류 */
-  private readonly blastQueue: { x: number; y: number; kind: 'flask' | 'strike' | 'clay' | 'bird' | BottleKind; color: string; big: boolean; age: number; thunder?: boolean }[] = [];
+  private readonly blastQueue: { x: number; y: number; kind: 'flask' | 'strike' | 'clay' | 'bird' | 'ink' | BottleKind; /** BLOT 잉크의 폭발 반지름(붙은 적을 따라 움직여 위치를 느슨하게 찾는다) */ ink?: number; color: string; big: boolean; age: number; thunder?: boolean }[] = [];
   private readonly firePools = new Map<EntityId, FirePool>();
   private readonly chainMats = new Map<string, THREE.MeshBasicMaterial>();
   private effects: Effect[] = [];
@@ -366,6 +375,7 @@ export class BattleView {
     this.arcade = new ArcadeFx(this.scene);
     this.shop = new WorkshopFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.kitchen = new KitchenFx(this.scene);
+    this.troupe = new TroupeFx(this.scene);
     this.throne = new ThroneFx(this.scene, (a, d) => this.shakeCamera(a, d));
     this.aimRoot.add(this.velika.aimGroup);
     this.evo = new EvolveFx(this.scene, (id) => { const r = this.units.get(id)?.model.root.position; return r ? { x: r.x, y: r.z } : undefined; }, (a, d) => this.shakeCamera(a, d));
@@ -485,7 +495,7 @@ export class BattleView {
         // FLINT 평타: 날카로운 부싯돌 불똥 쐐기 탄(달궈진 탄은 과열 링 추가, 팀 색 규칙 준수)
         const isFlint = !p.isSuper && !p.wobble && owner?.type === 'fighter' && owner.fighterId === 'flint';
         const ownerFighter = owner?.type === 'fighter' ? owner.fighterId : undefined;
-        const own = this.throne.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.kitchen.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.shop.buildShot(p, this.shotColor(owner), ownerFighter);
+        const own = this.throne.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.troupe.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.kitchen.buildShot(p, this.shotColor(owner), ownerFighter) ?? this.shop.buildShot(p, this.shotColor(owner), ownerFighter);
         if (own && (p.clay || p.bird)) this.burstShots.set(p.id, { kind: p.bird ? 'bird' : 'clay', color: this.shotColor(owner) });
         const obj = own
           ? own.obj
@@ -521,7 +531,7 @@ export class BattleView {
           ? this.karia.buildRingShot(p.element ? ELEMENT_COLOR[p.element] : this.shotColor(owner))
           : skinChain ? new THREE.Group() : isChainShot ? this.buildChainHead(owner) : fxSuper ? this.buildFxShot(owner, fxSuper) : this.buildShot(owner, p.isSuper, this.isPeaShot(owner, p.isSuper) || this.isPrismShot(owner, p.isSuper));
         obj.rotation.y = isFan ? -p.fan!.dir : -Math.atan2(p.vel.y, p.vel.x);
-        if (p.boomerang) obj.scale.setScalar(p.radius / 0.18); // 곡괭이는 맞히는 크기에 맞춰 키운다
+        if (p.boomerang && !own) obj.scale.setScalar(p.radius / 0.18); // 곡괭이는 맞히는 크기에 맞춰 키운다
         // 넓은 탄(REAPER 궁극기 등): 판정 반지름에 맞춰 키운다(링 탄은 처음부터 실제 크기)
         const base = p.isSuper ? 0.24 : 0.18;
         // 기본 반지름과 다르면 맞는 크기에 맞춰 키우거나 줄인다(VOLLEY·PRISM처럼 작아진 탄도 보이는 크기가 줄어든다). 콩알(산탄)은 그대로
@@ -536,7 +546,7 @@ export class BattleView {
           if (ab) ab.position.x = -(ARROW_TIP - p.radius);
         }
         this.scene.add(obj);
-        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(own ? { shop: true as const, lift: own.lift } : {}), ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
+        s = { obj, prev: { ...p.pos }, curr: { ...p.pos }, ...(own ? { shop: true as const, lift: own.lift } : {}), ...(p.reel ? { ropeOf: p.ownerId, ropeColor: this.shotColor(owner) } : {}), ...(ringShot ? { lift: 0.74 } : {}), ...(isRocket ? { rocket: { last: null } } : {}), ...(isSpear ? { thunder: true as const } : {}), ...(isEmber ? { ember: { last: null, dir: Math.atan2(p.vel.y, p.vel.x), color: this.shotColor(owner), big: !!p.isSuper } } : {}), ...(isFan ? { lift: 0.06, fan: { origin: { ...p.fan!.origin }, range: p.fan!.range } } : {}), ...(isDisc ? { lift: 0.06 } : {}), ...(isMoss ? { moss: { origin: { ...p.pos }, last: null } } : {}), ...(isOrb ? { orb: { last: null, color: this.shotColor(owner), small: sentryShot } } : {}) };
         if (isBeam) {
           this.beamShots.set(p.id, this.shotColor(owner));
           this.arcade.muzzle(p.pos, Math.atan2(p.vel.y, p.vel.x), this.shotColor(owner));
@@ -570,6 +580,8 @@ export class BattleView {
       } else {
         s.prev = s.curr;
         s.curr = { ...p.pos };
+        // 돌아오는 책장은 나는 쪽을 본다
+        if (p.boomerang?.page) s.obj.rotation.y = -Math.atan2(p.vel.y, p.vel.x);
       }
       if (p.bouncedBoost || p.heavyRocket) this.evo.syncShot(s.obj, p, this.shotColor(sim.getUnit(p.ownerId)));
     }
@@ -618,6 +630,7 @@ export class BattleView {
         this.dropZone(drawn);
         this.zones.delete(z.id);
       }
+      if (drawn && z.look === 'trail') this.troupe.syncTrail(drawn, z);
       if (this.zones.has(z.id) || this.firePools.has(z.id)) continue;
       if (z.fire) {
         // Zone.fire: ALEMBIC(소유자 fighterId)은 독 웅덩이, ORBIT 로켓 구역은 불꽃 원(둘 다 테두리만 팀 색)
@@ -637,7 +650,7 @@ export class BattleView {
       }
       if (z.look) {
         const tc = z.team === myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!;
-        const g = z.gust ? this.buildGust(z, tc) : z.look === 'oil' || z.look === 'cloud' || z.look === 'drink' ? this.kitchen.buildZone(z, tc) : this.buildSpecialZone(z.look as 'aura' | 'storm', z.radius, tc);
+        const g = z.gust ? this.buildGust(z, tc) : z.look === 'trail' ? this.troupe.buildTrail(z, tc) : z.look === 'oil' || z.look === 'cloud' || z.look === 'drink' ? this.kitchen.buildZone(z, tc) : this.buildSpecialZone(z.look as 'aura' | 'storm', z.radius, tc);
         g.position.set(z.pos.x, 0, z.pos.y);
         g.userData.lit = !!z.lit;
         if (z.followOwner) g.userData.followId = z.ownerId;
@@ -700,7 +713,15 @@ export class BattleView {
     const lobSeen = new Set<EntityId>();
     for (const l of sim.lobs) {
       lobSeen.add(l.id);
-      if (!this.lobs.has(l.id)) {
+      const known = this.lobs.get(l.id);
+      if (known?.ink) {
+        // 적에게 붙은 잉크는 그 적을 따라다닌다
+        known.to = l.to;
+        known.stuck = l.stuckTo;
+        known.land = l.landTick;
+        known.end = l.endTick;
+      }
+      if (!known) {
         const owner = this.lookOf(sim.getUnit(l.ownerId));
         const baseColor = this.shotColor(owner);
         if (l.strike) {
@@ -726,11 +747,14 @@ export class BattleView {
           continue;
         }
         const flask = !!l.puddle || !!l.battery;
+        const ink = !!l.stick || !!l.splits || !!l.droplet;
         const bottle: BottleKind | null = l.oil ? 'oil' : l.honey ? 'honey' : l.drink ? 'drink' : null;
         let shell: THREE.Mesh;
         if (bottle) {
           shell = this.kitchen.buildBottle(bottle, baseColor);
           this.blastQueue.push({ x: l.to.x, y: l.to.y, kind: bottle, color: baseColor, big: false, age: 0 });
+        } else if (ink) {
+          shell = this.troupe.buildInk(l, baseColor);
         } else if (l.parcel) {
           shell = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.28), new THREE.MeshToonMaterial({ color: baseColor }));
         } else if (flask) {
@@ -757,7 +781,7 @@ export class BattleView {
         // 사슬 내려치기는 폭탄이 아니라 공격이라 경고 원도 팀 색(우리 파랑 / 상대 빨강)
         const marker = new THREE.Mesh(
           new THREE.RingGeometry(Math.max(0.1, l.aoeRadius - 0.08), l.aoeRadius, 40),
-          new THREE.MeshBasicMaterial({ color: l.slam || flask || bottle || l.parcel || l.clay ? baseColor : '#ff5a5a', transparent: true, opacity: 0.55, depthWrite: false }),
+          new THREE.MeshBasicMaterial({ color: l.slam || flask || bottle || ink || l.parcel || l.clay ? baseColor : '#ff5a5a', transparent: true, opacity: 0.55, depthWrite: false }),
         );
         marker.rotation.x = -Math.PI / 2;
         marker.position.set(l.to.x, 0.04, l.to.y);
@@ -772,11 +796,13 @@ export class BattleView {
           shell, marker, from: l.from, to: l.to, start: l.startTick, end: l.endTick, land: l.landTick,
           ...(l.slam ? { slam: true, chains, ownerId: l.ownerId, color: baseColor, radius: l.aoeRadius } : {}),
           ...(flask || bottle ? { flask: true } : {}),
+          ...(ink ? { ink: { color: baseColor, radius: l.aoeRadius }, stuck: l.stuckTo } : {}),
         });
       }
     }
     for (const [id, l] of this.lobs) {
       if (!lobSeen.has(id)) {
+        if (l.ink) this.blastQueue.push({ x: l.to.x, y: l.to.y, kind: 'ink', ink: l.ink.radius, color: l.ink.color, big: false, age: 7.5 });
         if (l.slam) this.slamImpact(l.to, l.color ?? '#ff4b4b', l.radius ?? 1, l.ownerId);
         for (const c of l.chains ?? []) c.dispose();
         l.shell.removeFromParent();
@@ -810,9 +836,11 @@ export class BattleView {
       const mine = u.stung.heal ? u.team === this.myTeam : u.team !== this.myTeam;
       this.kitchen.stung(u.id, pos, !!u.stung.heal, mine ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!, t);
     }
+    if (u.guilty) this.troupe.guilty(u.id, pos, u.guilty.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!, t);
     if (u.type !== 'fighter') return;
+    if (u.action?.kind === 'reel') this.troupe.rope(u.id, pos, u.action.hook, this.shotColor(u));
     if (u.drink) this.kitchen.refreshed(u.id, pos, t);
-    const a = getFighter(u.fighterId).attack;
+    const a = attackDefOf(u).attack; // 빼앗은 KINGER도
     if (a.flame) {
       if (u.id === this.followId) this.kitchen.gauge(u.id, pos, u.ammo / u.maxAmmo, '#ff8a2a', false, t);
       const f = u.flame;
@@ -820,14 +848,15 @@ export class BattleView {
         const grown = Math.min(a.range, ((tickF - f.startTick + 1) / 30) * a.flame.speed);
         // 몸이 돌아가는 동안에도 불길은 실제 판정 방향으로 나간다
         const aim = u.facing;
-        const half = a.flame.width / 2;
-        this.kitchen.flame(u.id, pos, aim, this.reachOf(pos, aim, Math.max(0.05, grown - half)) + half, a.flame.width, this.shotColor(u), t);
+        const arc = THREE.MathUtils.degToRad(a.flame.arcDeg);
+        const reaches = Array.from({ length: FLAME_RAYS }, (_, i) => this.reachOf(pos, aim + (i / (FLAME_RAYS - 1) - 0.5) * arc, Math.max(0.05, grown)));
+        this.kitchen.flame(u.id, pos, aim, reaches, arc, this.shotColor(u), t);
       }
     }
     if (a.heat) {
-      const k = (u.heat ?? 0) / 100;
+      const k = rageStacks(u.heat) / a.heat.stages;
       if (k > 0) {
-        this.kitchen.gauge(u.id, pos, k, '#ff6a3a', k >= 1, t);
+        this.kitchen.gauge(u.id, pos, k, '#ff6a3a', k >= 1, t, a.heat.stages);
         this.kitchen.steam(u.id, pos, k, t);
       }
     }
@@ -903,7 +932,7 @@ export class BattleView {
     }
     if (act?.kind === 'cast') {
       const kit = getFighter('masque').sniperKit!;
-      this.throne.castLine(u.id, pos, act.dir, this.reachOf(pos, act.dir, kit.range), kit.width, Math.min(1, (tickF - act.startTick) / Math.max(1, act.fireTick - act.startTick)), color);
+      this.throne.castLine(u.id, pos, act.dir, kit.range, kit.width, Math.min(1, (tickF - act.startTick) / Math.max(1, act.fireTick - act.startTick)), color);
     }
     if (u.finale) {
       const s = getFighter(u.finale.superSourceId ?? 'masque').super;
@@ -1192,10 +1221,11 @@ export class BattleView {
         }
         case 'explode': {
           // ALEMBIC 병·ORBIT 포격은 전용 폭발(위치로 찾는다), 그 밖은 기존 링
-          const bi = this.blastQueue.findIndex((b) => Math.hypot(b.x - e.pos.x, b.y - e.pos.y) < 0.02);
+          const bi = this.blastQueue.findIndex((b) => (b.ink === undefined ? Math.hypot(b.x - e.pos.x, b.y - e.pos.y) < 0.02 : Math.abs(b.ink - e.radius) < 0.01 && Math.hypot(b.x - e.pos.x, b.y - e.pos.y) < 0.6));
           if (bi >= 0) {
             const b = this.blastQueue.splice(bi, 1)[0]!;
-            if (b.kind === 'clay') this.shop.clayBurst(e.pos, e.radius, b.color);
+            if (b.ink !== undefined) this.troupe.inkBurst(e.pos, e.radius, b.color);
+            else if (b.kind === 'clay') this.shop.clayBurst(e.pos, e.radius, b.color);
             else if (b.kind === 'oil' || b.kind === 'honey' || b.kind === 'drink') this.kitchen.splash(e.pos, e.radius, b.color, b.kind);
             else if (b.kind === 'bird') this.shop.birdBurst(e.pos, e.radius, b.color);
             else if (b.kind === 'strike') (b.thunder ? this.thunder : this.nfx).strikeBlast(e.pos, e.radius, b.color);
@@ -1429,7 +1459,10 @@ export class BattleView {
         case 'thrust': {
           const tv = this.units.get(e.unitId);
           if (!tv) break;
-          this.throne.thrust({ x: tv.model.root.position.x, y: tv.model.root.position.z }, e.dir, e.range, e.width, this.shotColor(tv.unit));
+          const tp = { x: tv.model.root.position.x, y: tv.model.root.position.z };
+          const kettle = this.lookOf(tv.unit);
+          if (kettle.type === 'fighter' && kettle.fighterId === 'kettle') this.kitchen.scald(tp, e.dir, this.reachOf(tp, e.dir, e.range), e.width, this.shotColor(tv.unit), rageStacks(kettle.heat) / 5);
+          else this.throne.thrust(tp, e.dir, e.range, e.width, this.shotColor(tv.unit));
           break;
         }
         case 'markPop': {
@@ -1437,6 +1470,23 @@ export class BattleView {
           this.throne.markPop(e.pos, kv ? { x: kv.model.root.position.x, y: kv.model.root.position.z } : null);
           break;
         }
+        case 'guilty': {
+          const gu = this.units.get(e.unitId);
+          if (gu && !gu.hidden) this.troupe.convict(gu.curr, gu.unit.team === this.myTeam ? SHOT_COLOR.enemy! : SHOT_COLOR.ally!, e.from);
+          break;
+        }
+        case 'inkStick': {
+          const iu = this.units.get(e.unitId);
+          if (iu && !iu.hidden) this.troupe.inkStick(iu.curr);
+          break;
+        }
+        case 'reel':
+          this.troupe.hooked(e.hook, this.shotColor(this.units.get(e.unitId)?.unit));
+          break;
+        case 'reelSlam':
+          this.troupe.reelSlam(e.pos, e.radius, this.shotColor(this.units.get(e.unitId)?.unit));
+          this.shakeCamera(0.1, 0.2);
+          break;
         case 'ignite': {
           const lit = this.lastSim?.zones?.find((z) => z.id === e.zoneId);
           this.kitchen.ignite(e.pos, e.radius, lit && lit.team !== this.myTeam ? SHOT_COLOR.enemy! : SHOT_COLOR.ally!);
@@ -1679,6 +1729,10 @@ export class BattleView {
       s.obj.position.set(lerp(s.prev.x, s.curr.x, alpha), s.lift ?? 0.6, lerp(s.prev.y, s.curr.y, alpha));
       if (s.shop) this.shop.animateShot(s.obj, { x: s.curr.x - s.prev.x, y: s.curr.y - s.prev.y }, Math.hypot(s.curr.x - s.prev.x, s.curr.y - s.prev.y) * 30 * dt, t, dt);
       (s.obj.userData.anim as ((tt: number) => void) | undefined)?.(t);
+      if (s.ropeOf !== undefined) {
+        const o = this.units.get(s.ropeOf)?.model.root.position;
+        if (o) this.troupe.rope(s.ropeOf, { x: o.x, y: o.z }, { x: s.obj.position.x, y: s.obj.position.z }, s.ropeColor!);
+      }
       if (s.obj.userData.spin) s.obj.rotation.y += dt * (s.obj.userData.spin as number);
       if (s.obj.userData.rollObj) (s.obj.userData.rollObj as THREE.Object3D).rotation.x += dt * 11;
       if (s.fan) {
@@ -1730,6 +1784,14 @@ export class BattleView {
       const k = Math.min(1, Math.max(0, e / flight));
       const height = dist < 2 ? 1.2 : LOB_HEIGHT;
       l.shell.position.set(lerp(l.from.x, l.to.x, k), 0.3 + 4 * height * k * (1 - k), lerp(l.from.y, l.to.y, k));
+      if (l.ink) {
+        const host = k >= 1 && l.stuck !== undefined ? this.units.get(l.stuck) : undefined;
+        if (host) l.shell.position.set(host.model.root.position.x, 1.15, host.model.root.position.z + 0.35);
+        else if (k >= 1) l.shell.position.y = 0.2;
+        l.shell.visible = !host?.hidden;
+        l.marker.position.set(host ? host.model.root.position.x : l.to.x, 0.04, host ? host.model.root.position.z : l.to.y);
+        l.marker.visible = !host?.hidden;
+      }
       if (l.flask) {
         l.shell.rotation.z = t * 14;
         l.shell.rotation.x = t * 5;
@@ -1808,6 +1870,7 @@ export class BattleView {
     this.throne.souls(this.lastSim?.souls ?? [], (s) => (s.team === this.myTeam ? SHOT_COLOR.ally! : SHOT_COLOR.enemy!), tickF, t);
     this.throne.frame(dt);
     this.kitchen.frame(dt);
+    this.troupe.frame(dt);
     this.evo.frame(dt, t);
     this.thunder.frame(dt);
     this.ember.frame(dt);
@@ -2026,6 +2089,14 @@ export class BattleView {
         // ALEMBIC: 터지는 범위(안쪽 원) 밖에 불길 웅덩이 반지름 링을 따로 보여 준다
         const pool = 'puddle' in d && d.puddle ? d.puddle.radius : 0;
         if (pool) flat(new THREE.RingGeometry(pool - 0.07, pool, 40));
+        // BLOT 궁극기: 작은 덩이가 떨어질 자리
+        if ('splits' in d && d.splits) {
+          const sp = d.splits;
+          for (let i = 0; i < sp.count; i++) {
+            const sa = (i * Math.PI * 2) / sp.count;
+            flat(new THREE.RingGeometry(sp.aoeRadius - 0.06, sp.aoeRadius, 28)).position.set(Math.cos(sa) * sp.dist, 0, Math.sin(sa) * sp.dist);
+          }
+        }
         if (slamRadius) {
           // 사슬 내려치기: 목표 원 + 양손에서 뻗어 조준 지점에서 만나는 직선 사슬 두 가닥(위치는 setAim이 매 프레임 갱신)
           flat(new THREE.RingGeometry(r - 0.07, r, 40));
@@ -2109,10 +2180,19 @@ export class BattleView {
         spot.position.x = at;
         break;
       }
+      case 'reel':
+        flat(new THREE.PlaneGeometry(range, (('projectileRadius' in d && d.projectileRadius) || 0.25) * 2).translate(range / 2, 0, 0));
+        flat(new THREE.RingGeometry(0.28, 0.4, 24)).position.x = range;
+        break;
+      case 'pages': {
+        const sp = THREE.MathUtils.degToRad(d.spreadDeg);
+        flat(new THREE.CircleGeometry(range, 40, -sp / 2, sp));
+        break;
+      }
       case 'flame': {
-        // SIZZLE 불길: 판정 폭 그대로의 띠
-        const w = 'flame' in d && d.flame ? d.flame.width : 1;
-        flat(new THREE.PlaneGeometry(range, w).translate(range / 2, 0, 0));
+        // SIZZLE 불길: 판정 그대로의 부채꼴
+        const arc = THREE.MathUtils.degToRad('flame' in d && d.flame ? d.flame.arcDeg : 30);
+        flat(new THREE.CircleGeometry(range, 32, -arc / 2, arc));
         break;
       }
       case 'cups':
@@ -2348,7 +2428,8 @@ export class BattleView {
         const c = u.soulCharge ? Math.min(1, (this.simTick - u.soulCharge.startTick) / (def.soulKit.chargeSec * 30)) : 0;
         len = def.soulKit.range[0] + (def.soulKit.range[1] - def.soulKit.range[0]) * c;
       }
-      shape.scale.x = this.reachOf({ x: p.x, y: p.z }, dir, len);
+      // MASQUE의 저격과 궁극기는 벽을 꿰뚫는다
+      shape.scale.x = def.soulKit && !u.finale ? this.reachOf({ x: p.x, y: p.z }, dir, len) : len;
       shape.position.set(p.x, 0.03, p.z);
       shape.rotation.y = -dir;
       return;
@@ -3188,6 +3269,7 @@ export class BattleView {
     this.shop.dispose();
     this.throne.dispose();
     this.kitchen.dispose();
+    this.troupe.dispose();
     this.evo.dispose();
     this.thunder.dispose();
     this.ember.dispose();

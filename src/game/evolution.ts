@@ -56,6 +56,12 @@ export function effectiveRange(f: EvolvedLike, base: number | { range: number })
   return isEv(f, 'volley') ? r + EVOLUTION_ABILITY.volley.rangeBonus : r;
 }
 
+/** KETTLE 분노 스택(0~5). 속으로는 0~100으로 쌓이고, 효과는 한 칸(20)이 다 차야 오른다 */
+export function rageStacks(heat: number | undefined): number {
+  const n = getFighter('kettle').attack.heat!.stages;
+  return Math.floor(((heat ?? 0) / 100) * n + 1e-6);
+}
+
 /** 평타 사거리: effectiveRange + COG 단계(2단계부터) */
 export function effectiveAttackRange(f: EvolvedLike, base: number): number {
   const r = effectiveRange(f, base);
@@ -77,7 +83,7 @@ export function effectiveMoveSpeed(f: EvolvedLike, baseSpeed: number, tick?: num
   }
   if (isEv(f, 'tremor')) v *= EVOLUTION_ABILITY.tremor.moveSpeedMult;
   if (f.fighterId === 'cog' && (f.cogStage ?? 0) >= 1) v *= getFighter('cog').super.upgrade!.speedMult;
-  if (f.fighterId === 'kettle' && f.heat) v *= 1 + ((getFighter('kettle').attack.heat!.speedMult - 1) * f.heat) / 100;
+  if (f.fighterId === 'kettle' && f.heat) v *= 1 + (getFighter('kettle').attack.heat!.speedMult - 1) * (rageStacks(f.heat) / getFighter('kettle').attack.heat!.stages);
   // SLUGGER: 풀 스매시가 장전돼 있으면 빨라진다
   if (f.fighterId === 'slugger' && f.smashReady) v *= getFighter('slugger').attack.smash!.speedMult;
   // VOLTA 질주

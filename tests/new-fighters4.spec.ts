@@ -178,7 +178,7 @@ test('COG: 톱니가 갈라지고, 태엽을 감을수록 단계 표시가 찬�
     expect(await page.evaluate(() => (window as QaWindow).__fgBattle!.player.cogStage)).toBe(i);
     if (i < 3) await shot(page, testInfo, `cog-stage${i}.png`);
   }
-  await expect(page.locator('.stick-attack')).toHaveClass(/is-cog/);
+  await expect(page.locator('.stick-attack .ring-gap')).toHaveCount(3);
   await placeDummies(page, [{ x: 0.2, y: -3.5 }]);
   await attack(page, 0.06, -1);
   for (let i = 0; i < 40 && !(await page.evaluate(() => (window as QaWindow).__fgBattle!.sim.projectiles.filter((p) => p.gear).length)); i++) await pump(page, 34);

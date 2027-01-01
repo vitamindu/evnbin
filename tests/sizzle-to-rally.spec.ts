@@ -57,11 +57,11 @@ test('SIZZLE: 공격 스틱을 누르는 동안 불길이 나가고, 기름에 �
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x + 60, y: at.y }] });
-  await pump(page, 420);
+  await pump(page, 800);
   await shot(page, testInfo, 'sizzle-fire.png');
   expect(await marks(page)).toEqual(expect.arrayContaining(['flame', 'gauge']));
   expect(await count(page, 'ignite')).toBe(1);
-  await pump(page, 600);
+  await pump(page, 250);
   const during = await me(page);
   expect(during.ammo).toBeLessThan(2.3);
   // 손을 떼면 바로 멈추고, 떼는 순간 한 번 더 나가지 않는다
@@ -71,15 +71,15 @@ test('SIZZLE: 공격 스틱을 누르는 동안 불길이 나가고, 기름에 �
   expect(after.tick - after.last).toBeGreaterThan(6);
   expect(await marks(page)).not.toContain('flame');
   await shot(page, testInfo, 'sizzle-burn.png');
-  // 톡 치면 0.3초만 뿜는다
+  // 톡 치면 0.5초만 뿜는다
   await pump(page, 2500);
   const full = await me(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await pump(page, 480);
   const tapped = await me(page);
-  expect(full.ammo - tapped.ammo).toBeGreaterThan(0.2);
-  expect(full.ammo - tapped.ammo).toBeLessThan(0.4);
+  expect(full.ammo - tapped.ammo).toBeGreaterThan(0.3);
+  expect(full.ammo - tapped.ammo).toBeLessThan(0.6);
 });
 
 test('SIZZLE: 스페이스를 누르는 동안에도 불길이 나간다', async ({ page }) => {
@@ -104,6 +104,11 @@ test('DOZE: 솜뭉치에 졸음이 쌓여 잠들고, 구름이 깔린다', async
   await pump(page, 500);
   await shot(page, testInfo, 'doze-pips.png');
   expect(await page.locator('.ub-drowsy:not([hidden]) i.is-on').count()).toBe(3);
+  await act(page, 'queueAttack', 1, 0);
+  await pump(page, 800);
+  expect(await page.locator('.ub-drowsy:not([hidden]) i.is-on').count()).toBe(6);
+  expect(await page.locator('.ub-drowsy:not([hidden]) i').count()).toBe(8);
+  await shot(page, testInfo, 'doze-six.png');
   await act(page, 'queueAttack', 1, 0);
   await pump(page, 800);
   await shot(page, testInfo, 'doze-sleep.png');
@@ -140,11 +145,11 @@ test('HIVE: 벌침 지속 피해와 꿀단지 회복', async ({ page }, testInfo
   expect((await me(page)).hp - before.hp).toBeGreaterThanOrEqual(1900);
 });
 
-test('KETTLE: 물결을 맞히면 끓어오르고, 찻잔 다섯이 쫓아간다', async ({ page }, testInfo) => {
+test('KETTLE: 물을 끼얹으면 끓어오르고, 찻잔 다섯이 쫓아간다', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
-  await start(page, 'kettle', [{ x: 3, y: 0 }, { x: 5, y: 2 }]);
+  await start(page, 'kettle', [{ x: 2, y: 0 }, { x: 5, y: 2 }]);
   await act(page, 'queueAttack', 1, 0);
-  await pump(page, 200);
+  await pump(page, 100);
   await shot(page, testInfo, 'kettle-wave.png');
   await pump(page, 400);
   expect((await me(page)).heat).toBeGreaterThan(20);
@@ -153,6 +158,7 @@ test('KETTLE: 물결을 맞히면 끓어오르고, 찻잔 다섯이 쫓아간다
   await pump(page, 100);
   await shot(page, testInfo, 'kettle-boil.png');
   await expect(page.locator('.stick-attack.is-heat.is-heavy-ready')).toHaveCount(1);
+  await expect(page.locator('.stick-attack .ring-gap')).toHaveCount(5);
   await setSuperCharge(page, 1);
   await act(page, 'queueSuper', 1, 0);
   await pump(page, 170);
@@ -174,9 +180,9 @@ test('RALLY: 탁구공 두 줄 조준과 음료', async ({ page }, testInfo) => 
   expect(lanes).toBeGreaterThanOrEqual(2);
   await noAim(page);
   await act(page, 'queueAttack', 1, 0);
-  await pump(page, 170);
+  await pump(page, 230);
   await shot(page, testInfo, 'rally-shot.png');
-  await pump(page, 500);
+  await pump(page, 800);
   await setSuperCharge(page, 1);
   await act(page, 'queueSuper', 0.45, 0);
   await pump(page, 230);

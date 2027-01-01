@@ -35,7 +35,7 @@ export function isDashAction(a: FighterAction | null | undefined): a is DashActi
 
 /** VELIKA 갈고리 계열 행동(서버 권위 이동): 비행·끌려가기·E2 돌진, 그리고 R 도약 */
 export function isHookAction(a: FighterAction | null | undefined): boolean {
-  return !!a && (a.kind === 'hookFlight' || a.kind === 'pull' || a.kind === 'hookDash' || a.kind === 'cageLeap');
+  return !!a && (a.kind === 'hookFlight' || a.kind === 'pull' || a.kind === 'hookDash' || a.kind === 'cageLeap' || a.kind === 'reel');
 }
 
 /** 서버 상태에서 이어서 예측할 수 있는가(일반 이동·돌진·VELIKA 갈고리 이동) */
@@ -66,7 +66,7 @@ export function hookMoveOf(f: Fighter, tick: number | undefined, fighterId: Figh
   if (a?.kind === 'hookFlight') return { kind: 'flight', endTick: a.endTick, hit: a.hit, dest: { ...a.dest }, pullSpeed: kit?.pullSpeed ?? 14, attachTicks };
   if (a?.kind === 'pull') return { kind: 'pull', to: { ...a.to }, speed: a.speed, attachTicks };
   if (a?.kind === 'hookDash') return { kind: 'hookDash', dir: a.dir, remaining: a.remaining, speed: a.speed };
-  if (a?.kind === 'cageLeap') return { kind: 'leap', from: { ...a.from }, to: { ...a.to }, startTick: a.startTick, endTick: a.endTick };
+  if (a?.kind === 'cageLeap' || a?.kind === 'reel') return { kind: 'leap', from: { ...a.from }, to: { ...a.to }, startTick: a.startTick, endTick: a.endTick };
   if (!a && tick !== undefined && (f.hookAttachedUntilTick ?? 0) > tick) return { kind: 'lock', until: f.hookAttachedUntilTick! };
   // KINGER 변신 모션·MASQUE 겨누기와 궁극기: 제자리에 서 있는다
   if (a?.kind === 'morph') return { kind: 'lock', until: a.endTick + 1 };

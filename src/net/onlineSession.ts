@@ -445,7 +445,7 @@ export class OnlineSession implements BattleLike {
     const pos = { x: target.x + this.meOffset.x, y: target.y + this.meOffset.y };
     this.meShown = pos;
     // HUD가 쓰는 탄약·궁극기 게이지는 가장 최근 서버 값
-    const base: Fighter = { ...remote, pos, ammo: latestF.ammo, superCharge: latestF.superCharge };
+    const base: Fighter = { ...remote, pos, ammo: latestF.ammo, superCharge: latestF.superCharge, superStock: latestF.superStock };
     if (pred && mode === 'pred') {
       base.facing = pred.facing;
       base.moving = pred.moving;

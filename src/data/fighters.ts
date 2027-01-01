@@ -4,7 +4,7 @@
  * 거리 단위는 타일(1타일 = 월드 1유닛), 시간 단위는 초.
  */
 
-export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog' | 'bobbin' | 'kinger' | 'masque' | 'sizzle' | 'doze' | 'hive' | 'kettle' | 'rally';
+export type FighterId = 'rivet' | 'volley' | 'boulder' | 'hinako' | 'fuse' | 'shard' | 'grizzle' | 'prism' | 'reaper' | 'fister' | 'chainer' | 'karia' | 'totem' | 'orbit' | 'alembic' | 'tuner' | 'bastion' | 'spark' | 'snare' | 'velika' | 'mite' | 'arcade' | 'cask' | 'mortar' | 'boomer' | 'slugger' | 'dune' | 'mist' | 'flint' | 'volta' | 'parcel' | 'tremor' | 'kiln' | 'bellows' | 'beacon' | 'cog' | 'bobbin' | 'kinger' | 'masque' | 'sizzle' | 'doze' | 'hive' | 'kettle' | 'rally' | 'skid' | 'gavel' | 'blot' | 'bait' | 'folio';
 /**
  * 큰 분류(역할군): 탱커 / 딜러 / 인파이터 / 서포터 / 암살자. 세부 역할(role)과 별개로 한눈에 구분하는 용도.
  * 암살자 = **이동기가 있고 근접으로 붙어서 폭딜로 처치**하는 파이터(hasMobilitySkill).
@@ -13,7 +13,7 @@ export type FighterGroup = 'tank' | 'dealer' | 'fighter' | 'support' | 'assassin
 
 /** 이동기가 있는가: 돌진(dash)·점프(leap) 기본 공격/궁극기, Chainer 콤보(E1 돌진·E2 날아가기), KARIA 스킬(돌진) */
 export function hasMobilitySkill(def: FighterDef): boolean {
-  return def.attack.kind === 'dash' || def.super.kind === 'dash' || def.super.kind === 'leap' || !!def.chainKit || !!def.elementKit || !!def.hookKit;
+  return def.attack.kind === 'dash' || def.super.kind === 'dash' || def.super.kind === 'leap' || def.super.kind === 'reel' || !!def.chainKit || !!def.elementKit || !!def.hookKit;
 }
 
 /** 기본 공격·궁극기 말고 스킬(E/W) 버튼이 따로 있는가(Chainer, KARIA, VELIKA) */
@@ -46,6 +46,8 @@ export type AttackKind =
 
 export type SuperKind =
   | AttackKind
+  | 'reel' // 낚싯바늘: 적이나 벽에 걸리면 그 앞까지 날아간다(BAIT)
+  | 'pages' // 부채꼴로 나갔다가 돌아오는 책장들: 적을 꿰뚫는다(FOLIO)
   | 'cups' // 적을 쫓아가 부딪히는 찻잔들을 풀어놓는다(KETTLE)
   | 'finale' // 멈춰 서서 부채꼴 안으로 한 발씩 조준 사격(MASQUE)
   | 'rush' // 자신과 주변 아군의 이동 속도 증가(VOLTA)
@@ -75,10 +77,10 @@ export type SuperKind =
 
 export interface AttackDef {
   /**
-   * flame(SIZZLE): 폭 width 불길이 speed(타일/초)로 뻗어 hitSec마다 닿은 적 모두에게 damage. 쏘는 동안 연료(탄창)가 초당 1칸 줄고,
+   * flame(SIZZLE): arcDeg 부채꼴 불길이 speed(타일/초)로 뻗어 hitSec마다 닿은 적 모두에게 damage. 쏘는 동안 연료(탄창)가 초당 1칸 줄고,
    * 멈춘 뒤 refillDelaySec부터 reload초마다 1칸 찬다. 바닥나면 restartAmmo칸은 차야 다시 나온다. 톡 치면 tapSec 동안 뿜는다
    */
-  flame?: { width: number; speed: number; hitSec: number; refillDelaySec: number; restartAmmo: number; tapSec: number };
+  flame?: { arcDeg: number; speed: number; hitSec: number; refillDelaySec: number; restartAmmo: number; tapSec: number };
   /** DOZE: 한 발마다 졸음 1칸. max칸이면 sleepSec 잠들고, fadeSec 동안 안 맞으면 사라진다. 깬 뒤 immuneSec 동안은 안 쌓인다 */
   drowsy?: { max: number; sleepSec: number; fadeSec: number; immuneSec: number };
   /** HIVE: 맞은 순간부터 sec초에 걸쳐 ticks번 피해(damage), 아군이면 heal(고정 수치)만큼 회복 */
@@ -87,7 +89,7 @@ export interface AttackDef {
    * KETTLE 온도(0~100): 주고받은 피해 합이 full(1레벨 기본값, 레벨 배율을 받음)이면 가득. 가득이면 이동 속도 ×speedMult, 평타 피해 ×damageMult(비례).
    * coolDelaySec 동안 싸우지 않으면 초당 coolPerSec씩 식는다
    */
-  heat?: { full: number; speedMult: number; damageMult: number; coolDelaySec: number; coolPerSec: number };
+  heat?: { full: number; stages: number; speedMult: number; damageMult: number; coolDelaySec: number; coolPerSec: number };
   /** thrust: 찌르는 폭(타일) */
   thrustWidth?: number;
   /** MASQUE: 탄창을 한 칸씩이 아니라 한꺼번에 채운다. 다 쏘면 reloadSec 뒤, 남았어도 idleSec 동안 안 쏘면 가득 */
@@ -183,7 +185,10 @@ export interface AttackDef {
    * 최대 jumps번, 피해 감쇠 없음, 같은 적은 한 번만. 새 구슬은 벽을 통과한다.
    */
   /** speedMul: 튕긴 구체의 속도 = 원래 탄속 × speedMul(없으면 1). 튕긴 구체끼리는 같은 속도를 이어간다 */
-  chain?: { jumps: number; speedMul?: number };
+  /** reach가 있으면 그 거리 안의 시야가 트인 적에게만 옮겨 가고(GAVEL), damage·charge = 튄 것의 피해와 궁극기 충전 */
+  chain?: { jumps: number; speedMul?: number; reach?: number; damage?: number; charge?: number };
+  /** lob(BLOT): 떨어질 때 radius칸 안에 적의 몸이 닿아 있으면 붙어서 터질 때까지 따라다닌다 */
+  stick?: { radius: number };
   /** 기본 공격 사이 최소 간격(초). 탄창이 남아 있어도 이 안에는 다시 못 쏜다(입력 무시, 탄 소모 없음). 저격수(HINAKO·ORBIT) 연발 금지 */
   minShotInterval?: number;
   /** bounceRange로 늘어나는 사거리의 누적 상한(타일). 없으면 상한 없음 */
@@ -217,6 +222,22 @@ export interface AttackDef {
 }
 
 export interface SuperDef {
+  /** dash(SKID): 지나온 길에 duration초 남는 불꽃 자국(폭 radius×2, 초당 dps) */
+  trail?: { radius: number; duration: number; dps: number };
+  /** 이 궁극기 한 번이 준 피해로 채울 수 있는 궁극기 게이지의 최대(0~1, SKID) */
+  chargeCap?: number;
+  /** GAVEL: 맞은 적은 쓰러질 때까지 시전자 팀에게 받는 피해 +bonus. 시전자마다 한 명만 */
+  verdict?: { bonus: number };
+  /** lob(BLOT): 터지면 둘레 dist칸에 작은 덩이 count개가 떨어져 fuseSec 뒤 터진다 */
+  splits?: { count: number; dist: number; damage: number; aoeRadius: number; flightSec: number; fuseSec: number; charge: number };
+  /** reel(BAIT): 끌려가는 속도(타일/초)와 적이 기절하는 시간(가까이~사거리 끝) */
+  reel?: { speed: number; stunMin: number; stunMax: number };
+  /** pages(FOLIO): 돌아오는 속도와 사라지는 제한 시간 */
+  pages?: { returnSpeed: number; lifeSec: number };
+  /** 거리 비례 피해: 사거리 끝에서의 피해(FOLIO) */
+  damageFar?: number;
+  /** 탄이 벽을 통과한다(MASQUE, 벽을 부수지는 않는다) */
+  throughWalls?: boolean;
   /** lob(SIZZLE): 떨어진 자리에 남는 기름. 내 불길이 닿으면 burnSec 동안 초당 dps(1레벨 기본값) */
   oil?: { radius: number; duration: number; slow: number; burnSec: number; dps: number };
   /** zone(DOZE): 안의 적에게 everySec마다 졸음 1칸, 바닥이 미끄러워 방향이 초당 turn만큼만 바뀐다(1 = 전속력 한 방향) */
@@ -395,6 +416,8 @@ export interface FighterDef {
   moveSpeed: number;
   /** VOLTA: 움직이는 동안 초당 차는 궁극기 */
   superChargeMoving?: number;
+  /** BAIT: 보이는 적이 range칸 안에 있으면 저절로 찬다(sec초에 가득) */
+  superChargeNear?: { range: number; sec: number };
   attack: AttackDef;
   super: SuperDef;
   /** Chainer 고유 동작 */
@@ -2202,7 +2225,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     },
     super: {
       name: 'Final Act',
-      description: '멈춰 서서 조준한 쪽으로 아주 멀리 네 발을 쏴요. 맞은 적은 느려지고, 네 번째 탄은 잃은 체력만큼 더 아파요.',
+      description: '멈춰 서서 조준한 쪽으로 아주 멀리 네 발을 쏴요. 벽을 꿰뚫어요. 맞은 적은 느려지고, 네 번째 탄은 잃은 체력만큼 더 아파요.',
       kind: 'finale',
       finale: { coneDeg: 60, sec: 8, delaySec: 0.5, intervalSec: 0.7, lostHpRatio: 0.2 },
       damage: 1100, // 11레벨 2200(평타와 같다)
@@ -2215,10 +2238,11 @@ export const FIGHTERS: readonly FighterDef[] = [
       breaksWalls: false,
       knockback: 0,
       slow: { amount: 0.4, sec: 0.5 },
+      throughWalls: true, // 3.4.0
     },
     sniperKit: {
       skillName: 'Spotlight',
-      skillDescription: '잠깐 겨눈 뒤 일자로 꿰뚫는 총을 쏴요. 방금 우리 팀에게 맞은 적이면 그 자리에 묶여요.',
+      skillDescription: '잠깐 겨눈 뒤 적도 벽도 꿰뚫는 일자 총을 쏴요. 방금 우리 팀에게 맞은 적이면 그 자리에 묶여요.',
       skillCooldown: 8,
       range: 9,
       width: 0.6,
@@ -2239,7 +2263,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Wok Fire',
-      description: '누르고 있는 동안 앞으로 불길을 계속 뿜어요. 적을 꿰뚫고, 뿜으면서 움직일 수 있어요. 멈추면 연료가 다시 차요.',
+      description: '누르고 있는 동안 불길을 부채꼴로 계속 뿜어요. 범위 안의 적을 모두 태우고, 뿜으면서 움직일 수 있어요. 멈추면 연료가 다시 차요.',
       kind: 'flame',
       damage: 130, // 11레벨 0.1초마다 260
       count: 1,
@@ -2250,7 +2274,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3, // 연료 3초 분량
       reload: 1.5, // 빈 통이 4.5초에 가득
       superChargePerHit: 0.04, // 11레벨 피해 6500
-      flame: { width: 1, speed: 16, hitSec: 0.1, refillDelaySec: 0.5, restartAmmo: 0.3, tapSec: 0.3 },
+      flame: { arcDeg: 30, speed: 9, hitSec: 0.1, refillDelaySec: 0.5, restartAmmo: 0.3, tapSec: 0.5 },
     },
     super: {
       name: 'Oil Bottle',
@@ -2279,7 +2303,7 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.4,
     attack: {
       name: 'Cotton Balls',
-      description: '솜뭉치 세 개를 차례로 던져요. 맞을 때마다 졸음이 쌓이고, 여섯 칸이 차면 잠들어요.',
+      description: '솜뭉치 세 개를 차례로 던져요. 맞을 때마다 졸음이 쌓이고, 여덟 칸이 차면 잠들어요.',
       kind: 'burst',
       damage: 350, // 11레벨 700
       count: 3,
@@ -2291,7 +2315,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       ammo: 3,
       reload: 1.7,
       superChargePerHit: 0.1112, // 솜뭉치 9발
-      drowsy: { max: 6, sleepSec: 1.2, fadeSec: 3, immuneSec: 3 },
+      drowsy: { max: 8, sleepSec: 1.2, fadeSec: 3, immuneSec: 3 },
     },
     super: {
       name: 'Cloud Blanket',
@@ -2361,26 +2385,25 @@ export const FIGHTERS: readonly FighterDef[] = [
     moveSpeed: 2.15,
     attack: {
       name: 'Boiling Wave',
-      description: '뜨거운 물결이 바닥을 타고 나가며 적을 꿰뚫어요. 피해를 주고받을수록 끓어올라 더 빠르고 세져요.',
-      kind: 'spread',
+      description: '앞쪽 바닥에 끓는 물을 확 끼얹어 범위 안의 적을 바로 맞혀요. 피해를 주고받으면 분노가 다섯 칸까지 쌓이고, 쌓일수록 빠르고 세져요.',
+      kind: 'thrust',
       damage: 900, // 11레벨 1800, 끓으면 2700
       count: 1,
       spreadDeg: 0,
       burstInterval: 0,
-      range: 4.6,
-      projectileSpeed: 9,
-      projectileRadius: 0.6,
-      pierce: true,
+      range: 2.8,
+      projectileSpeed: 0,
+      thrustWidth: 1.2,
       ammo: 3,
       reload: 1.6,
       superChargePerHit: 0.1667,
-      heat: { full: 2000, speedMult: 2.7 / 2.15, damageMult: 1.5, coolDelaySec: 3, coolPerSec: 15 },
+      heat: { full: 2000, stages: 5, speedMult: 2.7 / 2.15, damageMult: 1.5, coolDelaySec: 3, coolPerSec: 15 },
     },
     super: {
       name: 'Teacup Guards',
       description: '찻잔 병정 다섯이 튀어나와 가까운 적을 쫓아가 부딪혀요. 부딪히기 전에 깨질 수도 있어요.',
       kind: 'cups',
-      damage: 550, // 11레벨 1100
+      damage: 275, // 11레벨 550
       count: 5,
       spreadDeg: 0,
       burstInterval: 0,
@@ -2388,7 +2411,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 7,
       breaksWalls: false,
       knockback: 0,
-      cups: { count: 5, hp: 400, radius: 0.28, speed: 4.2, damage: 550, lifeSec: 5, charge: 0.05 },
+      cups: { count: 5, hp: 400, radius: 0.28, speed: 4.2, damage: 275, lifeSec: 5, charge: 0.05 },
     },
   },
   {
@@ -2409,7 +2432,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       spreadDeg: 0,
       burstInterval: 0,
       range: 7.5,
-      projectileSpeed: 12,
+      projectileSpeed: 7.8,
       projectileRadius: 0.18,
       parallelWidth: 0.9,
       bounces: 6,
@@ -2431,6 +2454,211 @@ export const FIGHTERS: readonly FighterDef[] = [
       knockback: 1.5,
       aoeRadius: 1.3,
       drink: { sec: 10, radius: 0.45, damageBonus: 0.15, hp: 600 }, // 11레벨 최대 체력 +1200
+    },
+  },
+  {
+    id: 'skid',
+    model: { type: 'primitive' },
+    name: 'SKID',
+    group: 'fighter',
+    tagline: '주문하신 접시 두 장, 지금 날아갑니다!',
+    palette: { primary: '#ff6f61', secondary: '#fff4e0', accent: '#2ec4b6', skin: '#f2bf95', dark: '#3a2436' },
+    hp: 3500, // 11레벨 7000
+    moveSpeed: 2.5,
+    attack: {
+      name: 'Hot Plates',
+      description: '접시 두 장을 연달아 곧게 던져요.',
+      kind: 'burst',
+      damage: 500, // 11레벨 1000
+      count: 2,
+      spreadDeg: 0,
+      burstInterval: 0.14,
+      range: 5.5,
+      projectileSpeed: 12,
+      projectileRadius: 0.22,
+      ammo: 3,
+      reload: 1.5,
+      superChargePerHit: 0.5, // 접시 2장
+    },
+    super: {
+      name: 'Hard Turn',
+      description: '조준한 쪽으로 짧고 빠르게 미끄러져요. 지나온 길에 불꽃 자국이 남아 적이 밟으면 아파요. 아주 빨리 다시 차요.',
+      kind: 'dash',
+      damage: 450, // 11레벨 900
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 13,
+      range: 3,
+      breaksWalls: false,
+      knockback: 0,
+      trail: { radius: 0.45, duration: 2, dps: 300 }, // 11레벨 초당 600
+      chargeCap: 0.25,
+    },
+  },
+  {
+    id: 'gavel',
+    model: { type: 'primitive' },
+    name: 'GAVEL',
+    group: 'dealer',
+    tagline: '정숙! 본 법정은 아직 은퇴하지 않았다.',
+    palette: { primary: '#3b3358', secondary: '#f3ede0', accent: '#d9a441', skin: '#e8b892', dark: '#1f1a30' },
+    hp: 2600, // 11레벨 5200
+    moveSpeed: 2.35,
+    attack: {
+      name: 'Order!',
+      description: '법봉을 두드려 긴 울림을 보내요. 맞은 적 가까이에 다른 적이 있으면 최대 두 번 옮겨 튀어요.',
+      kind: 'spread',
+      damage: 1000, // 11레벨 2000
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 8.5,
+      projectileSpeed: 13,
+      projectileRadius: 0.24,
+      ammo: 3,
+      reload: 2.1,
+      superChargePerHit: 0.2, // 5번
+      chain: { jumps: 2, reach: 3, damage: 600, charge: 0.12 }, // 11레벨 1200
+    },
+    super: {
+      name: 'Guilty',
+      description: '판결문을 멀리 날려요. 맞은 적은 쓰러질 때까지 우리 팀에게 더 큰 피해를 받아요. 한 번에 한 명에게만 걸려요.',
+      kind: 'spread',
+      damage: 500, // 11레벨 1000
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 14,
+      projectileRadius: 0.35,
+      range: 10,
+      breaksWalls: false,
+      knockback: 0,
+      verdict: { bonus: 0.25 },
+    },
+  },
+  {
+    id: 'blot',
+    model: { type: 'primitive' },
+    name: 'BLOT',
+    group: 'dealer',
+    tagline: '앗, 또 쏟았다! …일부러 그런 건 아니야. 아마도.',
+    palette: { primary: '#4a3fb5', secondary: '#cfe3f2', accent: '#ffd166', skin: '#f4c7a1', dark: '#17143a' },
+    hp: 3000, // 11레벨 6000
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Sticky Blot',
+      description: '벽 너머로 잉크 덩이를 던져요. 적이나 바닥에 붙었다가 잠시 뒤 터져요. 적에게 붙으면 터질 때까지 따라다녀요.',
+      kind: 'lob',
+      damage: 1100, // 11레벨 2200
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      range: 6,
+      projectileSpeed: 11,
+      aoeRadius: 1.3,
+      fuse: 1,
+      stick: { radius: 0.35 },
+      ammo: 3,
+      reload: 1.9,
+      superChargePerHit: 0.2, // 5번
+    },
+    super: {
+      name: 'Ink Bomb',
+      description: '큰 잉크 덩이를 던져요. 터지면 작은 덩이 여섯 개로 갈라져 둘레에 떨어지고, 잠시 뒤 또 터져요.',
+      kind: 'lob',
+      damage: 900, // 11레벨 1800
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 11,
+      range: 7,
+      breaksWalls: false,
+      knockback: 0,
+      aoeRadius: 1.8,
+      fuse: 1,
+      splits: { count: 6, dist: 2.3, damage: 450, aoeRadius: 1, flightSec: 0.35, fuseSec: 1, charge: 0.08 }, // 11레벨 900
+    },
+  },
+  {
+    id: 'bait',
+    model: { type: 'primitive' },
+    name: 'BAIT',
+    group: 'assassin',
+    tagline: '쉿. 입질이 온다.',
+    palette: { primary: '#3f7d58', secondary: '#f0d58a', accent: '#ff7b3a', skin: '#d8a273', dark: '#22322b' },
+    hp: 3900, // 11레벨 7800
+    moveSpeed: 2.55,
+    superChargeNear: { range: 4, sec: 9 },
+    attack: {
+      name: 'Rod Whip',
+      description: '낚싯대로 앞쪽을 빠르게 세 번 후려쳐요. 때리면서 움직일 수 있어요.',
+      kind: 'melee',
+      damage: 400, // 11레벨 800
+      count: 3,
+      spreadDeg: 100,
+      burstInterval: 0.13,
+      range: 2.4,
+      projectileSpeed: 0,
+      ammo: 3,
+      reload: 1.2,
+      superChargePerHit: 0.03,
+    },
+    super: {
+      name: 'Big Catch',
+      description: '낚싯바늘을 던져요. 적이나 벽에 걸리면 그 앞까지 날아가고, 적이면 멀리서 걸수록 오래 기절시켜요. 적이 가까이 있으면 저절로 차요.',
+      kind: 'reel',
+      damage: 400, // 11레벨 800
+      count: 1,
+      spreadDeg: 0,
+      burstInterval: 0,
+      projectileSpeed: 17,
+      projectileRadius: 0.28,
+      range: 7,
+      breaksWalls: false,
+      knockback: 0,
+      reel: { speed: 15, stunMin: 0.5, stunMax: 1 },
+    },
+  },
+  {
+    id: 'folio',
+    model: { type: 'primitive' },
+    name: 'FOLIO',
+    group: 'dealer',
+    tagline: '반납일이… 어디 보자, 삼 년이나 지났네요?',
+    palette: { primary: '#8a4b3a', secondary: '#f7ecd2', accent: '#3fa7a0', skin: '#f0c3a0', dark: '#3a2420' },
+    hp: 3400, // 11레벨 6800
+    moveSpeed: 2.4,
+    attack: {
+      name: 'Bookmarks',
+      description: '책갈피를 세 장씩 세 번 연달아 날려요. 멀어질수록 벌어져서 가까울수록 많이 맞아요.',
+      kind: 'burst',
+      damage: 200, // 11레벨 400 × 9
+      count: 3,
+      volleySize: 3,
+      spreadDeg: 18,
+      burstInterval: 0.15,
+      range: 6.5,
+      projectileSpeed: 11,
+      ammo: 3,
+      reload: 1.8,
+      superChargePerHit: 0.05, // 20장
+    },
+    super: {
+      name: 'Page Turner',
+      description: '책장 다섯 장을 부채꼴로 날려요. 적을 꿰뚫고 나갔다가 돌아오면서 또 맞혀요. 멀리서 맞을수록 아파요.',
+      kind: 'pages',
+      damage: 250, // 11레벨 500(가까이)
+      damageFar: 500, // 11레벨 1000(끝)
+      count: 5,
+      spreadDeg: 60,
+      burstInterval: 0,
+      projectileSpeed: 11,
+      projectileRadius: 0.32,
+      range: 8,
+      breaksWalls: false,
+      knockback: 0,
+      pages: { returnSpeed: 12, lifeSec: 4 },
     },
   },
 ];

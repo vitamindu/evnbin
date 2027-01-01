@@ -59,6 +59,12 @@ export class AimStickView {
   private qTag: HTMLElement | null = null;
   /** 진화 ORBIT 강력 로켓 충전 링 */
   private heavyFill: SVGCircleElement | null = null;
+  private heavyGaps: SVGGElement | null = null;
+  private heavyCells = 0;
+  /** 진화 SKID: 모아 둔 궁극기 수를 보여 주는 점 둘 */
+  private stockDots: HTMLElement[] = [];
+  private stockBox: HTMLElement | null = null;
+  private stockState = '';
   private heavyK = -1;
   private heavyReady: boolean | null = null;
   private heavyOn: boolean | null = null;
@@ -85,7 +91,10 @@ export class AimStickView {
         `<circle class="ring-fill" cx="64" cy="64" r="${RING_R}" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${RING_C.toFixed(2)}"/>` +
         `</svg>`;
       this.ringFill = ring.querySelector('.ring-fill');
-      parts.push(el('div', 'super-glow'), ring);
+      this.stockDots = [el('i'), el('i')];
+      this.stockBox = el('div', 'stock-dots', this.stockDots);
+      this.stockBox.hidden = true;
+      parts.push(el('div', 'super-glow'), ring, this.stockBox);
     }
     if (kind === 'skill') {
       const ring = el('div', 'skill-ring');
@@ -112,9 +121,9 @@ export class AimStickView {
         `<svg viewBox="0 0 128 128" aria-hidden="true">` +
         `<circle class="ring-track" cx="64" cy="64" r="${RING_R + 6}"/>` +
         `<circle class="ring-fill" cx="64" cy="64" r="${RING_R + 6}" stroke-dasharray="${(2 * Math.PI * (RING_R + 6)).toFixed(2)}" stroke-dashoffset="${(2 * Math.PI * (RING_R + 6)).toFixed(2)}"/>` +
-        [0, 120, 240].map((deg) => `<line class="ring-gap" x1="${64 + RING_R}" y1="64" x2="${64 + RING_R + 12}" y2="64" transform="rotate(${deg} 64 64)"/>`).join('') +
-        `</svg>`;
+        `<g class="ring-gaps"></g></svg>`;
       this.heavyFill = hr.querySelector('.ring-fill');
+      this.heavyGaps = hr.querySelector('.ring-gaps');
       parts.push(ring, hr, el('div', 'empower-dots', this.empowerDots), this.qTag, el('span', 'stick-ready', ['READY']));
     }
     parts.push(this.knob);
@@ -161,6 +170,27 @@ export class AimStickView {
       this.heavyK = q;
       this.heavyFill.style.strokeDashoffset = (2 * Math.PI * (RING_R + 6) * (1 - q)).toFixed(2);
     }
+  }
+
+  /** 평타 버튼 링을 n칸으로 끊는다(COG 3, MASQUE 4, KETTLE 5. 0이면 안 끊음) */
+  setCells(n: number) {
+    if (n === this.heavyCells || !this.heavyGaps) return;
+    this.heavyCells = n;
+    this.heavyGaps.innerHTML = Array.from({ length: n }, (_, i) => `<line class="ring-gap" x1="${64 + RING_R}" y1="64" x2="${64 + RING_R + 12}" y2="64" transform="rotate(${(i * 360) / n} 64 64)"/>`).join('');
+  }
+
+  /** 궁극기를 둘까지 모으는 파이터(진화 SKID): 첫 칸·둘째 칸이 찬 정도(null이면 숨김) */
+  setStock(ks: [number, number] | null) {
+    if (!this.stockBox) return;
+    const q = ks ? ks.map((k) => Math.round(Math.min(1, Math.max(0, k)) * 50) / 50) : null;
+    const state = q ? q.join() : '';
+    if (state === this.stockState) return;
+    this.stockState = state;
+    this.stockBox.hidden = !q;
+    q?.forEach((k, i) => {
+      this.stockDots[i]!.style.setProperty('--k', `${k * 100}%`);
+      this.stockDots[i]!.classList.toggle('is-full', k >= 1);
+    });
   }
 
   /** 스킬 버튼 아이콘(기본 사슬, VELIKA는 갈고리) */

@@ -48,6 +48,8 @@ export interface UnitBase {
   /** DOZE: 잠든 끝 틱(기절도 함께 걸려 있다), bonusBy = 첫 피해를 키워 줄 진화 DOZE. noDrowsyUntil 전에는 졸음이 안 쌓인다 */
   sleep?: { untilTick: number; bonusBy?: EntityId };
   noDrowsyUntil?: number;
+  /** GAVEL 유죄: by = 판결한 파이터, team이 주는 피해 +bonus. 쓰러질 때까지 */
+  guilty?: { by: EntityId; team: Team; bonus: number };
   /** HIVE 벌침이 붙어 있다(표시용). heal = 회복시키는 벌 */
   stung?: { untilTick: number; heal: boolean };
 }
@@ -112,6 +114,8 @@ export interface Fighter extends UnitBase {
   maxAmmo: number;
   /** 궁극기 게이지 0..1 */
   superCharge: number;
+  /** 진화 SKID: 가득 찬 뒤 모아 두는 두 번째 궁극기(0..1) */
+  superStock?: number;
   /** Chainer: 기본 공격에 쓸 사슬 원형 타격 중첩 */
   passiveStacks?: number;
   /** Chainer 콤보: E1을 쓴 뒤 E2 대기('chain') → 사슬 비행('chainFlight') → 적중 뒤 W 대기('w'). 없으면 E1 단계 */
@@ -198,7 +202,7 @@ export interface PullTo {
 
 export type FighterAction =
   | { kind: 'burst'; remaining: number; nextTick: number; dir: number; /** VOLTA: 탄 자리 순서 */ order?: number[]; isSuper: boolean; superSourceId?: FighterId }
-  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean; /** BOBBIN 왕복 돌진: 돌아올 자리와 돌아오는 중인지 */ home?: Vec2; back?: true; /** KINGER 영혼 사출: 몸만 움직이고 아무도 때리지 않는다 */ glide?: true }
+  | { kind: 'dash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; /** 없으면 궁극기(옛 스냅샷 호환) */ isSuper?: boolean; superSourceId?: FighterId; /** CASK: 기절·속박이 걸려도 끊기지 않는다 */ unstoppable?: boolean; /** BOBBIN 왕복 돌진: 돌아올 자리와 돌아오는 중인지 */ home?: Vec2; back?: true; /** SKID: 깔고 있는 불꽃 자국 지대 */ trailId?: EntityId; /** KINGER 영혼 사출: 몸만 움직이고 아무도 때리지 않는다 */ glide?: true }
   | { kind: 'chainDash'; dir: number; remaining: number; speed: number }
   /** KARIA 스킬 돌진. 이동 입력 무시, 둔화 면역, 기절·넉백·속박이 걸리면 멈춘다. from=돌진 시작점, passWall=1칸 벽을 넘는 돌진 */
   | { kind: 'queenDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; mode: 'W' | 'E'; from: Vec2; passWall?: boolean }
@@ -212,6 +216,8 @@ export type FighterAction =
   | { kind: 'hookDash'; dir: number; remaining: number; speed: number; hitIds: EntityId[]; from: Vec2; locked: boolean }
   /** VELIKA R 도약: 도약 중에도 맞을 수 있다(leap과 달리 무적 아님). endTick에 도착하면 영역을 세운다 */
   | { kind: 'cageLeap'; from: Vec2; to: Vec2; startTick: number; endTick: number; targetId: EntityId; superSourceId?: FighterId }
+  /** BAIT 궁극기: 낚싯바늘이 걸린 곳으로 날아간다. 맞을 수 있고, 기절·속박·넉백이면 그 자리에서 멈춘다. hook = 바늘이 걸린 점 */
+  | { kind: 'reel'; from: Vec2; to: Vec2; hook: Vec2; startTick: number; endTick: number; targetId?: EntityId; wall?: true; superSourceId?: FighterId }
   /** KINGER 변신 모션: 못 움직이고 지정 불가 */
   | { kind: 'morph'; endTick: number }
   /** MASQUE 스킬: 서서 겨누는 중(기절·넉백이면 취소). fireTick에 발사 */
@@ -278,6 +284,13 @@ export interface Projectile {
   /** DOZE 솜뭉치 / HIVE 벌침(extra = 더 꿰뚫을 수 있는 수) */
   drowsy?: true;
   sting?: { ticks: number; every: number; heal: number; extra: number };
+  /** GAVEL 판결문 / BAIT 낚싯바늘 */
+  verdict?: { bonus: number };
+  reel?: { speed: number; stunMin: number; stunMax: number };
+  /** 벽을 통과한다(MASQUE 궁극기) */
+  ghost?: true;
+  /** 맞히면 차는 궁극기(없으면 파이터의 기본값) */
+  charge?: number;
   /** COG 톱니(작은 것은 fragment) */
   gear?: true;
   id: EntityId;
@@ -293,7 +306,7 @@ export interface Projectile {
   /** 터진 자리(적중·벽·사거리 끝)에 남기는 불길 구역(ORBIT Rail Rocket). 모양은 ALEMBIC 웅덩이와 같다 */
   puddle?: { radius: number; duration: number; slow: number; dps: number };
   /** 맞히면 가까운 다른 적으로 튕겨 가는 연쇄(SPARK Arc Bolt). 적중 틱에 즉시 처리된다 */
-  chain?: { jumps: number; range: number; speed: number };
+  chain?: { jumps: number; range: number; speed: number; reach?: number; damage?: number; charge?: number };
   /** 연쇄 구슬이 이미 맞힌(맞히는 중인) 적들. 같은 적은 한 번만 */
   chainHit?: EntityId[];
   /** 튕길 때마다 남은 비행 거리에 더하는 타일(PRISM 기본 공격) */
@@ -342,7 +355,7 @@ export interface Projectile {
   /** MORTAR 지폐(돈다발이 적을 맞힌 뒤 퍼진 조각). 렌더는 작은 지폐로 그린다 */
   bill?: true;
   /** BOOMER 곡괭이: out = 나가는 중(벽에 막히면 돌아선다), back = 던진 사람에게 유도(벽 통과). expireTick에 사라진다 */
-  boomerang?: { phase: 'out' | 'back'; returnSpeed: number; expireTick: number };
+  boomerang?: { phase: 'out' | 'back'; returnSpeed: number; expireTick: number; /** FOLIO 책장 */ page?: true };
   /** 진화 PRISM: 벽에 한 번 이상 튕긴 탄(진화한 PRISM의 탄에만 표시). 처음 명중하면 피해 ×1.5를 쓰고 false가 된다. 렌더는 이 값으로 탄을 강조할 수 있다 */
   bouncedBoost?: boolean;
   /** ARCADE 탄: 진행 축 둘레의 보이는 회전(라디안, 탄마다 시드 난수로 조금씩 다르다). 렌더용 */
@@ -371,6 +384,12 @@ export interface Lob {
   oil?: { radius: number; duration: number; slow: number; burnSec: number; dps: number };
   honey?: { heal: number };
   drink?: { sec: number; radius: number; damageBonus: number; hp: number };
+  /** BLOT 잉크: 붙을 수 있는 거리, 붙은 적(있으면 to가 따라간다), 갈라질 덩이, 갈라져 나온 작은 덩이, 맞히면 차는 궁극기 */
+  stick?: { radius: number };
+  stuckTo?: EntityId;
+  splits?: { count: number; dist: number; damage: number; aoeRadius: number; flightSec: number; fuseSec: number; charge: number };
+  droplet?: true;
+  charge?: number;
   /** PARCEL: 튀어 넘어가는 짐가방(렌더용) */
   parcel?: true;
   /** 땅에 떨어지는 틱(있으면 그때부터 endTick까지 바닥에서 깜빡인다). 없으면 endTick에 떨어지자마자 터진다 */
@@ -460,6 +479,13 @@ export type SimEvent =
   | { type: 'ignite'; zoneId: EntityId; pos: Vec2; radius: number }
   /** DOZE: 잠들었다 */
   | { type: 'sleep'; unitId: EntityId; untilTick: number }
+  /** GAVEL: 유죄가 됐다. from이 있으면 쓰러진 적에게서 옮겨 왔다 */
+  | { type: 'guilty'; unitId: EntityId; from?: Vec2 }
+  /** BLOT: 잉크가 적에게 붙었다 */
+  | { type: 'inkStick'; unitId: EntityId; pos: Vec2 }
+  /** BAIT: 바늘이 걸려 날아가기 시작 / 벽 쪽에 도착해 둘레를 기절시킴(진화) */
+  | { type: 'reel'; unitId: EntityId; targetId?: EntityId; from: Vec2; to: Vec2; hook: Vec2 }
+  | { type: 'reelSlam'; unitId: EntityId; pos: Vec2; radius: number }
   /** KETTLE 찻잔이 부딪혀 깨졌다 */
   | { type: 'cupBreak'; unitId: EntityId; pos: Vec2 }
   /** RALLY 음료를 마셨다 */
@@ -600,7 +626,9 @@ export type MatchMode = 'training' | 'teamfight' | 'crystal' | 'ball';
 /** 바닥에 일정 시간 남는 지대(SHARD 궁극기 등): 안의 적을 느리게 하고 초당 피해 */
 export interface Zone {
   /** 특수 지대(MIST 구름·장막, DUNE 모래폭풍). 없으면 일반 지대 */
-  look?: 'sand' | 'mist' | 'aura' | 'storm' | 'oil' | 'cloud' | 'drink';
+  look?: 'sand' | 'mist' | 'aura' | 'storm' | 'oil' | 'cloud' | 'drink' | 'trail';
+  /** trail(SKID 불꽃 자국): pos에서 여기까지 이어진 띠(폭 radius×2) */
+  end?: Vec2;
   /** oil: 불이 붙었는가 / 붙으면 타는 시간과 초당 피해 */
   lit?: boolean;
   burn?: { sec: number; dps: number };

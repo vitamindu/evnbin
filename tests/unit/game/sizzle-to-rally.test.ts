@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getFighter, type FighterId } from '../../../src/data/fighters';
-import { effectiveMoveSpeed } from '../../../src/game/evolution';
+import { effectiveMoveSpeed, rageStacks } from '../../../src/game/evolution';
 import { ccOf } from '../../../src/game/status';
 import type { Aim, Dummy, Fighter, FighterInput, SimEvent } from '../../../src/game/types';
 import { attack, fighters, makeSim, ofType, superIn, testMap, tick } from './helpers';
@@ -47,7 +47,7 @@ describe('확정 수치(11레벨)', () => {
 });
 
 describe('SIZZLE', () => {
-  it('누르고 있으면 0.1초마다 260, 줄지어 선 적을 꿰뚫고, 떼면 멈춘다', () => {
+  it('누르고 있으면 0.1초마다 260, 부채꼴 안의 적을 모두 태우고, 떼면 멈춘다', () => {
     const s = scene('sizzle', [[5, 7.5], [7, 7.5]]);
     step(s, { hold: right }, 40);
     expect(lost(s.foes[0]!) % 260).toBe(0);
@@ -57,8 +57,17 @@ describe('SIZZLE', () => {
     step(s, {}, 10);
     expect(lost(s.foe)).toBe(before);
   });
+  it('부채꼴(30도): 멀수록 옆으로 넓고, 그 밖은 안 닿으며, 끝까지 가는 데 0.6초 남짓', () => {
+    const s = scene('sizzle', [[8.5, 8.9], [5, 8.9], [8.5, 7.5]]);
+    step(s, { hold: right }, 14);
+    expect(lost(s.foes[2]!)).toBe(0);
+    step(s, { hold: right }, 20);
+    expect(lost(s.foes[0]!)).toBeGreaterThan(0);
+    expect(lost(s.foes[1]!)).toBe(0);
+    expect(lost(s.foes[2]!)).toBeGreaterThan(0);
+  });
   it('초당 약 2600', () => {
-    const s = scene('sizzle', [[4.6, 7.5]]);
+    const s = scene('sizzle', [[4.2, 7.5]]);
     step(s, { hold: right }, 30);
     expect(lost(s.foe)).toBeGreaterThanOrEqual(260 * 9);
     expect(lost(s.foe)).toBeLessThanOrEqual(260 * 10);
@@ -105,10 +114,10 @@ describe('SIZZLE', () => {
     expect(s.sim.zones[0]!).toMatchObject({ look: 'oil', slow: 0.2, radius: 2.2 });
     step(s, {}, 40);
     expect(lost(s.foe)).toBe(0);
-    s.foe.pos = { x: 8, y: 9 }; // 불길은 안 닿고 기름 안
-    step(s, { hold: right }, 12);
+    s.foe.pos = { x: 8, y: 9.5 }; // 불길은 안 닿고 기름 안
+    step(s, { hold: right }, 20);
     expect(s.sim.zones[0]!.lit).toBe(true);
-    s.foe.pos = { x: 8, y: 9 };
+    s.foe.pos = { x: 8, y: 9.5 };
     step(s, {}, 100);
     expect(lost(s.foe)).toBeGreaterThanOrEqual(3000);
     expect(lost(s.foe)).toBeLessThanOrEqual(3600);
@@ -133,11 +142,13 @@ describe('SIZZLE', () => {
 });
 
 describe('DOZE', () => {
-  it('한 번에 700 × 3, 여섯 발이면 1.2초 잠들고 깬 뒤 3초 동안은 안 쌓인다', () => {
+  it('한 번에 700 × 3, 여덟 발이면 1.2초 잠들고 깬 뒤 3초 동안은 안 쌓인다', () => {
     const s = scene('doze', [[6, 7.5]]);
     shoot(s, 25);
     expect(lost(s.foe)).toBe(2100);
     expect(s.foe.drowsy?.n).toBe(3);
+    shoot(s, 25);
+    expect(s.foe.drowsy?.n).toBe(6);
     const ev = shoot(s, 25);
     expect(ofType(ev, 'sleep')).toHaveLength(1);
     expect(ccOf(s.sim, s.foe)).toBe('sleep');
@@ -162,13 +173,14 @@ describe('DOZE', () => {
     for (let i = 0; i < 5; i++) foe({ x: 0, y: -1 });
     expect(s.foe.pos.y).toBeGreaterThan(y); // 반대로 눌러도 한동안 미끄러진다
     s.foe.pos = { x: 7.5, y: 7.5 };
-    const ev = step(s, {}, 100);
+    const ev = step(s, {}, 150);
     expect(ofType(ev, 'sleep')).toHaveLength(1);
     expect(lost(s.foe)).toBe(0);
   });
   it('진화: 잠든 적의 첫 피해에만 덧붙고 궁극기는 안 찬다', () => {
     const s = scene('doze', [[6, 7.5]], { evolved: true });
     shoot(s, 25);
+    s.foe.drowsy!.n = 5;
     shoot(s, 14);
     expect(s.foe.sleep?.bonusBy).toBe(s.me.id);
     s.me.superCharge = 0;
@@ -219,11 +231,14 @@ describe('HIVE', () => {
 });
 
 describe('KETTLE', () => {
-  it('물결은 꿰뚫고 1800, 가득 끓으면 2700과 이동 속도 2.7', () => {
-    const s = scene('kettle', [[5, 7.5], [7, 7.5]]);
-    shoot(s, 25);
-    expect(s.foes.map(lost)).toEqual([1800, 1800]);
+  it('쏘는 순간 2.8칸 띠 안의 적 모두에게 1800, 분노 다섯 칸이면 2700과 이동 속도 2.7', () => {
+    const s = scene('kettle', [[5, 7.5], [6.2, 7.5], [7.2, 7.5]]);
+    shoot(s, 2);
+    expect(s.sim.projectiles).toHaveLength(0);
+    expect(s.foes.map(lost)).toEqual([1800, 1800, 0]);
     expect(s.me.heat).toBeCloseTo(90, 0);
+    expect(rageStacks(s.me.heat)).toBe(4);
+    expect(effectiveMoveSpeed(s.me, 2.15, s.sim.tick)).toBeCloseTo(2.15 + 0.55 * 0.8);
     s.me.heat = 100;
     const b = lost(s.foe);
     shoot(s, 25);
@@ -255,7 +270,7 @@ describe('KETTLE', () => {
     };
     expect(take(100)).toBeCloseTo(take(0) * 0.8, 0);
   });
-  it('찻잔 다섯이 쫓아가 1100씩 부딪히고, 5초 뒤 사라지고, 부술 수 있다', () => {
+  it('찻잔 다섯이 쫓아가 550씩 부딪히고, 5초 뒤 사라지고, 부술 수 있다', () => {
     const s = scene('kettle', [[8, 7.5]]);
     const cups = () => s.sim.units.filter((u): u is Dummy => u.type === 'dummy' && u.behavior === 'cup');
     ult(s, null, 0);
@@ -263,7 +278,7 @@ describe('KETTLE', () => {
     expect(cups()[0]!.hp).toBe(800);
     const ev = step(s, {}, 90);
     expect(ofType(ev, 'cupBreak')).toHaveLength(5);
-    expect(lost(s.foe)).toBe(5500);
+    expect(lost(s.foe)).toBe(2750);
     expect(s.me.superCharge).toBeLessThan(0.5);
     const far = scene('kettle', []);
     ult(far, null, 149);
@@ -335,6 +350,7 @@ describe('KINGER가 빼앗은 평타', () => {
     s.me.morph = { id: 'sizzle', startTick: 0, untilTick: 9999, free: true };
     step(s, { hold: right }, 20);
     expect(lost(s.foe)).toBeGreaterThan(260 * 4);
+    s.foe.pos = { x: 5, y: 7.5 };
     s.me.morph = { id: 'kettle', startTick: 0, untilTick: 9999, free: true };
     s.me.ammo = 3;
     shoot(s, 20);

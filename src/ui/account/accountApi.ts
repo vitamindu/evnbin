@@ -233,6 +233,11 @@ function fakeModule(): AccountModule {
         hive: { trophies: 0, power: 1 },
         kettle: { trophies: 0, power: 1 },
         rally: { trophies: 0, power: 1 },
+        skid: { trophies: 0, power: 1 },
+        gavel: { trophies: 0, power: 1 },
+        blot: { trophies: 0, power: 1 },
+        bait: { trophies: 0, power: 1 },
+        folio: { trophies: 0, power: 1 },
       },
     };
   };

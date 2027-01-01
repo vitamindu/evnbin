@@ -414,9 +414,14 @@ function superAim(sim: Sim, f: Fighter, target: Unit, d: number, los: boolean, r
       const at = { x: f.pos.x + ((target.pos.x - f.pos.x) / Math.max(1e-6, d)) * CABINET_FORWARD, y: f.pos.y + ((target.pos.y - f.pos.y) / Math.max(1e-6, d)) * CABINET_FORWARD };
       return jitteredAim(sim, f.pos, at, CABINET_FORWARD / c.maxAimRange);
     }
+    case 'reel':
+      // 낚싯바늘(BAIT): 평타가 안 닿는 거리의 적에게 건다
+      return !retreating && los && d >= 1.8 && d <= s.range * 0.9 ? jitteredAim(sim, f.pos, target.pos) : undefined;
+    case 'pages':
+      return los && d <= s.range * 0.9 ? jitteredAim(sim, f.pos, target.pos) : undefined;
     case 'finale':
-      // 무대(MASQUE): 적이 달라붙지 않았고 시야가 트였을 때
-      return !retreating && los && d >= 4 && d <= s.range * 0.85 ? jitteredAim(sim, f.pos, target.pos) : undefined;
+      // 무대(MASQUE): 적이 달라붙지 않았을 때(벽은 꿰뚫는다)
+      return !retreating && d >= 4 && d <= s.range * 0.85 ? jitteredAim(sim, f.pos, target.pos) : undefined;
     case 'drum':
       return !retreating && s.drum && d <= s.drum.radius - 0.5 ? null : undefined;
     case 'wall':
@@ -787,8 +792,8 @@ export function botInput(sim: Sim, id: EntityId): FighterInput {
     }
   }
 
-  // MASQUE 저격: 시야가 트인 적에게 바로
-  if (def.sniperKit && los && tick >= (f.skillReadyTick ?? 0) && d - target.radius <= def.sniperKit.range * 0.9) {
+  // MASQUE 저격: 벽을 꿰뚫으므로 보이는 적에게 바로
+  if (def.sniperKit && tick >= (f.skillReadyTick ?? 0) && d - target.radius <= def.sniperKit.range * 0.9) {
     input.skill = { aim: jitteredAim(sim, f.pos, target.pos) };
     return input;
   }

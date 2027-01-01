@@ -246,12 +246,13 @@ export class BattleHud {
     const gems = el('div', 'ub-gems', [iconEl('rushGem', 'ico ub-gem'), gemNum]);
     gems.hidden = true;
     // 위에서부터: 크리스탈 → 닉네임 → 체력 막대(체력 숫자는 막대 안)
-    const drowsy = el('div', 'ub-drowsy', Array.from({ length: DROWSY_MAX }, () => el('i')));
-    drowsy.hidden = true;
-    const children: HTMLElement[] = [gems, drowsy];
+    const children: HTMLElement[] = [gems];
     const nameEl = txt(name ?? '', 'ub-name');
     nameEl.hidden = !name;
-    children.push(nameEl);
+    // DOZE 졸음: 닉네임 바로 옆에 동그라미 여덟 개(4개씩 두 줄)
+    const drowsy = el('div', 'ub-drowsy', Array.from({ length: DROWSY_MAX }, () => el('i')));
+    drowsy.hidden = true;
+    children.push(el('div', 'ub-name-row', [nameEl, drowsy]));
     const guard = el('i', 'ub-guard', [iconEl('shield', 'ico')]);
     guard.hidden = true;
     children.push(el('div', 'ub-bar-wrap', [el('div', 'ub-bar', [lag, fill, num]), guard]));
