@@ -286,7 +286,7 @@ export interface Projectile {
   sting?: { ticks: number; every: number; heal: number; extra: number };
   /** GAVEL 판결문 / BAIT 낚싯바늘 */
   verdict?: { bonus: number };
-  reel?: { speed: number; stunMin: number; stunMax: number };
+  reel?: { tugSec: number; speed: number; stunMin: number; stunMax: number };
   /** 벽을 통과한다(MASQUE 궁극기) */
   ghost?: true;
   /** 맞히면 차는 궁극기(없으면 파이터의 기본값) */

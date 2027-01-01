@@ -4662,7 +4662,8 @@ export class Sim implements SimView {
     const from = { ...f.pos };
     const to = this.findLanding(from, raw, f.radius);
     const ticks = Math.max(1, Math.round((dist(from, to) / p.reel!.speed) * TICK_RATE));
-    f.action = { kind: 'reel', from, to, hook: { ...at }, startTick: this.tick, endTick: this.tick + ticks, ...(u ? { targetId: u.id } : { wall: true as const }), ...(p.superSourceId ? { superSourceId: p.superSourceId } : {}) };
+    const start = this.tick + secToTicks(p.reel!.tugSec);
+    f.action = { kind: 'reel', from, to, hook: { ...at }, startTick: start, endTick: start + ticks, ...(u ? { targetId: u.id } : { wall: true as const }), ...(p.superSourceId ? { superSourceId: p.superSourceId } : {}) };
     f.moving = false;
     this.events.push({ type: 'reel', unitId: f.id, ...(u ? { targetId: u.id } : {}), from, to, hook: { ...at } });
   }

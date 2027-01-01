@@ -1662,15 +1662,15 @@
   bottom: 1px;
   margin-left: 5px;
   display: grid;
-  grid-template-columns: repeat(4, 10px);
+  grid-template-columns: repeat(4, 12px);
   gap: 2px;
 }
 .ub-drowsy[hidden] {
   display: none;
 }
 .ub-drowsy i {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   box-sizing: border-box;
   border-radius: 50%;
   border: 1.5px solid var(--ink);

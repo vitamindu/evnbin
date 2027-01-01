@@ -268,7 +268,7 @@ export function createFighterDetailScreen(ctx: AppContext) {
     const dFar = a.damageFar ? Math.round(a.damageFar * m) : 0;
     stats.replaceChildren(
       stat('체력', String(hp)),
-      stat('피해량', a.flame ? `초당 ${Math.round(d / a.flame.hitSec)}` : a.sting ? `${d}×${a.sting.ticks}` : a.curHpRatio ? `체력 ${Math.round(a.curHpRatio * 100)}%` : dFar ? `${d}–${dFar}` : a.count > 1 ? `${d}×${a.count}` : String(d)),
+      stat('피해량', a.flame ? `초당 ${Math.round(d / a.flame.hitSec)}` : a.sting ? `${d}×${a.sting.ticks}` : a.curHpRatio ? `체력 ${Math.round(a.curHpRatio * 100)}%` : dFar ? `${d}–${dFar}` : a.count > 1 ? `${d}×${a.count * (a.volleySize ?? 1)}` : String(d)),
       stat('사거리', rangeLabel(a.range)),
       stat('이동 속도', speedLabel(f.moveSpeed)),
     );

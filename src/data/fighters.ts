@@ -231,7 +231,7 @@ export interface SuperDef {
   /** lob(BLOT): 터지면 둘레 dist칸에 작은 덩이 count개가 떨어져 fuseSec 뒤 터진다 */
   splits?: { count: number; dist: number; damage: number; aoeRadius: number; flightSec: number; fuseSec: number; charge: number };
   /** reel(BAIT): 끌려가는 속도(타일/초)와 적이 기절하는 시간(가까이~사거리 끝) */
-  reel?: { speed: number; stunMin: number; stunMax: number };
+  reel?: { /** 걸린 뒤 줄이 팽팽해지는 시간(날아가기 전) */ tugSec: number; speed: number; stunMin: number; stunMax: number };
   /** pages(FOLIO): 돌아오는 속도와 사라지는 제한 시간 */
   pages?: { returnSpeed: number; lifeSec: number };
   /** 거리 비례 피해: 사거리 끝에서의 피해(FOLIO) */
@@ -2617,7 +2617,7 @@ export const FIGHTERS: readonly FighterDef[] = [
       range: 7,
       breaksWalls: false,
       knockback: 0,
-      reel: { speed: 15, stunMin: 0.5, stunMax: 1 },
+      reel: { tugSec: 0.13, speed: 15, stunMin: 0.5, stunMax: 1 },
     },
   },
   {

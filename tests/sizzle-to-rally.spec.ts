@@ -82,11 +82,12 @@ test('SIZZLE: 공격 스틱을 누르는 동안 불길이 나가고, 기름에 �
   expect(full.ammo - tapped.ammo).toBeLessThan(0.6);
 });
 
-test('SIZZLE: 스페이스를 누르는 동안에도 불길이 나간다', async ({ page }) => {
+test('SIZZLE: 스페이스를 누르는 동안에도 불길이 나간다', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
   await start(page, 'sizzle', [{ x: 3, y: 0 }]);
   await page.keyboard.down('Space');
   await pump(page, 1000);
+  await shot(page, testInfo, 'sizzle-fan.png');
   expect((await me(page)).ammo).toBeLessThan(2.2);
   await page.keyboard.up('Space');
   await pump(page, 100);
@@ -102,8 +103,11 @@ test('DOZE: 솜뭉치에 졸음이 쌓여 잠들고, 구름이 깔린다', async
   await pump(page, 330);
   await shot(page, testInfo, 'doze-shot.png');
   await pump(page, 500);
+  // 닉네임이 있는 유닛에서는 이름 바로 옆에 붙는다
+  await page.evaluate(() => { const b = (window as QaWindow).__fgBattle!; b.player.drowsy = { n: 5, untilTick: b.sim.tick + 20 }; });
+  await pump(page, 60);
   await shot(page, testInfo, 'doze-pips.png');
-  expect(await page.locator('.ub-drowsy:not([hidden]) i.is-on').count()).toBe(3);
+  expect(await page.locator('.ub:not(.is-me) .ub-drowsy:not([hidden]) i.is-on').count()).toBe(3);
   await act(page, 'queueAttack', 1, 0);
   await pump(page, 800);
   expect(await page.locator('.ub-drowsy:not([hidden]) i.is-on').count()).toBe(6);
@@ -147,7 +151,7 @@ test('HIVE: 벌침 지속 피해와 꿀단지 회복', async ({ page }, testInfo
 
 test('KETTLE: 물을 끼얹으면 끓어오르고, 찻잔 다섯이 쫓아간다', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
-  await start(page, 'kettle', [{ x: 2, y: 0 }, { x: 5, y: 2 }]);
+  await start(page, 'kettle', [{ x: 2.9, y: 0 }, { x: 5, y: 2 }]);
   await act(page, 'queueAttack', 1, 0);
   await pump(page, 100);
   await shot(page, testInfo, 'kettle-wave.png');

@@ -195,16 +195,22 @@ export class TroupeFx {
     const shell = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
     const body = part(new THREE.SphereGeometry(k, 20, 16), toon(color));
     shell.add(body);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const d = part(new THREE.SphereGeometry(k * (0.32 + 0.14 * rnd(i + k)), 12, 10), toon(i % 2 ? INK : color), { outline: false });
-      d.position.set(Math.cos(a) * k * 0.82, k * 0.3 * Math.sin(i * 1.9), Math.sin(a) * k * 0.82);
+    // 삐죽삐죽 튄 물방울(팀 색)과 아래로 흘러내리는 짙은 잉크
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      const up = 0.75 - (i / 8) * 1.5;
+      const w = Math.sqrt(1 - Math.min(0.95, up * up));
+      const d = part(new THREE.SphereGeometry(k * (0.24 + 0.2 * rnd(i + k)), 12, 10), toon(color));
+      d.position.set(Math.cos(a) * k * 0.95 * w, k * up, Math.sin(a) * k * 0.95 * w);
       shell.add(d);
     }
+    const sag = part(new THREE.SphereGeometry(k * 0.98, 18, 12, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.38), toon(INK), { outline: false });
+    sag.scale.setScalar(1.06);
+    shell.add(sag);
     const shine = part(new THREE.SphereGeometry(k * 0.2, 8, 6), toon('#ffffff'), { outline: false });
     shine.position.set(-k * 0.35, k * 0.8, k * 0.25);
     shell.add(shine);
-    const white = toon('#ffffff');
+    const white = toon(`#${pale(color, 0.6).getHexString()}`);
     const base = body.material;
     shell.userData.flash = (on: boolean) => (body.material = on ? white : base);
     shell.userData.baseScale = 1;

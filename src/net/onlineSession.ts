@@ -46,6 +46,8 @@ const SMOOTH_KEEP = Math.exp(-TICK_DT / 0.1);
  * 이 차이는 순간이동으로 보이지 않게 더 멀리까지(DASH_SMOOTH_MAX_DIST) 이어 주고, 돌진 속도에 어울리게 더 빨리(0.07초) 줄인다.
  */
 const DASH_SMOOTH_MAX_DIST = 3.5;
+/** BAIT가 낚싯줄에 끌려 날아가는 것은 미리 알 수 없고 더 멀리 가므로 이만큼까지 잇는다 */
+const REEL_SMOOTH_MAX_DIST = 7;
 const DASH_SMOOTH_KEEP = Math.exp(-TICK_DT / 0.07);
 /** 기절·속박이 풀린 뒤 보정 차이를 줄이는 비율(시간 상수 0.3초): 걷는 속도보다 느리게 줄여야 뒤로 당겨져 보이지 않는다 */
 const HELD_SMOOTH_KEEP = Math.exp(-TICK_DT / 0.3);
@@ -111,6 +113,7 @@ export class OnlineSession implements BattleLike {
   private meOffset: Vec2 = { x: 0, y: 0 };
   /** meOffset이 돌진 시작 보정이라 더 멀리·더 빨리 줄이는 중 */
   private offsetDash = false;
+  private offsetMax = DASH_SMOOTH_MAX_DIST;
   /** meOffset이 기절·속박 때 멈춰 둔 거리다(풀린 뒤 천천히 줄이는 중) */
   private offsetHeld = false;
   /** 서버에서는 이미 죽었지만 화면 시간이 아직 거기까지 오지 않았다 */
@@ -284,7 +287,8 @@ export class OnlineSession implements BattleLike {
           this.netStats.maxCorrection = Math.max(this.netStats.maxCorrection, d);
         }
         const dashing = this.predictor.dashing || (server?.type === 'fighter' && (isDashAction(server.action) || isHookAction(server.action) || isStrongPush(server.action)));
-        if (d < (dashing ? DASH_SMOOTH_MAX_DIST : SMOOTH_MAX_DIST)) {
+        this.offsetMax = server?.type === 'fighter' && server.action?.kind === 'reel' ? REEL_SMOOTH_MAX_DIST : Math.max(DASH_SMOOTH_MAX_DIST, this.offsetDash ? this.offsetMax : 0);
+        if (d < (dashing ? this.offsetMax : SMOOTH_MAX_DIST)) {
           this.meOffset = { x: this.meOffset.x - corr.x, y: this.meOffset.y - corr.y };
           if (dashing && d > SMOOTH_MAX_DIST * 0.2) this.offsetDash = true;
         } else {
@@ -440,7 +444,7 @@ export class OnlineSession implements BattleLike {
         this.offsetDash = false;
         if (!pred?.held) this.offsetHeld = false;
       }
-      if (left > (this.offsetDash ? DASH_SMOOTH_MAX_DIST : SMOOTH_MAX_DIST)) this.meOffset = { x: 0, y: 0 };
+      if (left > (this.offsetDash ? this.offsetMax : SMOOTH_MAX_DIST)) this.meOffset = { x: 0, y: 0 };
     }
     const pos = { x: target.x + this.meOffset.x, y: target.y + this.meOffset.y };
     this.meShown = pos;

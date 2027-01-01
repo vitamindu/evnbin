@@ -61,7 +61,7 @@ npx playwright test tests/shop.spec.ts --trace off      E2E 일부만 (먼저 np
 - 스킨: SAKURA HINAKO(서사), TRUE FORM REAPER(전설). 둘 다 사용자가 준 glb.
 - 모드: 연습장, TEAM FIGHT, 크리스탈 러시, FIGHTER BALL. 맵 6개(blossom-arena, frost-hollow, neon-rooftop, crossroads, meadow-pitch, clover-ground).
 - 계정/경제: 코인·다이아, 파이터 상자, 상점, 시즌 패스, 길드, 파티, 전적, 랭크·랭킹, 관리자(`mineack991`).
-- **지금은 44명**: 위 25명 + SLUGGER·DUNE·MIST(`docs/23`), FLINT·VOLTA·PARCEL(`docs/24`), TREMOR·KILN·BELLOWS·BEACON·COG(`docs/25`), BOBBIN(`docs/26`), KINGER(`docs/27`), MASQUE(`docs/28`). 사용자 목록(22~35)은 모두 구현됨. KINGER·MASQUE는 3.2.0에서 구현 완료(이펙트는 `src/render/battle/throneFx.ts`). 36~40번은 SIZZLE·DOZE·HIVE·KETTLE·RALLY(`docs/29`, 3.3.0, 이펙트는 `src/render/battle/kitchenFx.ts`)로 구현 완료. **다음 차례: 사용자 목록** 41 스튜·42 벨·43 스퀴크·44 버즈·45 그리프(작동 방식만 참고, 이름·외형은 새로). 3.0.0에서 친구 초대와 새 5명을 메인의 2.10.7(모델 재구성·밸런스)과 합쳤다.
+- **지금은 49명**: 위 25명 + SLUGGER·DUNE·MIST(`docs/23`), FLINT·VOLTA·PARCEL(`docs/24`), TREMOR·KILN·BELLOWS·BEACON·COG(`docs/25`), BOBBIN(`docs/26`), KINGER(`docs/27`), MASQUE(`docs/28`). 사용자 목록(22~35)은 모두 구현됨. KINGER·MASQUE는 3.2.0에서 구현 완료(이펙트는 `src/render/battle/throneFx.ts`). 36~40번은 SIZZLE·DOZE·HIVE·KETTLE·RALLY(`docs/29`, 3.3.0, 이펙트는 `src/render/battle/kitchenFx.ts`)로 구현 완료. 41~45번은 SKID·GAVEL·BLOT·BAIT·FOLIO(`docs/30`, 3.4.0, 이펙트는 `src/render/battle/troupeFx.ts`)로 구현 완료. 사용자 목록은 여기까지다. 3.0.0에서 친구 초대와 새 5명을 메인의 2.10.7(모델 재구성·밸런스)과 합쳤다.
 - **신규 파이터 작업 방식**: 사용자와 질문·답변으로 명세 확정 → gameplay 에이전트(엔진·데이터·테스트·docs) → ui 에이전트(모델·이펙트·조준·HUD·E2E) → Lead가 패치 노트·버전 → `npm run check` + `npx tsc --noEmit -p server/tsconfig.json` 후 push(배포 자동).
 - **할 일:**
   - FISTER 전설 스킨은 **취소됨**(계획 없음). 기본 도형 모델만 쓴다.
