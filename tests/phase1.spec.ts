@@ -85,7 +85,7 @@ test('T-03 FIGHTERS button opens list: all fighters, RIVET SELECTED', async ({ p
   const cards = page.locator('.fighter-grid .fcard');
   await expect(cards).toHaveCount(50); // 파이터 49 + '곧 추가' 카드
   await expect(page.locator('.fcard[data-fighter]')).toHaveCount(49);
-  await expect(page.locator('.fcard[data-fighter] .fcard-name')).toHaveText(['RIVET', 'VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'TOTEM', 'ORBIT', 'ALEMBIC', 'TUNER', 'BASTION', 'SPARK', 'SNARE', 'VELIKA', 'MITE', 'ARCADE', 'CASK', 'MORTAR', 'BOOMER', 'SLUGGER', 'DUNE', 'MIST', 'FLINT', 'VOLTA', 'PARCEL', 'TREMOR', 'KILN', 'BELLOWS', 'BEACON', 'COG', 'BOBBIN', 'KINGER', 'MASQUE', 'SIZZLE', 'DOZE', 'HIVE', 'KETTLE', 'RALLY']);
+  await expect(page.locator('.fcard[data-fighter] .fcard-name')).toHaveText(['RIVET', 'VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'TOTEM', 'ORBIT', 'ALEMBIC', 'TUNER', 'BASTION', 'SPARK', 'SNARE', 'VELIKA', 'MITE', 'ARCADE', 'CASK', 'MORTAR', 'BOOMER', 'SLUGGER', 'DUNE', 'MIST', 'FLINT', 'VOLTA', 'PARCEL', 'TREMOR', 'KILN', 'BELLOWS', 'BEACON', 'COG', 'BOBBIN', 'KINGER', 'MASQUE', 'SIZZLE', 'DOZE', 'HIVE', 'KETTLE', 'RALLY', 'SKID', 'GAVEL', 'BLOT', 'BAIT', 'FOLIO']);
   await expect(page.locator('.fcard-soon')).toHaveCount(1);
   await expect(page.locator('.fighters-count')).toHaveText('49 / 49 보유');
 
@@ -167,13 +167,13 @@ test('T-07 detail arrows cycle through every fighter and wrap to RIVET', async (
 
   const next = page.locator('.arrow-next');
   const prev = page.locator('.arrow-prev');
-  for (const expected of ['VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'TOTEM', 'ORBIT', 'ALEMBIC', 'TUNER', 'BASTION', 'SPARK', 'SNARE', 'VELIKA', 'MITE', 'ARCADE', 'CASK', 'MORTAR', 'BOOMER', 'SLUGGER', 'DUNE', 'MIST', 'FLINT', 'VOLTA', 'PARCEL', 'TREMOR', 'KILN', 'BELLOWS', 'BEACON', 'COG', 'BOBBIN', 'KINGER', 'MASQUE', 'SIZZLE', 'DOZE', 'HIVE', 'KETTLE', 'RALLY', 'RIVET']) {
+  for (const expected of ['VOLLEY', 'BOULDER', 'HINAKO', 'FUSE', 'SHARD', 'GRIZZLE', 'PRISM', 'REAPER', 'FISTER', 'CHAINER', 'KARIA', 'TOTEM', 'ORBIT', 'ALEMBIC', 'TUNER', 'BASTION', 'SPARK', 'SNARE', 'VELIKA', 'MITE', 'ARCADE', 'CASK', 'MORTAR', 'BOOMER', 'SLUGGER', 'DUNE', 'MIST', 'FLINT', 'VOLTA', 'PARCEL', 'TREMOR', 'KILN', 'BELLOWS', 'BEACON', 'COG', 'BOBBIN', 'KINGER', 'MASQUE', 'SIZZLE', 'DOZE', 'HIVE', 'KETTLE', 'RALLY', 'SKID', 'GAVEL', 'BLOT', 'BAIT', 'FOLIO', 'RIVET']) {
     await next.tap();
     await expect(name).toHaveText(expected);
     // SELECT label tracks whether the shown fighter is the selected one (RIVET by default).
     await expect(selectBtn).toHaveText(expected === 'RIVET' ? '선택됨' : '선택');
   }
-  for (const expected of ['RALLY', 'KETTLE', 'HIVE', 'DOZE', 'SIZZLE', 'MASQUE', 'KINGER', 'BOBBIN', 'COG', 'BEACON', 'BELLOWS', 'KILN', 'TREMOR', 'PARCEL', 'VOLTA', 'FLINT', 'MIST', 'DUNE', 'SLUGGER', 'BOOMER', 'MORTAR', 'CASK', 'ARCADE', 'MITE', 'VELIKA', 'SNARE', 'SPARK', 'BASTION', 'TUNER', 'ALEMBIC', 'ORBIT', 'TOTEM', 'KARIA', 'CHAINER', 'FISTER', 'REAPER', 'PRISM', 'GRIZZLE', 'SHARD', 'FUSE', 'HINAKO', 'BOULDER', 'VOLLEY', 'RIVET']) {
+  for (const expected of ['FOLIO', 'BAIT', 'BLOT', 'GAVEL', 'SKID', 'RALLY', 'KETTLE', 'HIVE', 'DOZE', 'SIZZLE', 'MASQUE', 'KINGER', 'BOBBIN', 'COG', 'BEACON', 'BELLOWS', 'KILN', 'TREMOR', 'PARCEL', 'VOLTA', 'FLINT', 'MIST', 'DUNE', 'SLUGGER', 'BOOMER', 'MORTAR', 'CASK', 'ARCADE', 'MITE', 'VELIKA', 'SNARE', 'SPARK', 'BASTION', 'TUNER', 'ALEMBIC', 'ORBIT', 'TOTEM', 'KARIA', 'CHAINER', 'FISTER', 'REAPER', 'PRISM', 'GRIZZLE', 'SHARD', 'FUSE', 'HINAKO', 'BOULDER', 'VOLLEY', 'RIVET']) {
     await prev.tap();
     await expect(name).toHaveText(expected);
   }
